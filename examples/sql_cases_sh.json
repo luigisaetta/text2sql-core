@@ -105,6 +105,57 @@
       "id": "customers_in_2000_and_2001",
       "question": "How many distinct customers bought something both in 2000 and in 2001?",
       "sql": "SELECT COUNT(*) FROM (SELECT cust_id FROM SH.SALES WHERE time_id >= DATE '2000-01-01' AND time_id < DATE '2001-01-01' INTERSECT SELECT cust_id FROM SH.SALES WHERE time_id >= DATE '2001-01-01' AND time_id < DATE '2002-01-01')"
+    },
+    {
+      "id": "hard_europe_online_by_category_2001",
+      "question": "How much did our European customers spend online in 2001, broken down by kind of product?",
+      "sql": "SELECT p.prod_category, SUM(s.amount_sold) FROM SH.SALES s JOIN SH.CUSTOMERS c ON c.cust_id = s.cust_id JOIN SH.COUNTRIES co ON co.country_id = c.country_id JOIN SH.PRODUCTS p ON p.prod_id = s.prod_id JOIN SH.CHANNELS ch ON ch.channel_id = s.channel_id WHERE co.country_region = 'Europe' AND ch.channel_desc = 'Internet' AND s.time_id >= DATE '2001-01-01' AND s.time_id < DATE '2002-01-01' GROUP BY p.prod_category"
+    },
+    {
+      "id": "hard_promo_vs_no_promo_by_region_2001",
+      "question": "In 2001, for each world region of the customers, how much revenue came from sales with some promotion and how much from sales with no promotion at all? One row per region.",
+      "sql": "SELECT co.country_region, SUM(CASE WHEN pr.promo_category <> 'NO PROMOTION' THEN s.amount_sold ELSE 0 END), SUM(CASE WHEN pr.promo_category = 'NO PROMOTION' THEN s.amount_sold ELSE 0 END) FROM SH.SALES s JOIN SH.PROMOTIONS pr ON pr.promo_id = s.promo_id JOIN SH.CUSTOMERS c ON c.cust_id = s.cust_id JOIN SH.COUNTRIES co ON co.country_id = c.country_id WHERE s.time_id >= DATE '2001-01-01' AND s.time_id < DATE '2002-01-01' GROUP BY co.country_region"
+    },
+    {
+      "id": "hard_photo_western_europe_h2_2001",
+      "question": "Photo stuff bought by customers in Western Europe in the second half of 2001: how much per channel and per quarter? Show the quarter like 2001-03.",
+      "sql": "SELECT ch.channel_desc, t.calendar_quarter_desc, SUM(s.amount_sold) FROM SH.SALES s JOIN SH.TIMES t ON t.time_id = s.time_id JOIN SH.PRODUCTS p ON p.prod_id = s.prod_id JOIN SH.CHANNELS ch ON ch.channel_id = s.channel_id JOIN SH.CUSTOMERS c ON c.cust_id = s.cust_id JOIN SH.COUNTRIES co ON co.country_id = c.country_id WHERE co.country_subregion = 'Western Europe' AND p.prod_category = 'Photo' AND t.calendar_year = 2001 AND t.calendar_quarter_number IN (3, 4) GROUP BY ch.channel_desc, t.calendar_quarter_desc"
+    },
+    {
+      "id": "hard_top_subcategory_per_region_2001",
+      "question": "What was the best-selling product subcategory, by revenue, in each customer region in 2001? Only the winner of each region.",
+      "sql": "SELECT country_region, prod_subcategory FROM (SELECT co.country_region, p.prod_subcategory, RANK() OVER (PARTITION BY co.country_region ORDER BY SUM(s.amount_sold) DESC) rnk FROM SH.SALES s JOIN SH.CUSTOMERS c ON c.cust_id = s.cust_id JOIN SH.COUNTRIES co ON co.country_id = c.country_id JOIN SH.PRODUCTS p ON p.prod_id = s.prod_id WHERE s.time_id >= DATE '2001-01-01' AND s.time_id < DATE '2002-01-01' GROUP BY co.country_region, p.prod_subcategory) WHERE rnk = 1"
+    },
+    {
+      "id": "hard_young_italian_women_photo",
+      "question": "How much have women born after 1980 and living in Italy spent on Photo products, all years together?",
+      "sql": "SELECT SUM(s.amount_sold) FROM SH.SALES s JOIN SH.CUSTOMERS c ON c.cust_id = s.cust_id JOIN SH.COUNTRIES co ON co.country_id = c.country_id JOIN SH.PRODUCTS p ON p.prod_id = s.prod_id WHERE c.cust_gender = 'F' AND c.cust_year_of_birth > 1980 AND co.country_name = 'Italy' AND p.prod_category = 'Photo'"
+    },
+    {
+      "id": "hard_q1_growth_by_channel",
+      "question": "How much did each channel grow, in percent, from Q1 2000 to Q1 2001, looking at revenue? Only channels that sold in both quarters.",
+      "sql": "SELECT ch.channel_desc, ROUND((SUM(CASE WHEN t.calendar_quarter_desc = '2001-01' THEN s.amount_sold END) / SUM(CASE WHEN t.calendar_quarter_desc = '2000-01' THEN s.amount_sold END) - 1) * 100, 2) FROM SH.SALES s JOIN SH.TIMES t ON t.time_id = s.time_id JOIN SH.CHANNELS ch ON ch.channel_id = s.channel_id WHERE t.calendar_quarter_desc IN ('2000-01', '2001-01') GROUP BY ch.channel_desc"
+    },
+    {
+      "id": "hard_affinity_card_spend_2000",
+      "question": "What did the people holding an affinity card spend in 2000 on each product category?",
+      "sql": "SELECT p.prod_category, SUM(s.amount_sold) FROM SH.SALES s JOIN SH.SUPPLEMENTARY_DEMOGRAPHICS d ON d.cust_id = s.cust_id JOIN SH.PRODUCTS p ON p.prod_id = s.prod_id WHERE d.affinity_card = 1 AND s.time_id >= DATE '2000-01-01' AND s.time_id < DATE '2001-01-01' GROUP BY p.prod_category"
+    },
+    {
+      "id": "hard_top3_german_cities_electronics_2000",
+      "question": "Top 3 German cities for electronics spending in 2000, best first: city and amount.",
+      "sql": "SELECT c.cust_city, SUM(s.amount_sold) total FROM SH.SALES s JOIN SH.CUSTOMERS c ON c.cust_id = s.cust_id JOIN SH.COUNTRIES co ON co.country_id = c.country_id JOIN SH.PRODUCTS p ON p.prod_id = s.prod_id WHERE co.country_name = 'Germany' AND p.prod_category = 'Electronics' AND s.time_id >= DATE '2000-01-01' AND s.time_id < DATE '2001-01-01' GROUP BY c.cust_city ORDER BY total DESC FETCH FIRST 3 ROWS ONLY",
+      "ordered": true
+    },
+    {
+      "id": "hard_direct_share_by_region_2001",
+      "question": "For each customer region, what percentage (0 to 100) of the 2001 revenue went through the direct channels?",
+      "sql": "SELECT co.country_region, 100 * SUM(CASE WHEN ch.channel_class = 'Direct' THEN s.amount_sold ELSE 0 END) / SUM(s.amount_sold) FROM SH.SALES s JOIN SH.CHANNELS ch ON ch.channel_id = s.channel_id JOIN SH.CUSTOMERS c ON c.cust_id = s.cust_id JOIN SH.COUNTRIES co ON co.country_id = c.country_id WHERE s.time_id >= DATE '2001-01-01' AND s.time_id < DATE '2002-01-01' GROUP BY co.country_region"
+    },
+    {
+      "id": "hard_americas_never_online",
+      "question": "How many customers in the Americas have bought something but never online?",
+      "sql": "SELECT COUNT(*) FROM SH.CUSTOMERS c JOIN SH.COUNTRIES co ON co.country_id = c.country_id WHERE co.country_region = 'Americas' AND EXISTS (SELECT 1 FROM SH.SALES s WHERE s.cust_id = c.cust_id) AND NOT EXISTS (SELECT 1 FROM SH.SALES s JOIN SH.CHANNELS ch ON ch.channel_id = s.channel_id WHERE s.cust_id = c.cust_id AND ch.channel_desc = 'Internet')"
     }
   ]
 }

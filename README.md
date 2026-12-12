@@ -341,8 +341,11 @@ of each failure (question, reason, expected and generated SQL) and a summary box
 accuracy, the retrieval and the failed ids; the exit code is 0 only if every case passed, so it can run in
 CI. Colors are used only on a terminal (set `NO_COLOR` to turn them off).
 Each case line also shows its time and LLM tokens, and the summary the total tokens.
-[`examples/sql_cases_sh.json`](examples/sql_cases_sh.json) has 20 cases for the Oracle **SH**
-sample schema, and [`examples/sql_cases_sh_ita.json`](examples/sql_cases_sh_ita.json) the
+[`examples/sql_cases_sh.json`](examples/sql_cases_sh.json) has 30 cases for the Oracle **SH**
+sample schema: 20 base cases and 10 hard ones (id `hard_*`: informal wording such as
+"spend online" or "kind of product", joins of up to 6 tables, rankings per group, anti-joins).
+Run only the hard ones with `--only hard_`.
+[`examples/sql_cases_sh_ita.json`](examples/sql_cases_sh_ita.json) has the
 same cases with the questions in Italian (same SQL), to measure questions in another
 language. Do not load the same questions as few-shot examples, or the score is inflated.
 
@@ -434,7 +437,7 @@ uv run pytest && uv run ruff check . && uv run ruff format --check .
 
 - **Tested end to end** on Autonomous Database 23ai with the Oracle SH sample schema, with
   OCI Generative AI (Frankfurt, `user_principal`): indexing, retrieval, generation and the
-  SQL test battery (20/20 cases).
+  SQL test battery (20/20 base cases; the 10 hard cases were added later).
 - **Unit tests** (no DB, no LLM) cover configuration, preflight, indexing, retrieval,
   guardrails, the generation loop, the result comparison, token counting and the error
   messages.
