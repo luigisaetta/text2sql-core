@@ -81,6 +81,10 @@ def find_tables(question: str, k: int = 10) -> list[str]:
 ## 6. Security (non-negotiable)
 
 - The library **never executes generated SQL**. Only `EXPLAIN PLAN` is allowed for validation.
+  The **only exception** is the SQL test battery (`evaluation.py`, `t2s eval`): it executes
+  the expected and the generated queries to compare their results, only with the read-only
+  data DB user, after `check_read_only`, with a row limit and a timeout. Nothing else may
+  execute generated SQL.
 - Every generated query goes through `sql_guard.check_read_only` before reaching the DB.
 - Configuration is split in two: **`config.toml`** (committed) holds models, endpoints and
   tuning parameters with ready defaults; **`.env`** (never committed) holds the **DB
@@ -106,6 +110,8 @@ def find_tables(question: str, k: int = 10) -> list[str]:
   together with `pyproject.toml`. Never edit `uv.lock` by hand.
 - Every change in behavior comes with unit tests. Tests must run **without a database
   or an LLM**: use the fakes in `tests/fakes.py`.
+  Only `tests/integration/` (marker `integration`, deselected by default) uses the real
+  database and models: `uv run pytest -m integration`.
 - Before committing:
   `uv run pytest && uv run ruff check . && uv run ruff format --check .` must pass.
 - Keep `SETUP.md` up to date when the setup, the configuration or the commands change.

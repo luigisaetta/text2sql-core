@@ -2,9 +2,10 @@
 Author: L. Saetta
 Date last modified: 2026-12-12
 License: MIT
-Description: Command line: t2s preflight | init-store | index | load-examples | schema | sql
+Description: Command line: t2s preflight | init-store | index | load-examples | schema | sql | eval
 
-No command executes the generated SQL. Settings come from config.toml, secrets from .env.
+Only t2s eval executes generated SQL (the test battery, read-only user). Settings come from
+config.toml, secrets from .env.
 """
 
 from __future__ import annotations
@@ -12,18 +13,23 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import re
 import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
 
 from .config import Settings, config_path, read_environment
+from .evaluation import OracleQueryRunner, SQLEvaluator, load_cases
 from .factory import Components, build
-from .indexer import load_hints, load_relations
+from .indexer import format_duration, load_hints, load_relations
 from .models import render_schema
 from .preflight import run_preflight
 
-DESCRIPTION = "Index an Oracle schema and generate validated SQL. No command executes the SQL."
+DESCRIPTION = (
+    "Index an Oracle schema and generate validated SQL. "
+    "Only the eval command executes the SQL, to compare it with the expected one."
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -72,6 +78,14 @@ def build_parser() -> argparse.ArgumentParser:
     sql = commands.add_parser("sql", help="generate (and validate) SQL for a question")
     sql.add_argument("question")
     sql.add_argument("--json", action="store_true", help="print the full result as JSON")
+
+    evaluate = commands.add_parser(
+        "eval", help="test battery: generate the SQL of each case and compare the results"
+    )
+    evaluate.add_argument(
+        "file", nargs="?", type=Path, help="cases file (default: [evaluation] cases_file)"
+    )
+    evaluate.add_argument("--only", help="regex: run only the cases whose id matches")
     return parser
 
 
@@ -115,6 +129,8 @@ def main(argv: list[str] | None = None) -> int:
             return run_load_examples(components, settings.schema_owner, args.file)
         if args.command == "schema":
             return run_schema(components, args.question)
+        if args.command == "eval":
+            return run_eval(components, settings, args.file, args.only)
         return run_sql(components, args.question, args.json)
     finally:
         components.close()
@@ -206,6 +222,63 @@ def run_sql(components: Components, question: str, as_json: bool) -> int:
         if not result.valid:
             print(f"-- NOT VALID: {result.error}", file=sys.stderr)
     return 0 if result.valid else 1
+
+
+def run_eval(
+    components: Components, settings: Settings, path: Path | None, only: str | None
+) -> int:
+    """Run the SQL test battery and print one line per case.
+
+    Args:
+        components: The components.
+        settings: The settings ([evaluation] and the schema owner).
+        path: The cases file, or None for the one in config.toml.
+        only: Regex on the case ids, or None for all the cases.
+
+    Returns:
+        0 if every case passed, 1 otherwise, 2 if the cases file is not usable.
+    """
+    path = path or Path(settings.evaluation.cases_file)
+    try:
+        case_file = load_cases(path)
+    except (OSError, ValueError) as e:
+        print(f"Cases file error: {e}", file=sys.stderr)
+        return 2
+    if case_file.schema_owner and case_file.schema_owner != settings.schema_owner:
+        print(
+            f"Cases file error: {path} is written for schema {case_file.schema_owner}, "
+            f"but [index] schema_owner is {settings.schema_owner}",
+            file=sys.stderr,
+        )
+        return 2
+    cases = [case for case in case_file.cases if not only or re.search(only, case.id)]
+
+    config = settings.evaluation
+    runner = OracleQueryRunner(components.data_pool, config.max_rows, config.timeout_s)
+    evaluator = SQLEvaluator(components.generator, runner.run, config)
+    print(f"Running {len(cases)} cases of {path} on schema {settings.schema_owner} ...")
+    report = evaluator.run(cases, progress=_print_now)
+    for outcome in report.outcomes:
+        if not outcome.passed:
+            print(f"\n✘ {outcome.case.id}: {outcome.case.question}\n  {outcome.reason}")
+            print(_indent("expected:", outcome.case.sql))
+            print(_indent("generated:", outcome.generated_sql or "(none)"))
+    print(f"\nDone in {format_duration(report.elapsed_s)}: {report}")
+    return 0 if report.passed == len(report.outcomes) else 1
+
+
+def _indent(title: str, sql: str) -> str:
+    """Indent a query under a title, for the failure details.
+
+    Args:
+        title: The title line.
+        sql: The query.
+
+    Returns:
+        The indented text.
+    """
+    lines = [f"  {title}"] + [f"    {line}" for line in sql.strip().splitlines()]
+    return "\n".join(lines)
 
 
 if __name__ == "__main__":

@@ -211,7 +211,16 @@ uv run t2s schema "total revenue by customer country in 2025"
 
 # 5. generate and validate the SQL (printed, never executed)
 uv run t2s sql "total revenue by customer country in 2025"
+
+# --- measure the accuracy ---
+# 6. SQL test battery: executes the expected and the generated SQL, compares the results
+uv run t2s eval
 ```
+
+The battery reads `[evaluation] cases_file` (default `examples/sql_cases_sh.json`, written
+for the Oracle SH sample schema: set `[index] schema_owner = "SH"`). For another schema,
+write a cases file and pass it: `uv run t2s eval my_cases.json`. The file format and how
+results are compared are in the README, section *SQL test battery*.
 
 `examples/` contains sample files for a sales schema: write your own for the real schema.
 Indexing calls the LLM once per table, so on large schemas start with `--include` on a
@@ -224,6 +233,7 @@ subset.
 | Task | Command |
 |---|---|
 | tests | `uv run pytest` |
+| SQL test battery as tests (DB and models needed) | `uv run pytest -m integration` |
 | lint / format | `uv run ruff check .` / `uv run ruff format .` |
 | before every commit | `uv run pytest && uv run ruff check . && uv run ruff format --check .` |
 | add a dependency (discuss it first, see AGENTS.md) | `uv add <package>` |

@@ -69,3 +69,13 @@ max_total_tables = 10
 n_examples = 3
 # Attempts; after a failure the error is sent back to the model.
 max_attempts = 3
+
+[evaluation]
+# SQL test battery (t2s eval): question + expected SQL; both queries are executed
+# with the data DB user and their results compared.
+cases_file = "examples/sql_cases_sh.json"
+# A query returning more rows fails; maximum time of each query, in seconds.
+max_rows = 1000
+timeout_s = 60
+# Numbers are compared after rounding to this many decimal places.
+decimals = 2

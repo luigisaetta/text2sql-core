@@ -1,0 +1,110 @@
+{
+  "schema_owner": "SH",
+  "description": "SQL test battery for the Oracle SH (Sales History) sample schema. Each expected query selects only the columns the question asks for: the generated query may add more.",
+  "cases": [
+    {
+      "id": "count_customers",
+      "question": "How many customers are there?",
+      "sql": "SELECT COUNT(*) FROM SH.CUSTOMERS"
+    },
+    {
+      "id": "channel_names",
+      "question": "List the description of every sales channel.",
+      "sql": "SELECT channel_desc FROM SH.CHANNELS"
+    },
+    {
+      "id": "customers_by_gender",
+      "question": "How many customers are there for each gender?",
+      "sql": "SELECT cust_gender, COUNT(*) FROM SH.CUSTOMERS GROUP BY cust_gender"
+    },
+    {
+      "id": "products_by_category",
+      "question": "How many products are there in each product category?",
+      "sql": "SELECT prod_category, COUNT(*) FROM SH.PRODUCTS GROUP BY prod_category"
+    },
+    {
+      "id": "countries_by_region",
+      "question": "How many countries are there in each country region?",
+      "sql": "SELECT country_region, COUNT(*) FROM SH.COUNTRIES GROUP BY country_region"
+    },
+    {
+      "id": "sales_by_year",
+      "question": "What is the total amount sold in each calendar year? Order by year.",
+      "sql": "SELECT t.calendar_year, SUM(s.amount_sold) FROM SH.SALES s JOIN SH.TIMES t ON t.time_id = s.time_id GROUP BY t.calendar_year ORDER BY t.calendar_year",
+      "ordered": true
+    },
+    {
+      "id": "sales_by_country_2001",
+      "question": "What was the total amount sold in 2001 for each customer country name?",
+      "sql": "SELECT co.country_name, SUM(s.amount_sold) FROM SH.SALES s JOIN SH.CUSTOMERS c ON c.cust_id = s.cust_id JOIN SH.COUNTRIES co ON co.country_id = c.country_id WHERE s.time_id >= DATE '2001-01-01' AND s.time_id < DATE '2002-01-01' GROUP BY co.country_name"
+    },
+    {
+      "id": "quantity_by_channel_2001",
+      "question": "What was the total quantity sold in 2001 by channel description?",
+      "sql": "SELECT ch.channel_desc, SUM(s.quantity_sold) FROM SH.SALES s JOIN SH.CHANNELS ch ON ch.channel_id = s.channel_id WHERE s.time_id >= DATE '2001-01-01' AND s.time_id < DATE '2002-01-01' GROUP BY ch.channel_desc"
+    },
+    {
+      "id": "sales_by_promo_category_2000",
+      "question": "What was the total amount sold in 2000 for each promotion category?",
+      "sql": "SELECT p.promo_category, SUM(s.amount_sold) FROM SH.SALES s JOIN SH.PROMOTIONS p ON p.promo_id = s.promo_id WHERE s.time_id >= DATE '2000-01-01' AND s.time_id < DATE '2001-01-01' GROUP BY p.promo_category"
+    },
+    {
+      "id": "monthly_sales_q4_2001",
+      "question": "What was the total amount sold in each month of the fourth quarter of 2001? Show the calendar month description (e.g. 2001-10) and order by month.",
+      "sql": "SELECT t.calendar_month_desc, SUM(s.amount_sold) FROM SH.SALES s JOIN SH.TIMES t ON t.time_id = s.time_id WHERE t.calendar_year = 2001 AND t.calendar_quarter_number = 4 GROUP BY t.calendar_month_desc ORDER BY t.calendar_month_desc",
+      "ordered": true
+    },
+    {
+      "id": "best_month_2000",
+      "question": "Which calendar month of 2000 (month description, e.g. 2000-05) had the highest total amount sold?",
+      "sql": "SELECT t.calendar_month_desc FROM SH.SALES s JOIN SH.TIMES t ON t.time_id = s.time_id WHERE t.calendar_year = 2000 GROUP BY t.calendar_month_desc ORDER BY SUM(s.amount_sold) DESC FETCH FIRST 1 ROW ONLY"
+    },
+    {
+      "id": "top5_products_2000",
+      "question": "Which 5 products had the highest total amount sold in 2000? Show product id, product name and the total, highest first.",
+      "sql": "SELECT p.prod_id, p.prod_name, SUM(s.amount_sold) AS total FROM SH.SALES s JOIN SH.PRODUCTS p ON p.prod_id = s.prod_id WHERE s.time_id >= DATE '2000-01-01' AND s.time_id < DATE '2001-01-01' GROUP BY p.prod_id, p.prod_name ORDER BY total DESC FETCH FIRST 5 ROWS ONLY",
+      "ordered": true
+    },
+    {
+      "id": "top10_customers_2001",
+      "question": "Who were the top 10 customers by total amount sold in 2001? Show customer id and total, highest first.",
+      "sql": "SELECT s.cust_id, SUM(s.amount_sold) AS total FROM SH.SALES s WHERE s.time_id >= DATE '2001-01-01' AND s.time_id < DATE '2002-01-01' GROUP BY s.cust_id ORDER BY total DESC FETCH FIRST 10 ROWS ONLY",
+      "ordered": true
+    },
+    {
+      "id": "weekend_sales_2001",
+      "question": "What was the total amount sold on Saturdays and Sundays in 2001?",
+      "sql": "SELECT SUM(s.amount_sold) FROM SH.SALES s JOIN SH.TIMES t ON t.time_id = s.time_id WHERE t.calendar_year = 2001 AND t.day_name IN ('Saturday', 'Sunday')"
+    },
+    {
+      "id": "avg_credit_limit_by_income",
+      "question": "What is the average credit limit of the customers for each income level? Leave out customers without an income level.",
+      "sql": "SELECT cust_income_level, AVG(cust_credit_limit) FROM SH.CUSTOMERS WHERE cust_income_level IS NOT NULL GROUP BY cust_income_level"
+    },
+    {
+      "id": "affinity_card_by_education",
+      "question": "How many customers holding an affinity card are there for each education level?",
+      "sql": "SELECT d.education, COUNT(*) FROM SH.SUPPLEMENTARY_DEMOGRAPHICS d WHERE d.affinity_card = 1 GROUP BY d.education"
+    },
+    {
+      "id": "countries_without_customers",
+      "question": "Which countries (by name) have no customers?",
+      "sql": "SELECT co.country_name FROM SH.COUNTRIES co WHERE NOT EXISTS (SELECT 1 FROM SH.CUSTOMERS c WHERE c.country_id = co.country_id)"
+    },
+    {
+      "id": "category_sales_2000_vs_2001",
+      "question": "For each product category, show in one row the total amount sold in 2000 and the total amount sold in 2001.",
+      "sql": "SELECT p.prod_category, SUM(CASE WHEN t.calendar_year = 2000 THEN s.amount_sold END), SUM(CASE WHEN t.calendar_year = 2001 THEN s.amount_sold END) FROM SH.SALES s JOIN SH.PRODUCTS p ON p.prod_id = s.prod_id JOIN SH.TIMES t ON t.time_id = s.time_id WHERE t.calendar_year IN (2000, 2001) GROUP BY p.prod_category"
+    },
+    {
+      "id": "channel_share_2001",
+      "question": "What percentage (0 to 100) of the total amount sold in 2001 came from each channel description?",
+      "sql": "SELECT ch.channel_desc, 100 * SUM(s.amount_sold) / SUM(SUM(s.amount_sold)) OVER () FROM SH.SALES s JOIN SH.CHANNELS ch ON ch.channel_id = s.channel_id WHERE s.time_id >= DATE '2001-01-01' AND s.time_id < DATE '2002-01-01' GROUP BY ch.channel_desc"
+    },
+    {
+      "id": "customers_in_2000_and_2001",
+      "question": "How many distinct customers bought something both in 2000 and in 2001?",
+      "sql": "SELECT COUNT(*) FROM (SELECT cust_id FROM SH.SALES WHERE time_id >= DATE '2000-01-01' AND time_id < DATE '2001-01-01' INTERSECT SELECT cust_id FROM SH.SALES WHERE time_id >= DATE '2001-01-01' AND time_id < DATE '2002-01-01')"
+    }
+  ]
+}

@@ -4,7 +4,7 @@ Core building blocks for a custom **Text-to-SQL** solution on **Oracle Database 
 given a question in natural language, find the part of the schema needed to answer it and
 generate validated Oracle SQL.
 
-The library **never executes the generated SQL**. Executing it, and enforcing security, is the job of the application that uses it (see [Security](#security)).
+The library **never executes the generated SQL**. Executing it, and enforcing security, is the job of the application that uses it (see [Security](#security)). The only exception is the test battery (`t2s eval`), which executes the queries to measure accuracy.
 
 ## Two separate phases
 
@@ -217,6 +217,54 @@ result = components.generator.generate(question)  # SQL + validity + attempts + 
 
 The retriever can be used on its own, e.g. as a tool of an existing agent.
 
+## SQL test battery
+
+`t2s eval` measures how many questions get a correct SQL. A cases file lists questions with
+a query that answers them correctly:
+
+```json
+{
+  "schema_owner": "SH",
+  "cases": [
+    {
+      "id": "sales_by_year",
+      "question": "What is the total amount sold in each calendar year? Order by year.",
+      "sql": "SELECT t.calendar_year, SUM(s.amount_sold) FROM SH.SALES s JOIN SH.TIMES t ON t.time_id = s.time_id GROUP BY t.calendar_year ORDER BY t.calendar_year",
+      "ordered": true
+    }
+  ]
+}
+```
+
+The same question can be answered by different queries, so they are **not compared as
+text**: both the expected and the generated query are executed and their **results** are
+compared.
+
+- Column names and column order do not matter, and the generated result may have **extra
+  columns** (e.g. an id next to a name). Write expected queries with only the columns the
+  question asks for.
+- Each expected column must match a generated column with the same values, and the rows,
+  reduced to those columns, must be the same.
+- Row order matters only with `"ordered": true` (rankings, "order by ...").
+- Numbers are compared after rounding (`decimals`), CHAR padding and midnight times are
+  ignored.
+- Write questions that have **one** right answer: say which columns, which year, how to
+  treat NULLs.
+
+```bash
+uv run t2s eval                              # cases file of [evaluation] cases_file
+uv run t2s eval my_cases.json --only 'sales' # another file, only the ids matching a regex
+uv run pytest -m integration                 # the same battery as pytest tests
+```
+
+`t2s eval` prints one line per case, the details of each failure (expected and generated
+SQL) and the total; the exit code is 0 only if every case passed, so it can run in CI.
+[`examples/sql_cases_sh.json`](examples/sql_cases_sh.json) has 20 cases for the Oracle **SH**
+sample schema. Do not load the same questions as few-shot examples, or the score is inflated.
+
+The queries are executed with the read-only data DB user, after `check_read_only`, with
+`max_rows` and `timeout_s` from `[evaluation]` in `config.toml`.
+
 ## Tuning
 
 `[retrieval]` in `config.toml`:
@@ -237,7 +285,7 @@ What improves accuracy most, roughly in order:
 1. good **comments** on tables and columns in the database (or in hints);
 2. **logical relations** where FK constraints are missing;
 3. a few dozen **few-shot examples** covering typical questions;
-4. an **evaluation set** (question → expected result) to measure changes.
+4. an **evaluation set** (`t2s eval`, see [SQL test battery](#sql-test-battery)) to measure changes.
 
 ## Security
 
@@ -247,6 +295,7 @@ The generated SQL comes from an LLM and must be treated as untrusted input.
 - **Row/column-level security belongs in the database** (VPD / Real Application Security, views, grants). Instructions in the prompt are not a security control.
 - `check_read_only` and `EXPLAIN PLAN` are a safety net (single `SELECT`/`WITH`, no DML/DDL/PL/SQL, no `FOR UPDATE`), not a security boundary.
 - Add timeouts and row limits when executing (`call_timeout`, `FETCH FIRST`, Resource Manager).
+- `t2s eval` executes queries: run it only with the read-only data DB user, on a test copy of the data if possible.
 - Summaries and DDL are sent to the configured LLM; sample rows only with `--samples`. Check that this matches your data policies.
 
 ## Project layout
@@ -262,8 +311,10 @@ src/text2sql_core/
   llm.py            LLM (Responses API) and embedding (Embeddings API) clients
   prompts.py        all prompts
   preflight.py      checks configuration, databases and models, one line each
+  evaluation.py     SQL test battery: executes expected and generated SQL, compares results
   cli.py, factory.py, config.py, db.py
 tests/              unit tests with in-memory fakes (no DB needed)
+tests/integration/  the SQL test battery as pytest tests (DB and models needed)
 ```
 
 ```bash
@@ -272,7 +323,7 @@ uv run pytest && uv run ruff check . && uv run ruff format --check .
 
 ## Status
 
-0.1.0. Unit tests cover indexing, retrieval, guardrails and the generation loop with in-memory fakes. Integration tests against a real 23ai instance are still to be added.
+0.1.0. Unit tests cover indexing, retrieval, guardrails, the generation loop and the result comparison with in-memory fakes. The SQL test battery runs end to end on a real 23ai instance (`uv run pytest -m integration`).
 
 ## Contributing
 

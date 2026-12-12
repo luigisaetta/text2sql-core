@@ -167,6 +167,16 @@ class GenerationConfig:
     max_attempts: int = 3
 
 
+@dataclass(frozen=True)
+class EvaluationConfig:
+    """Settings of the SQL test battery (t2s eval)."""
+
+    cases_file: str = "examples/sql_cases_sh.json"  # relative to the current directory
+    max_rows: int = 1000  # a query returning more rows fails
+    timeout_s: int = 60  # maximum time of each query
+    decimals: int = 2  # numbers are compared after rounding
+
+
 # sections and keys accepted in config.toml
 KNOWN_KEYS = {
     "provider": {"name", "auth", "region", "profile"},
@@ -175,6 +185,7 @@ KNOWN_KEYS = {
     "index": {"schema_owner", "table_prefix"},
     "retrieval": set(RetrievalConfig.__dataclass_fields__),
     "generation": set(GenerationConfig.__dataclass_fields__),
+    "evaluation": set(EvaluationConfig.__dataclass_fields__),
 }
 
 
@@ -202,6 +213,7 @@ class Settings:
     table_prefix: str = "T2S_"
     retrieval: RetrievalConfig = field(default_factory=RetrievalConfig)
     generation: GenerationConfig = field(default_factory=GenerationConfig)
+    evaluation: EvaluationConfig = field(default_factory=EvaluationConfig)
 
     @classmethod
     def load(cls, path: str | Path | None = None) -> Settings:
@@ -281,6 +293,7 @@ def settings_from_dict(data: dict, environment: dict[str, str | None]) -> Settin
         table_prefix=safe_identifier(table_prefix),
         retrieval=RetrievalConfig(**data.get("retrieval", {})),
         generation=GenerationConfig(**data.get("generation", {})),
+        evaluation=EvaluationConfig(**data.get("evaluation", {})),
     )
 
 
