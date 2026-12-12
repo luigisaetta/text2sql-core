@@ -1,0 +1,207 @@
+# text2sql-core
+
+Core building blocks for a custom **Text-to-SQL** solution on **Oracle Database 23ai**:
+
+1. **Schema indexing**: every table of the data schema gets an LLM-generated summary and an embedding, stored in 23ai (native `VECTOR` column). Only changed tables are re-indexed.
+2. **Schema retrieval**: given a question, find the small set of tables needed to answer it.
+3. **SQL generation**: generate Oracle SQL on that partial schema, validate it, and let the model fix its own errors.
+
+The library **never executes the generated SQL**. Executing it, and enforcing security, is the job of the application that uses it (see [Security](#security)).
+
+## Why partial schema retrieval
+
+Real schemas have hundreds or thousands of tables: they don't fit in a prompt, and when they do, accuracy drops. The approach (inspired by [Pinterest's Text-to-SQL](https://medium.com/pinterest-engineering/how-we-built-text-to-sql-at-pinterest-30bad30dabff)) is to describe each table once, offline, and at question time retrieve only the relevant ones.
+
+## How it works
+
+```
+                 OFFLINE (t2s index)                                ONLINE (per question)
+ data dictionary ──► compact DDL + comments + PK/FK          question ──► embedding
+ hints.json ───────► (+ business hints, logical relations)               │
+ (opt.) sample rows ─► LLM summary ──► embedding                         ▼
+                              │                               ┌── vector search (summaries)
+                              ▼                               ├── (optional, off) keyword search (Oracle Text)
+                    T2S_SCHEMA_INDEX (23ai)  ◄────────────────┤   RRF fusion ─► candidates
+                    T2S_EXAMPLES (few-shot)                   ├── LLM rerank (JSON, validated)
+                                                              └── join-path completion via FK graph
+                                                                          │
+                                                                          ▼
+                                       prompt (schema + similar examples) ─► LLM ─► SQL
+                                                                          │
+                                         read-only check + EXPLAIN PLAN ◄─┘  (retry with the error)
+```
+
+**Indexing**
+- DDL is rebuilt from the data dictionary (`ALL_TAB_COLUMNS`, comments, constraints) in a compact form, with column comments inline. It is not parsed out of `DBMS_METADATA` text.
+- Each table's *fingerprint* (DDL + hints) is stored, so re-runs only re-summarize what changed and remove dropped tables.
+- **Hints** (`--hints`) add business knowledge the dictionary lacks: code meanings, sample questions.
+- **Logical relations** (`--relations`) declare joins that are not FK constraints. This is typical of data warehouses and essential for join-path completion.
+- **Sample rows** are off by default. With `--samples` a few truncated rows go to the LLM to improve summaries. They are never stored in the index and never put in SQL prompts.
+
+**Retrieval**
+- *Vector search* on the table summaries catches the semantics ("revenue" ≈ `AMOUNT`). This is the default and the only search used unless keyword search is enabled.
+- *Keyword search* (optional, **disabled by default**, `[retrieval] text_search = true` to enable): Oracle Text on table/column names, comments and summaries, to catch exact names and codes. Its results are merged with the vector ones using Reciprocal Rank Fusion.
+- *Rerank*: the LLM picks the minimal set of tables and answers in JSON. Names are checked against the candidates. If the answer is unusable, the search ranking is used. See [Models](#models) for how it works.
+- *Join-path completion*: if the selected tables are connected only through a table the search missed (e.g. `CUSTOMERS` … `ORDER_ITEMS` need `ORDERS`), the bridge tables are added using the FK graph.
+
+**Generation**
+- The prompt contains only the selected tables plus the most similar few-shot examples (question → SQL) from `T2S_EXAMPLES`.
+- The SQL must pass a static read-only check and an `EXPLAIN PLAN` (names, types and privileges checked without running the query). On failure the error goes back to the model, up to `max_attempts` times.
+
+## Models
+
+Two models are configured, both used through an API:
+
+| Model (`config.toml`) | API | Used for |
+|---|---|---|
+| `[llm] model` | Responses API | table summaries (indexing), **rerank**, SQL generation |
+| `[embeddings] model` | Embeddings API | table summaries (indexing), questions, few-shot examples |
+
+The **same LLM** does the three text tasks: there is no separate reranking model.
+
+**How the rerank works.** It is not a classic reranker (e.g. a cross-encoder that scores
+each document): it is a prompt to the LLM.
+1. The search returns up to `candidates` tables (12 by default).
+2. The LLM receives the question and, for each candidate, its summary and the tables it
+   references.
+3. It answers with JSON, `{"tables": [...]}`: the **minimum set** of tables needed to
+   answer, including those needed for the joins, at most `max_tables`.
+4. Names not among the candidates and duplicates are discarded. If the call fails or the
+   answer is unusable, the first `max_tables` tables of the search ranking are used.
+
+Choosing a set of tables that work together, rather than sorting them by relevance, is
+why an LLM is used here. The prompt is `RERANK_SYSTEM` / `RERANK_USER` in
+[`prompts.py`](src/text2sql_core/prompts.py). Set `[retrieval] rerank = false` to skip it
+and use the search ranking directly.
+
+**Embeddings must stay consistent**: the index, the questions and the few-shot examples
+must use the same embedding model (vectors of different models are not comparable, and
+may even have a different size). After changing `[embeddings] model`:
+1. `t2s index --force` to re-embed every table;
+2. delete the old examples (`DELETE FROM T2S_EXAMPLES`, as the store user), because
+   `t2s load-examples` adds rows and does not replace them;
+3. `t2s load-examples ...` again.
+
+## Install
+
+Everything is managed with [uv](https://docs.astral.sh/uv/) (Python version, virtual
+environment, locked dependencies):
+
+```bash
+uv sync
+uv run pytest
+```
+
+**The full step-by-step setup is in [`SETUP.md`](SETUP.md)**: prerequisites, database
+users and wallet, configuration, first run, working on the code, troubleshooting.
+
+## Configure
+
+Configuration is split in two files:
+
+| File | Committed | Content |
+|---|---|---|
+| [`config.toml`](config.toml) | yes | models, endpoints, index, retrieval and generation parameters, with ready defaults |
+| `.env` (from [`.env.example`](.env.example)) | **never** | DB connections (user, DSN, wallet directory) and secrets (passwords, API keys) |
+
+Steps:
+
+1. Create the DB users: see [`sql/setup_users.sql`](sql/setup_users.sql). Use **a read-only user for the data schema** and a separate user for the index.
+2. `cp .env.example .env` and fill in the DB connections, passwords and API key(s).
+3. Edit `config.toml`: at least `[llm] model` and `[embeddings] model` (and `base_url` for non-OpenAI endpoints). Unknown keys are rejected, so typos are reported.
+4. LLM and embeddings: an **OpenAI-compatible** endpoint (e.g. OCI Generative AI, OpenAI), called with the OpenAI Python SDK:
+   - the LLM uses the **Responses API** (`client.responses.create`): the endpoint and the model must support it;
+   - embeddings use the **Embeddings API** (`client.embeddings.create`), since the Responses API does not cover embeddings.
+
+   Check the provider docs for base URL, auth and model ids. For models that reject `temperature`, set `temperature = "none"`. Requests are sent with `store=false`.
+
+5. Optional keyword search: leave `[retrieval] text_search = false` (default) for vector search only. To enable it, grant `CTXAPP` to the store user, set it to `true` and run `t2s init-store` again to create the Oracle Text index.
+
+`t2s` reads `config.toml` and `.env` from the current directory. Another configuration file can be used with `t2s --config path/to/file.toml ...` or `T2S_CONFIG`.
+
+Only LLM and embedding models accessible via API are supported. Other API providers: implement the two small Protocols in `llm.py` (`LLMClient.complete`, `Embedder.embed`).
+
+## Use
+
+```bash
+uv run t2s init-store                                   # create index tables (idempotent)
+uv run t2s index --hints examples/hints.json            # first run: summarizes every table
+uv run t2s index                                        # later runs: only changed tables
+uv run t2s load-examples examples/few_shot.json         # optional few-shot examples
+
+uv run t2s schema "revenue by customer country in 2025" # which tables, and why
+uv run t2s sql    "revenue by customer country in 2025" # validated SQL (printed, not executed)
+```
+
+As a library, see [`examples/use_as_library.py`](examples/use_as_library.py):
+
+```python
+contexts = components.retriever.retrieve(question)  # just the relevant schema
+result = components.generator.generate(question)  # SQL + validity + attempts + tables
+```
+
+The retriever can be used on its own, e.g. as a tool of an existing agent.
+
+## Tuning
+
+`[retrieval]` in `config.toml`:
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `k_search` | 15 | hits read from each search |
+| `text_search` | false | optional keyword search (Oracle Text) |
+| `candidates` | 12 | tables shown to the reranker |
+| `max_tables` | 6 | tables selected |
+| `rerank` | true | LLM rerank on/off |
+| `join_paths`, `max_hops` | true, 2 | bridge-table completion |
+| `max_total_tables` | 10 | hard cap including bridges |
+
+`[generation]`: `n_examples` (3) few-shot examples in the prompt, `max_attempts` (3) generation attempts.
+
+What improves accuracy most, roughly in order:
+1. good **comments** on tables and columns in the database (or in hints);
+2. **logical relations** where FK constraints are missing;
+3. a few dozen **few-shot examples** covering typical questions;
+4. an **evaluation set** (question → expected result) to measure changes.
+
+## Security
+
+The generated SQL comes from an LLM and must be treated as untrusted input.
+
+- The application that executes it must connect with a **read-only user** that can see only the allowed objects.
+- **Row/column-level security belongs in the database** (VPD / Real Application Security, views, grants). Instructions in the prompt are not a security control.
+- `check_read_only` and `EXPLAIN PLAN` are a safety net (single `SELECT`/`WITH`, no DML/DDL/PL/SQL, no `FOR UPDATE`), not a security boundary.
+- Add timeouts and row limits when executing (`call_timeout`, `FETCH FIRST`, Resource Manager).
+- Summaries and DDL are sent to the configured LLM; sample rows only with `--samples`. Check that this matches your data policies.
+
+## Project layout
+
+```
+src/text2sql_core/
+  introspection.py  data dictionary -> TableInfo (compact DDL, PK/FK, comments)
+  indexer.py        incremental indexing: summaries + embeddings
+  store.py          23ai index: VECTOR search, optional Oracle Text, few-shot examples
+  retriever.py      vector (+ optional keyword) search, rerank, join-path completion
+  generator.py      prompt, self-correction loop
+  sql_guard.py      read-only check, EXPLAIN PLAN validation
+  llm.py            LLM (Responses API) and embedding (Embeddings API) clients
+  prompts.py        all prompts
+  cli.py, factory.py, config.py, db.py
+tests/              unit tests with in-memory fakes (no DB needed)
+```
+
+```bash
+uv run pytest && uv run ruff check . && uv run ruff format --check .
+```
+
+## Status
+
+0.1.0. Unit tests cover indexing, retrieval, guardrails and the generation loop with in-memory fakes. Integration tests against a real 23ai instance are still to be added.
+
+## Contributing
+
+Rules for contributors (and coding agents) are in [`AGENTS.md`](AGENTS.md).
+
+## License
+
+MIT

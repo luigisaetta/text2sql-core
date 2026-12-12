@@ -1,0 +1,13 @@
+{
+  "ORDERS": {
+    "description": "Sales order headers. ORDER_STATUS: O=open, S=shipped, C=cancelled.",
+    "sample_questions": [
+      "How many orders were shipped last month?",
+      "Which customers have open orders?"
+    ]
+  },
+  "CUSTOMERS": {
+    "description": "Customer master data, one row per customer.",
+    "sample_questions": ["How many customers do we have per country?"]
+  }
+}

@@ -1,0 +1,56 @@
+# text2sql-core configuration.
+#
+# This file is public: it contains NO secrets and NO connection details.
+# DB users, DSNs, wallets, passwords and API keys go in .env (see .env.example).
+# Empty strings mean "not set".
+
+[llm]
+# One LLM for table summaries, rerank and SQL generation (see README, Models).
+# OpenAI-compatible endpoint supporting the Responses API; empty = OpenAI.
+base_url = ""
+model = ""
+# "none" = do not send temperature (for models that reject it).
+temperature = 0.0
+max_output_tokens = 2048
+
+[embeddings]
+# Changing the model requires re-indexing and reloading the few-shot examples (see README).
+# OpenAI-compatible endpoint supporting the Embeddings API; empty = same as [llm].
+base_url = ""
+model = ""
+# Texts sent per request.
+batch_size = 64
+
+[index]
+# Owner of the tables to index; empty = same as T2S_DATA_DB_USER.
+schema_owner = ""
+# Prefix of the index tables: <prefix>SCHEMA_INDEX, <prefix>EXAMPLES.
+table_prefix = "T2S_"
+
+[retrieval]
+# Hits read from each search.
+k_search = 15
+# Optional keyword search with Oracle Text, in addition to vector search.
+# If true: grant CTXAPP to the store user, then run `t2s init-store` again.
+text_search = false
+
+# Tables passed to the reranker.
+candidates = 12
+
+# LLM rerank of the candidates (same model as [llm]); false = use the search ranking.
+rerank = true
+# Tables chosen by the rerank (or taken from the search ranking).
+max_tables = 6
+
+# Add the bridge tables needed to join the selected ones.
+join_paths = true
+# Maximum joins between two selected tables.
+max_hops = 2
+# Hard cap on the tables in the prompt, bridges included.
+max_total_tables = 10
+
+[generation]
+# Similar question/SQL examples added to the prompt (0 = none).
+n_examples = 3
+# Attempts; after a failure the error is sent back to the model.
+max_attempts = 3

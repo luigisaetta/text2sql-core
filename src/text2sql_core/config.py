@@ -1,0 +1,324 @@
+"""
+Author: L. Saetta
+Date last modified: 2026-12-12
+License: MIT
+Description: Configuration: settings from config.toml, connections and secrets from .env.
+
+- config.toml (committed): models, endpoints and tuning parameters, with ready defaults.
+- environment / .env (never committed): DB connections (user, DSN, wallet) and the
+  secrets (passwords, API keys).
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+
+DEFAULT_CONFIG_FILE = "config.toml"
+
+# the only values read from the environment: DB connections and secrets
+ENV_VARIABLES = [
+    "T2S_DATA_DB_USER",
+    "T2S_DATA_DB_PASSWORD",
+    "T2S_DATA_DB_DSN",
+    "T2S_DATA_DB_WALLET_DIR",
+    "T2S_DATA_DB_WALLET_PASSWORD",
+    "T2S_STORE_DB_USER",
+    "T2S_STORE_DB_PASSWORD",
+    "T2S_STORE_DB_DSN",
+    "T2S_STORE_DB_WALLET_DIR",
+    "T2S_STORE_DB_WALLET_PASSWORD",
+    "T2S_LLM_API_KEY",
+    "T2S_EMBED_API_KEY",
+]
+
+_IDENTIFIER = re.compile(r"^[A-Za-z][A-Za-z0-9_$#]{0,127}$")
+
+
+def safe_identifier(name: str) -> str:
+    """Validate an Oracle identifier that must be inlined in SQL (it cannot be bound).
+
+    Args:
+        name: The identifier, e.g. a schema owner or a table prefix.
+
+    Returns:
+        The identifier in upper case.
+
+    Raises:
+        ValueError: If the name is not a simple Oracle identifier.
+    """
+    if not _IDENTIFIER.match(name):
+        raise ValueError(f"Invalid Oracle identifier: {name!r}")
+    return name.upper()
+
+
+def env(name: str, default: str | None = None) -> str | None:
+    """Read an environment variable, treating empty values (common in .env files) as unset.
+
+    Args:
+        name: The variable name.
+        default: Value returned when the variable is unset or empty.
+
+    Returns:
+        The stripped value, or the default.
+    """
+    value = os.environ.get(name, "").strip()
+    return value or default
+
+
+def parse_temperature(value: float | int | str) -> float | None:
+    """Parse the temperature setting.
+
+    Args:
+        value: A number, or "none" to not send the parameter.
+
+    Returns:
+        The temperature, or None.
+    """
+    if isinstance(value, str) and value.strip().lower() == "none":
+        return None
+    return float(value)
+
+
+@dataclass(frozen=True)
+class DBSettings:
+    """Connection settings for one database user."""
+
+    user: str
+    password: str
+    dsn: str
+    wallet_dir: str | None = None
+    wallet_password: str | None = None
+
+
+@dataclass(frozen=True)
+class LLMSettings:
+    """LLM called with the Responses API."""
+
+    model: str
+    base_url: str | None = None
+    api_key: str | None = None
+    temperature: float | None = 0.0  # None = parameter not sent
+    max_output_tokens: int = 2048
+
+
+@dataclass(frozen=True)
+class EmbeddingSettings:
+    """Embedding model called with the Embeddings API."""
+
+    model: str
+    base_url: str | None = None
+    api_key: str | None = None
+    batch_size: int = 64
+
+
+@dataclass(frozen=True)
+class RetrievalConfig:
+    """Tuning parameters of the schema retrieval."""
+
+    k_search: int = 15  # hits read from each search
+    text_search: bool = False  # optional Oracle Text keyword search, off by default
+    candidates: int = 12  # tables passed to the reranker
+    max_tables: int = 6  # tables chosen by the rerank (or taken from the search ranking)
+    rerank: bool = True
+    join_paths: bool = True
+    max_hops: int = 2  # max bridge length between two selected tables
+    max_total_tables: int = 10  # hard cap after join-path completion
+
+
+@dataclass(frozen=True)
+class GenerationConfig:
+    """Tuning parameters of the SQL generation."""
+
+    n_examples: int = 3
+    max_attempts: int = 3
+
+
+@dataclass(frozen=True)
+class Settings:
+    """All the settings of the package."""
+
+    # read-only user on the data schema: used for introspection and EXPLAIN PLAN
+    data_db: DBSettings
+    # user owning the index tables: same as data_db if not configured separately
+    store_db: DBSettings
+    schema_owner: str
+    llm: LLMSettings
+    embeddings: EmbeddingSettings
+    table_prefix: str = "T2S_"
+    retrieval: RetrievalConfig = field(default_factory=RetrievalConfig)
+    generation: GenerationConfig = field(default_factory=GenerationConfig)
+
+    @classmethod
+    def load(cls, path: str | Path | None = None) -> Settings:
+        """Read config.toml, and the DB connections and secrets from the environment.
+
+        Args:
+            path: The TOML file; default: $T2S_CONFIG, or config.toml in the
+                current directory.
+
+        Returns:
+            The settings.
+
+        Raises:
+            FileNotFoundError: If the configuration file does not exist.
+            ValueError: If a value is missing, unknown or invalid.
+        """
+        path = Path(path or env("T2S_CONFIG", DEFAULT_CONFIG_FILE))
+        with path.open("rb") as file:
+            data = tomllib.load(file)
+        return settings_from_dict(data, read_environment())
+
+
+def read_environment() -> dict[str, str | None]:
+    """Read the DB connections and the secrets from the environment.
+
+    Returns:
+        Variable name (see ENV_VARIABLES) -> value, None if not set or empty.
+    """
+    return {name: env(name) for name in ENV_VARIABLES}
+
+
+def settings_from_dict(data: dict, environment: dict[str, str | None]) -> Settings:
+    """Build the settings from the parsed TOML and the environment values.
+
+    Args:
+        data: The parsed config.toml.
+        environment: The output of read_environment().
+
+    Returns:
+        The settings.
+
+    Raises:
+        ValueError: If a value is missing, unknown or invalid.
+    """
+    known_sections = {
+        "llm": {"base_url", "model", "temperature", "max_output_tokens"},
+        "embeddings": {"base_url", "model", "batch_size"},
+        "index": {"schema_owner", "table_prefix"},
+        "retrieval": set(RetrievalConfig.__dataclass_fields__),
+        "generation": set(GenerationConfig.__dataclass_fields__),
+    }
+    _check_known_keys(data, known_sections)
+
+    data_db = _db_settings(environment, "T2S_DATA_DB_")
+    # the index can live in the same schema connection if no store user is given
+    if environment.get("T2S_STORE_DB_USER") is None:
+        store_db = data_db
+    else:
+        store_db = _db_settings(environment, "T2S_STORE_DB_")
+
+    llm_section = data.get("llm", {})
+    llm = LLMSettings(
+        model=_text(llm_section.get("model")) or "",
+        base_url=_text(llm_section.get("base_url")),
+        api_key=environment.get("T2S_LLM_API_KEY"),
+        temperature=parse_temperature(llm_section.get("temperature", 0.0)),
+        max_output_tokens=int(llm_section.get("max_output_tokens", 2048)),
+    )
+
+    # embeddings default to the LLM endpoint and key
+    embed_section = data.get("embeddings", {})
+    embeddings = EmbeddingSettings(
+        model=_text(embed_section.get("model")) or "",
+        base_url=_text(embed_section.get("base_url")) or llm.base_url,
+        api_key=environment.get("T2S_EMBED_API_KEY") or llm.api_key,
+        batch_size=int(embed_section.get("batch_size", 64)),
+    )
+    _check_models(llm, embeddings)
+
+    index_section = data.get("index", {})
+    schema_owner = _text(index_section.get("schema_owner")) or data_db.user
+    table_prefix = _text(index_section.get("table_prefix")) or "T2S_"
+    return Settings(
+        data_db=data_db,
+        store_db=store_db,
+        schema_owner=safe_identifier(schema_owner),
+        llm=llm,
+        embeddings=embeddings,
+        table_prefix=safe_identifier(table_prefix),
+        retrieval=RetrievalConfig(**data.get("retrieval", {})),
+        generation=GenerationConfig(**data.get("generation", {})),
+    )
+
+
+def _db_settings(environment: dict[str, str | None], prefix: str) -> DBSettings:
+    """Build the settings of one DB user from <prefix>USER, PASSWORD, DSN, WALLET_*.
+
+    Args:
+        environment: The output of read_environment().
+        prefix: "T2S_DATA_DB_" or "T2S_STORE_DB_".
+
+    Returns:
+        The connection settings.
+
+    Raises:
+        ValueError: If user, password or DSN are missing.
+    """
+    missing = [prefix + n for n in ("USER", "PASSWORD", "DSN") if not environment.get(prefix + n)]
+    if missing:
+        raise ValueError(f"Missing settings in .env: {', '.join(missing)}")
+    return DBSettings(
+        user=environment[prefix + "USER"],
+        password=environment[prefix + "PASSWORD"],
+        dsn=environment[prefix + "DSN"],
+        wallet_dir=environment.get(prefix + "WALLET_DIR"),
+        wallet_password=environment.get(prefix + "WALLET_PASSWORD"),
+    )
+
+
+def _check_models(llm: LLMSettings, embeddings: EmbeddingSettings) -> None:
+    """Check that the models and the API key are set, before any client is created.
+
+    Args:
+        llm: The LLM settings.
+        embeddings: The embedding settings.
+
+    Raises:
+        ValueError: If a model name or the API key is missing.
+    """
+    missing = []
+    if not llm.model:
+        missing.append("[llm] model in config.toml")
+    if not embeddings.model:
+        missing.append("[embeddings] model in config.toml")
+    if not llm.api_key:
+        missing.append("T2S_LLM_API_KEY in .env")
+    if missing:
+        raise ValueError(f"Missing settings: {', '.join(missing)}")
+
+
+def _check_known_keys(data: dict, known_sections: dict[str, set[str]]) -> None:
+    """Reject unknown sections and keys, so that typos are not silently ignored.
+
+    Args:
+        data: The parsed config.toml.
+        known_sections: Section name -> allowed keys.
+
+    Raises:
+        ValueError: If a section or a key is unknown.
+    """
+    for section, values in data.items():
+        if section not in known_sections:
+            raise ValueError(f"Unknown section in config.toml: [{section}]")
+        unknown = set(values) - known_sections[section]
+        if unknown:
+            raise ValueError(f"Unknown keys in [{section}]: {', '.join(sorted(unknown))}")
+
+
+def _text(value: object) -> str | None:
+    """Normalize a text value: empty strings become None.
+
+    Args:
+        value: A value from config.toml.
+
+    Returns:
+        The stripped string, or None.
+    """
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text or None

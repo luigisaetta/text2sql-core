@@ -1,0 +1,112 @@
+# AGENTS.md
+
+Rules for anyone (human or AI coding agent) working on this repository.
+This file is updated over time: when a new rule is agreed, add it here.
+
+## 1. Attribution
+
+- **Never add AI attribution**: no `Co-Authored-By` lines, no "Generated with ..." text,
+  no mention of AI tools in commits, PR descriptions, code, comments or docs.
+- Author of the code is **L. Saetta**.
+
+## 2. Python file header
+
+Every Python file (`src/`, `tests/`, `examples/`) starts with this module docstring:
+
+```python
+"""
+Author: L. Saetta
+Date last modified: YYYY-MM-DD
+License: MIT
+Description: One line saying what the module does.
+
+Optional: further details (design notes, pipeline steps, caveats).
+"""
+```
+
+- Update **Date last modified** whenever you change the file.
+- Keep **Description** to one line. Put any detail after a blank line.
+- `tests/test_headers.py` enforces the format.
+
+## 3. Readability first
+
+- Write code that a human can **read, understand and modify**. Readability wins over
+  cleverness and over brevity.
+- **Do not over-engineer**: no abstractions, layers, options or generic mechanisms that the
+  current needs don't require. Prefer plain functions and simple classes; add a Protocol
+  or a config option only when there is a real second use.
+- Keep functions short and focused; split long ones into well-named helpers.
+- Use explicit names; avoid nested comprehensions, tricky one-liners and hidden side effects.
+- Comment the *why* when it isn't obvious, not the *what*.
+
+## 4. Docstrings
+
+Every function and method has a **Google-style docstring**:
+
+```python
+def find_tables(question: str, k: int = 10) -> list[str]:
+    """Find the tables most relevant to a question.
+
+    Args:
+        question: The user question in natural language.
+        k: Maximum number of tables to return.
+
+    Returns:
+        Table names, most relevant first.
+
+    Raises:
+        ValueError: If k is not positive.
+    """
+```
+
+- A one-line summary first, then `Args:`, `Returns:` and `Raises:` when they apply.
+- Classes have a docstring describing their role; `__init__` documents its arguments.
+- Test functions need only the one-line summary (pytest fixtures are not documented).
+- `tests/test_docstrings.py` enforces these rules.
+
+## 5. Language and style
+
+- Code, comments, docstrings, README and commit messages in **English**.
+- Python >= 3.11, type hints on public functions, `from __future__ import annotations`.
+- Formatting and lint with **ruff** (`ruff format`, `ruff check`); line length 100.
+- Keep dependencies minimal: discuss before adding a new one. No LangChain.
+- All prompts live in `src/text2sql_core/prompts.py`.
+- Only **LLM and embedding models accessible via API** are supported (OpenAI-compatible
+  endpoints, or other API providers via the Protocols in `llm.py`).
+- LLM calls use the **OpenAI Responses API** (`client.responses.create`); embeddings use
+  the **Embeddings API** (`client.embeddings.create`). Do not use Chat Completions.
+
+## 6. Security (non-negotiable)
+
+- The library **never executes generated SQL**. Only `EXPLAIN PLAN` is allowed for validation.
+- Every generated query goes through `sql_guard.check_read_only` before reaching the DB.
+- Configuration is split in two: **`config.toml`** (committed) holds models, endpoints and
+  tuning parameters with ready defaults; **`.env`** (never committed) holds the **DB
+  connections** (user, DSN, wallet directory) and the **secrets** (passwords, API keys).
+  Add a new setting to `config.toml` and `config.py`; use a new environment variable only
+  for a secret or a connection detail. `.env.example` has empty values only.
+- Never hard-code credentials, DSNs, OCIDs, IPs, hostnames or local paths in the code or
+  in `config.toml`.
+- SQL values are always bound (`:name`). Identifiers that cannot be bound (table names,
+  prefixes, model names) go through `config.safe_identifier` or are quoted from the dictionary.
+- Do not commit data: no schema dumps, sample rows or query logs from real databases
+  in tests or examples. Use the synthetic fixtures in `tests/conftest.py`.
+- Sample rows are opt-in (`--samples`): they are only used to write summaries, never
+  stored in the index and never put in SQL prompts.
+
+## 7. Environment and tests
+
+- **uv is the only tool** for the Python version, the virtual environment and the
+  dependencies (see `SETUP.md`). No conda, no `pip install`. Run commands with `uv run`.
+- Add dependencies with `uv add` (dev tools: `uv add --dev`) and **commit `uv.lock`**
+  together with `pyproject.toml`. Never edit `uv.lock` by hand.
+- Every change in behavior comes with unit tests. Tests must run **without a database
+  or an LLM**: use the fakes in `tests/fakes.py`.
+- Before committing:
+  `uv run pytest && uv run ruff check . && uv run ruff format --check .` must pass.
+- Keep `SETUP.md` up to date when the setup, the configuration or the commands change.
+
+## 8. Git
+
+- Small, focused commits with a clear message. No secrets, `.env`, wallets or `.venv`.
+- Don't rewrite published history without agreement.

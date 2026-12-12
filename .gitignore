@@ -1,0 +1,26 @@
+# secrets and local config
+.env
+*.env
+!.env.example
+wallet/
+wallets/
+*.pem
+*.key
+cwallet.sso
+ewallet.p12
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+
+# notebooks / editors / OS
+.ipynb_checkpoints/
+.idea/
+.vscode/
+.DS_Store

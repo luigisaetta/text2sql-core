@@ -1,0 +1,8 @@
+[
+  {
+    "from_table": "SALES_FACT",
+    "from_columns": ["CUSTOMER_KEY"],
+    "to_table": "CUSTOMER_DIM",
+    "to_columns": ["CUSTOMER_KEY"]
+  }
+]

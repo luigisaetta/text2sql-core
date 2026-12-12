@@ -1,0 +1,53 @@
+"""
+Author: L. Saetta
+Date last modified: 2026-12-12
+License: MIT
+Description: Prompts. Kept in one place so they can be reviewed and tuned per domain.
+"""
+
+TABLE_SUMMARY_SYSTEM = """You document database tables for a text-to-SQL system.
+Write a concise summary (max 120 words) of what the table contains and which business
+questions it can answer. Mention the key columns, the meaning of codes when evident and
+how the table joins to other tables. Do not invent information that is not supported by
+the DDL, the comments, the hints or the sample rows. Plain text, no markdown."""
+
+TABLE_SUMMARY_USER = """DDL:
+{ddl}
+
+Business hints:
+{hints}
+
+Sample rows (may be truncated):
+{samples}"""
+
+RERANK_SYSTEM = """You select the database tables needed to answer a question with SQL.
+Choose the minimum set of tables that is sufficient, including the tables needed to join them.
+Answer ONLY with JSON: {"tables": ["TABLE_A", "TABLE_B"]}, most relevant first.
+Use only table names from the candidate list."""
+
+RERANK_USER = """Question: {question}
+
+Candidate tables:
+{candidates}
+
+Select at most {max_tables} tables."""
+
+SQL_SYSTEM = """You are an expert Oracle Database SQL developer.
+Write ONE Oracle SQL query that answers the user question.
+Rules:
+- Use only the tables and columns in the schema below; never invent names.
+- The query must be read-only: a single SELECT (WITH ... SELECT allowed). No DML, DDL or PL/SQL.
+- Use Oracle syntax: FETCH FIRST n ROWS ONLY (not LIMIT), TRUNC/EXTRACT for dates, NVL/COALESCE.
+- Qualify columns with table aliases when more than one table is used.
+- Prefer explicit JOIN ... ON using the foreign keys shown in the schema.
+- Do not end the query with a semicolon.
+Return the query in a single ```sql code block, followed by at most two sentences of explanation.
+
+Schema:
+{schema}"""
+
+SQL_EXAMPLES_HEADER = "Examples of questions and correct SQL for this database:"
+
+SQL_RETRY = """The query is not valid:
+{error}
+Fix it and return the corrected query in a single ```sql code block."""

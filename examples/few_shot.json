@@ -1,0 +1,10 @@
+[
+  {
+    "question": "How many customers do we have in each country?",
+    "sql": "SELECT c.country, COUNT(*) AS n_customers FROM customers c GROUP BY c.country ORDER BY n_customers DESC"
+  },
+  {
+    "question": "Top 5 products by revenue this year",
+    "sql": "SELECT p.product_name, SUM(oi.amount) AS revenue FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN products p ON p.product_id = oi.product_id WHERE o.order_date >= TRUNC(SYSDATE, 'YYYY') GROUP BY p.product_name ORDER BY revenue DESC FETCH FIRST 5 ROWS ONLY"
+  }
+]
