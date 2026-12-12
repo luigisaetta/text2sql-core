@@ -71,8 +71,10 @@ def find_tables(question: str, k: int = 10) -> list[str]:
 - Formatting and lint with **ruff** (`ruff format`, `ruff check`); line length 100.
 - Keep dependencies minimal: discuss before adding a new one. No LangChain.
 - All prompts live in `src/text2sql_core/prompts.py`.
-- Only **LLM and embedding models accessible via API** are supported (OpenAI-compatible
-  endpoints, or other API providers via the Protocols in `llm.py`).
+- Only **LLM and embedding models accessible via API** are supported. Two providers are
+  built in, **OCI Generative AI** and **OpenAI**, with one SDK client shared by the LLM
+  and the embeddings (`llm.create_openai_client`); other API providers go through the
+  Protocols in `llm.py`.
 - LLM calls use the **OpenAI Responses API** (`client.responses.create`); embeddings use
   the **Embeddings API** (`client.embeddings.create`). Do not use Chat Completions.
 
@@ -82,11 +84,13 @@ def find_tables(question: str, k: int = 10) -> list[str]:
 - Every generated query goes through `sql_guard.check_read_only` before reaching the DB.
 - Configuration is split in two: **`config.toml`** (committed) holds models, endpoints and
   tuning parameters with ready defaults; **`.env`** (never committed) holds the **DB
-  connections** (user, DSN, wallet directory) and the **secrets** (passwords, API keys).
+  connections** (user, DSN, wallet directory), the **OCI compartment** and the **secrets**
+  (passwords, API key).
   Add a new setting to `config.toml` and `config.py`; use a new environment variable only
   for a secret or a connection detail. `.env.example` has empty values only.
-- Never hard-code credentials, DSNs, OCIDs, IPs, hostnames or local paths in the code or
-  in `config.toml`.
+- Never hard-code credentials, DSNs, OCIDs, IPs, private hostnames or local paths in the
+  code or in `config.toml`. Public service endpoints (e.g. the OCI Generative AI URL of a
+  region) and the SDK default `~/.oci/config` are allowed.
 - SQL values are always bound (`:name`). Identifiers that cannot be bound (table names,
   prefixes, model names) go through `config.safe_identifier` or are quoted from the dictionary.
 - Do not commit data: no schema dumps, sample rows or query logs from real databases

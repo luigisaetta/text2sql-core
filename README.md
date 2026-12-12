@@ -81,7 +81,9 @@ Real schemas have hundreds or thousands of tables: they don't fit in a prompt, a
 
 ## Models
 
-Two models are configured, both used through an API:
+Two models are configured, both used through an API, on the same **provider**
+(`[provider]` in `config.toml`): **OCI Generative AI** (default, Frankfurt) or **OpenAI**.
+One SDK client, with one authentication, serves both models.
 
 | Model (`config.toml`) | API | Phase 1: indexing | Phase 2: online |
 |---|---|---|---|
@@ -136,19 +138,28 @@ Configuration is split in two files:
 
 | File | Committed | Content |
 |---|---|---|
-| [`config.toml`](config.toml) | yes | models, endpoints, index, retrieval and generation parameters, with ready defaults |
-| `.env` (from [`.env.example`](.env.example)) | **never** | DB connections (user, DSN, wallet directory) and secrets (passwords, API keys) |
+| [`config.toml`](config.toml) | yes | provider and authentication mode, models, index, retrieval and generation parameters, with ready defaults |
+| `.env` (from [`.env.example`](.env.example)) | **never** | DB connections (user, DSN, wallet directory), OCI compartment and secrets (passwords, API key) |
 
 Steps:
 
 1. Create the DB users: see [`sql/setup_users.sql`](sql/setup_users.sql). Use **a read-only user for the data schema** and a separate user for the index.
-2. `cp .env.example .env` and fill in the DB connections, passwords and API key(s).
-3. Edit `config.toml`: at least `[llm] model` and `[embeddings] model` (and `base_url` for non-OpenAI endpoints). Unknown keys are rejected, so typos are reported.
-4. LLM and embeddings: an **OpenAI-compatible** endpoint (e.g. OCI Generative AI, OpenAI), called with the OpenAI Python SDK:
-   - the LLM uses the **Responses API** (`client.responses.create`): the endpoint and the model must support it;
+2. `cp .env.example .env` and fill in the DB connections and passwords, plus `T2S_OCI_COMPARTMENT_ID` (OCI principals) or `T2S_API_KEY` (API key).
+3. Choose the provider and the authentication in `config.toml`:
+
+   | `[provider] name` | `[provider] auth` | Needs |
+   |---|---|---|
+   | `oci` (default) | `user_principal` (default) | the local OCI key (`~/.oci/config`, `profile`), `T2S_OCI_COMPARTMENT_ID` |
+   | `oci` | `resource_principal`, `instance_principal` | OCI policies that allow it, `T2S_OCI_COMPARTMENT_ID` |
+   | `oci` | `api_key` | an OCI Generative AI API key in `T2S_API_KEY` |
+   | `openai` | `api_key` (the only mode) | an OpenAI API key in `T2S_API_KEY` |
+
+   On OCI the endpoint is built from `[provider] region`. Unknown keys are rejected, so typos are reported.
+4. Both models are called with the OpenAI Python SDK:
+   - the LLM uses the **Responses API** (`client.responses.create`): the model must support it;
    - embeddings use the **Embeddings API** (`client.embeddings.create`), since the Responses API does not cover embeddings.
 
-   Check the provider docs for base URL, auth and model ids. For models that reject `temperature`, set `temperature = "none"`. Requests are sent with `store=false`.
+   For models that reject `temperature`, set `temperature = "none"`. Requests are sent with `store=false`.
 
 5. Optional keyword search: leave `[retrieval] text_search = false` (default) for vector search only. To enable it, grant `CTXAPP` to the store user, set it to `true` and run `t2s init-store` again to create the Oracle Text index.
 

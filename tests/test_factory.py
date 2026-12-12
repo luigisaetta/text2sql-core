@@ -11,6 +11,7 @@ from text2sql_core.config import (
     EmbeddingSettings,
     GenerationConfig,
     LLMSettings,
+    ProviderSettings,
     RetrievalConfig,
     Settings,
 )
@@ -37,8 +38,9 @@ def _settings(store_user="reader", text_search=False):
         data_db=data,
         store_db=store,
         schema_owner="SALES",
-        llm=LLMSettings(model="llm", api_key="test-key"),
-        embeddings=EmbeddingSettings(model="emb", api_key="test-key", batch_size=8),
+        provider=ProviderSettings("openai", "api_key", api_key="test-key"),
+        llm=LLMSettings(model="llm"),
+        embeddings=EmbeddingSettings(model="emb", batch_size=8),
         retrieval=RetrievalConfig(max_tables=4, text_search=text_search),
         generation=GenerationConfig(n_examples=2, max_attempts=5),
     )

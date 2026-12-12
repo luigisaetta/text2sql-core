@@ -31,12 +31,13 @@ Oracle Instant Client (python-oracledb runs in thin mode).
 
 - **git**.
 - An **Oracle Database 23ai** (e.g. Autonomous Database) with the schema to query.
-- An **OpenAI-compatible endpoint** with:
+- Access to the models on **OCI Generative AI** (default) or **OpenAI**:
   - an LLM that supports the **Responses API**;
   - an embedding model that supports the **Embeddings API**.
 
-  For example OCI Generative AI or OpenAI. Check base URL, authentication and model ids
-  in the provider documentation.
+  With OCI and the default `user_principal` authentication: an OCI API signing key
+  configured in `~/.oci/config` (the same used by the OCI CLI) and the OCID of a
+  compartment where Generative AI can be used.
 
 ## 2. Create the environment
 
@@ -111,28 +112,46 @@ Fill in:
 | `T2S_DATA_DB_USER`, `T2S_DATA_DB_PASSWORD`, `T2S_DATA_DB_DSN` | yes | the reader user |
 | `T2S_DATA_DB_WALLET_DIR`, `T2S_DATA_DB_WALLET_PASSWORD` | with mTLS | wallet directory and password |
 | `T2S_STORE_DB_*` | no | same variables for the store user; empty `T2S_STORE_DB_USER` = use the data DB connection |
-| `T2S_LLM_API_KEY` | yes | key of the `[llm]` endpoint |
-| `T2S_EMBED_API_KEY` | no | empty = same as `T2S_LLM_API_KEY` |
+| `T2S_OCI_COMPARTMENT_ID` | with the OCI principals | OCID of the compartment used for the calls |
+| `T2S_API_KEY` | with `auth = "api_key"` | OCI Generative AI or OpenAI API key, one for both models |
 
 ### `config.toml`
 
-The defaults are ready and use **OCI Generative AI in Frankfurt** (`eu-frankfurt-1`):
+The defaults are ready and use **OCI Generative AI in Frankfurt** (`eu-frankfurt-1`)
+with the local OCI key:
 
 ```toml
+[provider]
+name = "oci"                 # "oci" or "openai"
+auth = "user_principal"      # see the table below
+region = "eu-frankfurt-1"    # oci only: the endpoint is built from it
+profile = "DEFAULT"          # user_principal only: profile in ~/.oci/config
+
 [llm]
-base_url = "https://inference.generativeai.eu-frankfurt-1.oci.oraclecloud.com/openai/v1"
 model = "openai.gpt-6.1-sol"
 temperature = "none"         # the model rejects temperature
 max_output_tokens = 8192     # includes the reasoning tokens
 
 [embeddings]
-base_url = ""                # empty = same as [llm]
 model = "openai.text-embedding-3-large"
 ```
 
-`T2S_LLM_API_KEY` in `.env` is then an **OCI Generative AI API key** for that region.
-For another region change the region in `base_url`; for another provider change
-`base_url` and the model ids (on OCI the OpenAI models are named `openai.<model>`).
+Authentication modes (the same for the LLM and the embeddings):
+
+| `name` | `auth` | What it uses |
+|---|---|---|
+| `oci` | `user_principal` | the OCI API key of `profile` in `~/.oci/config`; `T2S_OCI_COMPARTMENT_ID` in `.env` |
+| `oci` | `resource_principal` | the identity of the OCI resource running the code (e.g. a function, a container instance); `T2S_OCI_COMPARTMENT_ID` |
+| `oci` | `instance_principal` | the identity of the OCI compute instance; `T2S_OCI_COMPARTMENT_ID` |
+| `oci` | `api_key` | an OCI Generative AI API key in `T2S_API_KEY` |
+| `openai` | `api_key` | an OpenAI API key in `T2S_API_KEY` (the only mode for OpenAI) |
+
+With `resource_principal` and `instance_principal` the **OCI policies** that allow the
+resource or the instance to use Generative AI must be set up by the user on OCI: they are
+not covered here.
+
+On OCI the OpenAI models are named `openai.<model>`; with `name = "openai"` use the plain
+OpenAI ids (e.g. `gpt-...`, `text-embedding-3-large`).
 
 Optional: `[index] schema_owner` if the tables to index are not owned by the reader
 user. Unknown keys are rejected, so typos are reported. Every key is commented in the file.
@@ -148,9 +167,9 @@ uv run t2s preflight             # also databases and models
 | Section | What is checked |
 |---|---|
 | Files | `.env` and `config.toml` exist, `config.toml` is valid TOML |
-| config.toml | no unknown keys, `[llm] model`, `[llm] base_url`, `[embeddings] model`, valid `table_prefix` and `schema_owner` |
-| .env | user, password and DSN of each DB user, wallet directory with `tnsnames.ora`, separate store user, API keys |
-| Settings | the settings load as for the other commands |
+| config.toml | no unknown keys; `[provider]` name, auth, region and, for `user_principal`, the profile in `~/.oci/config`; `[llm] model`, `[embeddings] model`; valid `table_prefix` and `schema_owner` |
+| .env | user, password and DSN of each DB user, wallet directory with `tnsnames.ora`, separate store user, `T2S_API_KEY` or `T2S_OCI_COMPARTMENT_ID` as the auth mode needs |
+| Settings | the settings load as for the other commands; the models endpoint |
 | Database | both connections; the data user sees the schema and is read-only (best effort: direct grants); the store DB is 23ai or later, the index tables exist (or can be created), the schema is indexed, few-shot examples; `CTXAPP` if `text_search = true` |
 | Models | one short request to the LLM (Responses API) and one to the embedding model (Embeddings API); the embedding size matches the vectors already in the index |
 
@@ -222,7 +241,9 @@ subset.
 | `Configuration error: [Errno 2] ... config.toml` | not in the project directory: `cd` there or use `--config` |
 | connection errors (`DPY-...` / `ORA-...`) at startup | wrong DSN, password or wallet directory/password; with mTLS the DSN must be a service name of the wallet's `tnsnames.ora` |
 | `Oracle Text index not created` (warning) | `[retrieval] text_search = true` but the store user lacks `CTXAPP`: grant it or set `text_search = false` |
-| HTTP 404 / "not found" from the LLM endpoint | the endpoint or the model does not support the Responses API, or `base_url` is wrong |
+| HTTP 404 / "not found" from the LLM endpoint | the model does not support the Responses API, or it is not available in `[provider] region` |
+| `Compartment ID must be provided` | OCI principal without `T2S_OCI_COMPARTMENT_ID` |
+| HTTP 401 / 403 with an OCI principal | key, profile or policies: the user or the resource must be allowed to use Generative AI in the compartment |
 | error about `temperature` | the model rejects it: set `temperature = "none"` in `[llm]` |
 | vector errors after changing `[embeddings] model` | old vectors from another model: follow "Embeddings must stay consistent" in the README |
 | `t2s: command not found` | use `uv run t2s`, or activate `.venv` |

@@ -30,7 +30,7 @@ def test_incomplete_config(tmp_path, capsys, monkeypatch):
 def test_preflight_offline_reports_every_problem(tmp_path, capsys, monkeypatch):
     """The preflight runs before loading the settings and lists each problem."""
     config = tmp_path / "config.toml"
-    config.write_text('[llm]\nmodel = "m"\n', encoding="utf-8")
+    config.write_text('[provider]\nname = "openai"\n[llm]\nmodel = "m"\n', encoding="utf-8")
     for name in ENV_VARIABLES:
         monkeypatch.delenv(name, raising=False)
     monkeypatch.chdir(tmp_path)

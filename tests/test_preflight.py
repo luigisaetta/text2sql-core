@@ -14,6 +14,7 @@ from text2sql_core.config import (
     DBSettings,
     EmbeddingSettings,
     LLMSettings,
+    ProviderSettings,
     RetrievalConfig,
     Settings,
 )
@@ -22,8 +23,11 @@ from text2sql_core.preflight import FAIL, PASS, WARN, Report
 from .fakes import BagOfWordsEmbedder, ScriptedLLM
 
 GOOD_CONFIG = """
+[provider]
+name = "openai"
+auth = "api_key"
+
 [llm]
-base_url = "https://llm.example/v1"
 model = "my-llm"
 
 [embeddings]
@@ -40,7 +44,7 @@ GOOD_ENVIRONMENT = {
     "T2S_STORE_DB_USER": "store",
     "T2S_STORE_DB_PASSWORD": "store-secret",
     "T2S_STORE_DB_DSN": "db_high",
-    "T2S_LLM_API_KEY": "llm-secret",
+    "T2S_API_KEY": "llm-secret",
 }
 
 
@@ -117,8 +121,9 @@ def _settings(text_search=False):
         data_db=DBSettings("reader", "data-secret", "db_high"),
         store_db=DBSettings("store", "store-secret", "db_high"),
         schema_owner="SALES",
-        llm=LLMSettings(model="my-llm", api_key="llm-secret"),
-        embeddings=EmbeddingSettings(model="my-embed", api_key="llm-secret"),
+        provider=ProviderSettings("openai", "api_key", api_key="llm-secret"),
+        llm=LLMSettings(model="my-llm"),
+        embeddings=EmbeddingSettings(model="my-embed"),
         retrieval=RetrievalConfig(text_search=text_search),
     )
 
@@ -235,7 +240,8 @@ def test_each_missing_value_has_its_own_line():
     statuses = _statuses(report)
     assert statuses["sections and keys"] == FAIL
     assert statuses["[llm] model"] == FAIL
-    assert statuses["[llm] base_url"] == WARN
+    assert statuses["[provider] name"] == PASS
+    assert statuses["[provider] auth"] == PASS
     assert statuses["[embeddings] model"] == FAIL
     assert statuses["[index] table_prefix"] == FAIL
 
@@ -246,16 +252,17 @@ def test_environment_checks_each_variable(tmp_path):
     environment = _environment(
         T2S_DATA_DB_PASSWORD=None,
         T2S_STORE_DB_USER=None,
-        T2S_LLM_API_KEY=None,
+        T2S_API_KEY=None,
         T2S_DATA_DB_WALLET_DIR=str(tmp_path),
     )
-    preflight.check_environment(report, environment)
+    preflight.check_environment(report, environment, ("openai", "api_key"))
     statuses = _statuses(report)
     assert statuses["T2S_DATA_DB_USER"] == PASS
     assert statuses["T2S_DATA_DB_PASSWORD"] == FAIL
     assert statuses["T2S_DATA_DB_WALLET_DIR"] == FAIL
     assert statuses["T2S_STORE_DB_USER"] == WARN
-    assert statuses["T2S_LLM_API_KEY"] == FAIL
+    assert statuses["T2S_API_KEY"] == FAIL
+    assert statuses["T2S_OCI_COMPARTMENT_ID"] == PASS
     details = {result.name: result.detail for result in report.results}
     assert details["T2S_DATA_DB_USER"] == "reader"
     assert details["T2S_DATA_DB_PASSWORD"] == "missing: add it to .env"
@@ -265,7 +272,8 @@ def test_wallet_directory_with_tnsnames_passes(tmp_path):
     """A wallet directory containing tnsnames.ora passes."""
     (tmp_path / "tnsnames.ora").write_text("", encoding="utf-8")
     report = Report(io.StringIO())
-    preflight.check_environment(report, _environment(T2S_DATA_DB_WALLET_DIR=str(tmp_path)))
+    environment = _environment(T2S_DATA_DB_WALLET_DIR=str(tmp_path))
+    preflight.check_environment(report, environment, ("openai", "api_key"))
     assert _statuses(report)["T2S_DATA_DB_WALLET_DIR"] == PASS
     details = {result.name: result.detail for result in report.results}
     assert details["T2S_DATA_DB_PASSWORD"] == "set"
@@ -365,3 +373,48 @@ def test_model_error_is_a_failed_line_without_the_key():
     assert statuses["LLM my-llm (Responses API)"] == FAIL
     assert statuses["embedding model my-embed (Embeddings API)"] == PASS
     assert "llm-secret" not in out.getvalue()
+
+
+def test_oci_principal_needs_the_compartment_not_the_key():
+    """With an OCI principal the compartment is required and the API key is not used."""
+    report = Report(io.StringIO())
+    environment = _environment(T2S_API_KEY=None, T2S_OCI_COMPARTMENT_ID=None)
+    preflight.check_environment(report, environment, ("oci", "user_principal"))
+    statuses = _statuses(report)
+    assert statuses["T2S_API_KEY"] == PASS
+    assert statuses["T2S_OCI_COMPARTMENT_ID"] == FAIL
+
+
+def test_provider_checks(tmp_path):
+    """Provider, auth, region and OCI profile are checked one by one."""
+    oci_config = tmp_path / "config"
+    oci_config.write_text("[DEFAULT]\nregion = eu-frankfurt-1\n[FRA]\nregion = x\n")
+
+    report = Report(io.StringIO())
+    section = {"name": "oci", "auth": "user_principal", "region": "eu-frankfurt-1"}
+    preflight.check_provider(report, section, oci_config)
+    preflight.check_provider(report, section | {"profile": "FRA"}, oci_config)
+    assert report.count(FAIL) == 0
+
+    report = Report(io.StringIO())
+    preflight.check_provider(report, section | {"profile": "MISSING"}, oci_config)
+    preflight.check_provider(report, section | {"region": "frankfurt"}, tmp_path / "none")
+    preflight.check_provider(report, {"name": "openai", "auth": "user_principal"}, oci_config)
+    preflight.check_provider(report, {"name": "azure"}, oci_config)
+    failed = [r.name for r in report.results if r.status == FAIL]
+    assert failed == [
+        "[provider] profile",
+        "[provider] region",
+        "[provider] profile",
+        "[provider] auth",
+        "[provider] name",
+    ]
+
+
+def test_principal_auth_mentions_the_policies():
+    """Resource and instance principal remind that the OCI policies must allow them."""
+    report = Report(io.StringIO())
+    preflight.check_provider(
+        report, {"name": "oci", "auth": "instance_principal", "region": "eu-frankfurt-1"}
+    )
+    assert "policies" in report.results[1].detail

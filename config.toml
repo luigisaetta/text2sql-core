@@ -1,14 +1,26 @@
 # text2sql-core configuration.
 #
 # This file is public: it contains NO secrets and NO connection details.
-# DB users, DSNs, wallets, passwords and API keys go in .env (see .env.example).
-# Empty strings mean "not set".
+# DB users, DSNs, wallets, passwords, the API key and the OCI compartment go in .env
+# (see .env.example). Empty strings mean "not set".
+
+[provider]
+# Where the LLM and the embedding model are: "oci" (OCI Generative AI) or "openai".
+name = "oci"
+# Authentication, the same for both models:
+#   oci:    "user_principal" (local OCI key, ~/.oci/config), "resource_principal",
+#           "instance_principal" or "api_key" (T2S_API_KEY)
+#   openai: "api_key" only (T2S_API_KEY)
+# The OCI principals need T2S_OCI_COMPARTMENT_ID in .env.
+auth = "user_principal"
+# OCI region of the Generative AI endpoint (oci only).
+region = "eu-frankfurt-1"
+# Profile in ~/.oci/config (user_principal only).
+profile = "DEFAULT"
 
 [llm]
 # One LLM for table summaries, rerank and SQL generation (see README, Models).
-# OpenAI-compatible endpoint supporting the Responses API; empty = OpenAI.
-# OCI Generative AI, Frankfurt. On OCI the model ids start with "openai.".
-base_url = "https://inference.generativeai.eu-frankfurt-1.oci.oraclecloud.com/openai/v1"
+# Called with the Responses API. On OCI the OpenAI models are named "openai.<model>".
 model = "openai.gpt-6.1-sol"
 # "none" = do not send temperature (for models that reject it).
 # gpt-6.1-sol rejects temperature.
@@ -18,8 +30,7 @@ max_output_tokens = 8192
 
 [embeddings]
 # Changing the model requires re-indexing and reloading the few-shot examples (see README).
-# OpenAI-compatible endpoint supporting the Embeddings API; empty = same as [llm].
-base_url = ""
+# Called with the Embeddings API, on the same provider as the LLM.
 # 3072 dimensions (openai.text-embedding-3-small: 1536).
 model = "openai.text-embedding-3-large"
 # Texts sent per request.

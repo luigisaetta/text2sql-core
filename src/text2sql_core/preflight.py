@@ -12,6 +12,7 @@ Secrets are never printed: their values are masked in every message.
 
 from __future__ import annotations
 
+import configparser
 import os
 import tomllib
 from collections.abc import Callable
@@ -21,10 +22,19 @@ from typing import TextIO
 
 import oracledb
 
-from .config import DBSettings, Settings, check_known_keys, safe_identifier, settings_from_dict
+from .config import (
+    OCI_REGION,
+    PROVIDERS,
+    DBSettings,
+    Settings,
+    check_known_keys,
+    provider_choice,
+    safe_identifier,
+    settings_from_dict,
+)
 from .db import connect
 from .factory import make_embedder, make_llm
-from .llm import Embedder, LLMClient
+from .llm import Embedder, LLMClient, create_openai_client
 from .prompts import PREFLIGHT_PROMPT
 from .store import store_table_names
 
@@ -53,9 +63,11 @@ SECRET_VARIABLES = (
     "T2S_DATA_DB_WALLET_PASSWORD",
     "T2S_STORE_DB_PASSWORD",
     "T2S_STORE_DB_WALLET_PASSWORD",
-    "T2S_LLM_API_KEY",
-    "T2S_EMBED_API_KEY",
+    "T2S_API_KEY",
 )
+
+# where user_principal reads the OCI key (the default of the OCI SDK)
+OCI_CONFIG_FILE = Path("~/.oci/config")
 
 
 @dataclass(frozen=True)
@@ -187,7 +199,7 @@ def run_preflight(
     data = check_files(report, config_file, env_file)
     if data is not None:
         check_config(report, data)
-    check_environment(report, environment)
+    check_environment(report, environment, provider_choice(_section(data, "provider")))
     settings = check_settings(report, data, environment)
 
     if offline:
@@ -251,13 +263,11 @@ def check_config(report: Report, data: dict) -> None:
     except ValueError as e:
         report.add(FAIL, "sections and keys", str(e))
 
-    llm = data.get("llm", {})
-    embeddings = data.get("embeddings", {})
+    check_provider(report, _section(data, "provider"))
+
+    llm = _section(data, "llm")
+    embeddings = _section(data, "embeddings")
     _check_set(report, "[llm] model", llm.get("model"), "add the id of the LLM")
-    if _text(llm.get("base_url")):
-        report.add(PASS, "[llm] base_url", _text(llm.get("base_url")))
-    else:
-        report.add(WARN, "[llm] base_url", "empty: the default OpenAI endpoint is used")
     _check_set(
         report,
         "[embeddings] model",
@@ -265,7 +275,7 @@ def check_config(report: Report, data: dict) -> None:
         "add the id of the embedding model",
     )
 
-    index = data.get("index", {})
+    index = _section(data, "index")
     _check_identifier(report, "[index] table_prefix", _text(index.get("table_prefix")) or "T2S_")
     owner = _text(index.get("schema_owner"))
     if owner:
@@ -274,12 +284,73 @@ def check_config(report: Report, data: dict) -> None:
         report.add(PASS, "[index] schema_owner", "empty: the schema of the data DB user is used")
 
 
-def check_environment(report: Report, environment: dict[str, str | None]) -> None:
-    """Check the DB connections and the API keys read from .env.
+def check_provider(report: Report, section: dict, oci_config_file: Path = OCI_CONFIG_FILE) -> None:
+    """Check the provider, the authentication mode and what the mode needs.
+
+    Args:
+        report: The report.
+        section: The [provider] section of config.toml.
+        oci_config_file: The OCI configuration file (replaced in the tests).
+    """
+    name, auth = provider_choice(section)
+    if name not in PROVIDERS:
+        report.add(FAIL, "[provider] name", f"{name!r}: use one of {', '.join(PROVIDERS)}")
+        return
+    report.add(PASS, "[provider] name", name)
+
+    if auth not in PROVIDERS[name]:
+        allowed = ", ".join(PROVIDERS[name])
+        report.add(FAIL, "[provider] auth", f"{auth!r}: {name} allows {allowed}")
+        return
+    if auth in ("resource_principal", "instance_principal"):
+        report.add(PASS, "[provider] auth", f"{auth}: the OCI policies must allow it")
+    else:
+        report.add(PASS, "[provider] auth", auth)
+
+    if name == "oci":
+        region = _text(section.get("region"))
+        if not region:
+            report.add(FAIL, "[provider] region", "missing: add the OCI region")
+        elif OCI_REGION.match(region):
+            report.add(PASS, "[provider] region", region)
+        else:
+            report.add(FAIL, "[provider] region", f"{region!r} is not an OCI region")
+    if auth == "user_principal":
+        profile = _text(section.get("profile")) or "DEFAULT"
+        check_oci_profile(report, profile, oci_config_file.expanduser())
+
+
+def check_oci_profile(report: Report, profile: str, config_file: Path) -> None:
+    """Check that the OCI configuration file has the profile used by user_principal.
+
+    Args:
+        report: The report.
+        profile: The profile name.
+        config_file: The OCI configuration file.
+    """
+    name = "[provider] profile"
+    if not config_file.is_file():
+        report.add(FAIL, name, f"{config_file} not found: set up the OCI key")
+        return
+    parser = configparser.ConfigParser()
+    parser.read(config_file)
+    # configparser keeps [DEFAULT] apart from the other sections
+    found = bool(parser.defaults()) if profile == "DEFAULT" else parser.has_section(profile)
+    if found:
+        report.add(PASS, name, f"{profile} in {config_file}")
+    else:
+        report.add(FAIL, name, f"{profile} not found in {config_file}")
+
+
+def check_environment(
+    report: Report, environment: dict[str, str | None], provider: tuple[str, str]
+) -> None:
+    """Check the DB connections, the API key and the OCI compartment read from .env.
 
     Args:
         report: The report.
         environment: The output of config.read_environment().
+        provider: (name, auth), see config.provider_choice.
     """
     report.section(".env")
     _check_db_variables(report, environment, "T2S_DATA_DB_")
@@ -292,17 +363,18 @@ def check_environment(report: Report, environment: dict[str, str | None]) -> Non
             "empty: the index goes to the data DB user, which should be read-only",
         )
 
-    _check_set(
-        report,
-        "T2S_LLM_API_KEY",
-        environment.get("T2S_LLM_API_KEY"),
-        "add the key of the [llm] endpoint",
-        secret=True,
-    )
-    if environment.get("T2S_EMBED_API_KEY"):
-        report.add(PASS, "T2S_EMBED_API_KEY", "set")
+    name, auth = provider
+    if auth == "api_key":
+        hint = f"add the {name} API key"
+        _check_set(report, "T2S_API_KEY", environment.get("T2S_API_KEY"), hint, secret=True)
     else:
-        report.add(PASS, "T2S_EMBED_API_KEY", "empty: T2S_LLM_API_KEY is used")
+        report.add(PASS, "T2S_API_KEY", f"not used (auth = {auth})")
+    if name == "oci" and auth != "api_key":
+        compartment = environment.get("T2S_OCI_COMPARTMENT_ID")
+        hint = "add the OCID of the compartment used for the calls"
+        _check_set(report, "T2S_OCI_COMPARTMENT_ID", compartment, hint, secret=True)
+    else:
+        report.add(PASS, "T2S_OCI_COMPARTMENT_ID", "not used")
 
 
 def check_settings(
@@ -329,6 +401,8 @@ def check_settings(
         report.add(FAIL, name, str(e))
         return None
     report.add(PASS, name, f"loaded, schema owner {settings.schema_owner}")
+    endpoint = settings.provider.base_url or "default OpenAI endpoint"
+    report.add(PASS, "models endpoint", endpoint)
     return settings
 
 
@@ -644,8 +718,15 @@ def check_models(
         embedder: The embedding client (default: built from the settings).
     """
     report.section("Models")
-    llm = llm or make_llm(settings)
-    embedder = embedder or make_embedder(settings)
+    if llm is None or embedder is None:
+        provider = settings.provider
+        try:
+            client = create_openai_client(provider)
+        except Exception as e:  # e.g. an OCI key that cannot be read
+            report.add(FAIL, f"{provider.name} client (auth = {provider.auth})", _one_line(e))
+            return
+        llm = llm or make_llm(settings, client)
+        embedder = embedder or make_embedder(settings, client)
 
     name = f"LLM {settings.llm.model} (Responses API)"
     _safely(report, name, _check_llm, llm, name)
@@ -731,6 +812,20 @@ def _one_line(error: object) -> str:
     """
     lines = str(error).strip().splitlines() or [type(error).__name__]
     return lines[0][:200]
+
+
+def _section(data: dict | None, name: str) -> dict:
+    """Return a section of config.toml, empty if it is missing or not a table.
+
+    Args:
+        data: The parsed configuration, or None.
+        name: The section name.
+
+    Returns:
+        The section.
+    """
+    section = (data or {}).get(name, {})
+    return section if isinstance(section, dict) else {}
 
 
 def _text(value: object) -> str | None:

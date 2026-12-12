@@ -5,15 +5,18 @@ License: MIT
 Description: Minimal LLM / embedding interfaces and implementations.
 
 Only LLM and embedding models accessible via API are supported. Included, both with the
-OpenAI Python SDK on an OpenAI-compatible endpoint (OpenAI, OCI Generative AI, ...):
+OpenAI Python SDK on OCI Generative AI or OpenAI:
 - LLM: Responses API (client.responses.create);
 - embeddings: Embeddings API (client.embeddings.create), not covered by the Responses API.
-Other API providers can be plugged in by implementing the two Protocols.
+One SDK client, built by create_openai_client, serves both. Other API providers can be
+plugged in by implementing the two Protocols.
 """
 
 from __future__ import annotations
 
 from typing import Any, Protocol
+
+from .config import ProviderSettings
 
 
 class LLMClient(Protocol):
@@ -46,6 +49,52 @@ class Embedder(Protocol):
         ...
 
 
+def create_openai_client(provider: ProviderSettings) -> Any:
+    """Create the OpenAI SDK client for the provider and the authentication mode.
+
+    Args:
+        provider: The provider settings.
+
+    Returns:
+        An openai.OpenAI client, used for both the Responses and the Embeddings API.
+    """
+    import httpx
+    from openai import OpenAI
+
+    if provider.auth == "api_key":
+        return OpenAI(base_url=provider.base_url, api_key=provider.api_key)
+    # OCI principals: every request is signed by an httpx.Auth; the API key is not used.
+    # Timeouts as the SDK defaults: reasoning models can take minutes to answer.
+    http_client = httpx.Client(
+        auth=oci_request_signer(provider), timeout=httpx.Timeout(600.0, connect=5.0)
+    )
+    return OpenAI(
+        base_url=provider.base_url,
+        api_key="not-used",
+        http_client=http_client,
+        default_headers={"opc-compartment-id": provider.compartment_id},
+    )
+
+
+def oci_request_signer(provider: ProviderSettings) -> Any:
+    """Create the httpx authentication that signs requests with an OCI principal.
+
+    Args:
+        provider: The provider settings (auth: user, resource or instance principal).
+
+    Returns:
+        The httpx.Auth object.
+    """
+    # imported only when used: the OCI SDK is slow to import
+    import oci_genai_auth
+
+    if provider.auth == "user_principal":
+        return oci_genai_auth.OciUserPrincipalAuth(profile_name=provider.profile)
+    if provider.auth == "resource_principal":
+        return oci_genai_auth.OciResourcePrincipalAuth()
+    return oci_genai_auth.OciInstancePrincipalAuth()
+
+
 def to_responses_input(messages: list[dict[str, str]]) -> tuple[str | None, list[dict]]:
     """Split chat-style messages into the Responses API `instructions` and `input`.
 
@@ -73,29 +122,21 @@ class OpenAIResponsesLLM:
     def __init__(
         self,
         model: str,
-        base_url: str | None = None,
-        api_key: str | None = None,
+        client: Any,
         temperature: float | None = 0.0,
         max_output_tokens: int = 2048,
         store: bool = False,
-        client: Any = None,
     ):
-        """Create the client.
+        """Create the LLM.
 
         Args:
             model: Model id.
-            base_url: Endpoint URL (None = OpenAI).
-            api_key: API key.
+            client: The SDK client (see create_openai_client).
             temperature: Sampling temperature; None does not send it (some models,
                 e.g. reasoning ones, reject it).
-            max_output_tokens: Maximum length of the answer.
+            max_output_tokens: Maximum length of the answer, reasoning tokens included.
             store: Let the provider keep the responses server-side.
-            client: An already configured SDK client (used by the tests).
         """
-        if client is None:
-            from openai import OpenAI
-
-            client = OpenAI(base_url=base_url, api_key=api_key)
         self.client = client
         self.model = model
         self.temperature = temperature
@@ -132,24 +173,16 @@ class OpenAICompatibleEmbedder:
     def __init__(
         self,
         model: str,
-        base_url: str | None = None,
-        api_key: str | None = None,
+        client: Any,
         batch_size: int = 64,
-        client: Any = None,
     ):
-        """Create the client.
+        """Create the embedder.
 
         Args:
             model: Embedding model id.
-            base_url: Endpoint URL (None = OpenAI).
-            api_key: API key.
+            client: The SDK client (see create_openai_client).
             batch_size: Texts sent per request.
-            client: An already configured SDK client (used by the tests).
         """
-        if client is None:
-            from openai import OpenAI
-
-            client = OpenAI(base_url=base_url, api_key=api_key)
         self.client = client
         self.model = model
         self.batch_size = batch_size

@@ -5,8 +5,11 @@ License: MIT
 Description: Configuration: settings from config.toml, connections and secrets from .env.
 
 - config.toml (committed): models, endpoints and tuning parameters, with ready defaults.
-- environment / .env (never committed): DB connections (user, DSN, wallet) and the
-  secrets (passwords, API keys).
+- environment / .env (never committed): DB connections (user, DSN, wallet), the OCI
+  compartment and the secrets (passwords, API key).
+
+The models are reached through one provider, OCI Generative AI or OpenAI, with the
+OpenAI Python SDK; the same client serves the LLM and the embeddings.
 """
 
 from __future__ import annotations
@@ -31,9 +34,17 @@ ENV_VARIABLES = [
     "T2S_STORE_DB_DSN",
     "T2S_STORE_DB_WALLET_DIR",
     "T2S_STORE_DB_WALLET_PASSWORD",
-    "T2S_LLM_API_KEY",
-    "T2S_EMBED_API_KEY",
+    "T2S_API_KEY",
+    "T2S_OCI_COMPARTMENT_ID",
 ]
+
+# authentication modes allowed for each provider
+PROVIDERS = {
+    "oci": ("user_principal", "resource_principal", "instance_principal", "api_key"),
+    "openai": ("api_key",),
+}
+
+OCI_REGION = re.compile(r"^[a-z]+(-[a-z]+)+-[0-9]+$")
 
 _IDENTIFIER = re.compile(r"^[A-Za-z][A-Za-z0-9_$#]{0,127}$")
 
@@ -95,12 +106,33 @@ class DBSettings:
 
 
 @dataclass(frozen=True)
+class ProviderSettings:
+    """Where the models are and how to authenticate (shared by the LLM and the embeddings)."""
+
+    name: str = "oci"  # "oci" or "openai"
+    auth: str = "user_principal"  # one of PROVIDERS[name]
+    region: str | None = None  # OCI only
+    profile: str = "DEFAULT"  # OCI user_principal: profile in ~/.oci/config
+    compartment_id: str | None = None  # OCI principals: compartment billed for the calls
+    api_key: str | None = None  # auth = "api_key"
+
+    @property
+    def base_url(self) -> str | None:
+        """Return the OpenAI-compatible endpoint.
+
+        Returns:
+            The OCI Generative AI endpoint of the region, or None for OpenAI.
+        """
+        if self.name == "oci":
+            return f"https://inference.generativeai.{self.region}.oci.oraclecloud.com/openai/v1"
+        return None
+
+
+@dataclass(frozen=True)
 class LLMSettings:
     """LLM called with the Responses API."""
 
     model: str
-    base_url: str | None = None
-    api_key: str | None = None
     temperature: float | None = 0.0  # None = parameter not sent
     max_output_tokens: int = 2048
 
@@ -110,8 +142,6 @@ class EmbeddingSettings:
     """Embedding model called with the Embeddings API."""
 
     model: str
-    base_url: str | None = None
-    api_key: str | None = None
     batch_size: int = 64
 
 
@@ -139,8 +169,9 @@ class GenerationConfig:
 
 # sections and keys accepted in config.toml
 KNOWN_KEYS = {
-    "llm": {"base_url", "model", "temperature", "max_output_tokens"},
-    "embeddings": {"base_url", "model", "batch_size"},
+    "provider": {"name", "auth", "region", "profile"},
+    "llm": {"model", "temperature", "max_output_tokens"},
+    "embeddings": {"model", "batch_size"},
     "index": {"schema_owner", "table_prefix"},
     "retrieval": set(RetrievalConfig.__dataclass_fields__),
     "generation": set(GenerationConfig.__dataclass_fields__),
@@ -156,6 +187,7 @@ class Settings:
     # user owning the index tables: same as data_db if not configured separately
     store_db: DBSettings
     schema_owner: str
+    provider: ProviderSettings
     llm: LLMSettings
     embeddings: EmbeddingSettings
     table_prefix: str = "T2S_"
@@ -225,21 +257,17 @@ def settings_from_dict(data: dict, environment: dict[str, str | None]) -> Settin
     else:
         store_db = _db_settings(environment, "T2S_STORE_DB_")
 
+    provider = provider_settings(data.get("provider", {}), environment)
+
     llm_section = data.get("llm", {})
     llm = LLMSettings(
         model=_text(llm_section.get("model")) or "",
-        base_url=_text(llm_section.get("base_url")),
-        api_key=environment.get("T2S_LLM_API_KEY"),
         temperature=parse_temperature(llm_section.get("temperature", 0.0)),
         max_output_tokens=int(llm_section.get("max_output_tokens", 2048)),
     )
-
-    # embeddings default to the LLM endpoint and key
     embed_section = data.get("embeddings", {})
     embeddings = EmbeddingSettings(
         model=_text(embed_section.get("model")) or "",
-        base_url=_text(embed_section.get("base_url")) or llm.base_url,
-        api_key=environment.get("T2S_EMBED_API_KEY") or llm.api_key,
         batch_size=int(embed_section.get("batch_size", 64)),
     )
     _check_models(llm, embeddings)
@@ -251,11 +279,71 @@ def settings_from_dict(data: dict, environment: dict[str, str | None]) -> Settin
         data_db=data_db,
         store_db=store_db,
         schema_owner=safe_identifier(schema_owner),
+        provider=provider,
         llm=llm,
         embeddings=embeddings,
         table_prefix=safe_identifier(table_prefix),
         retrieval=RetrievalConfig(**data.get("retrieval", {})),
         generation=GenerationConfig(**data.get("generation", {})),
+    )
+
+
+def provider_choice(section: dict) -> tuple[str, str]:
+    """Read the provider and the authentication mode, with their defaults.
+
+    Args:
+        section: The [provider] section of config.toml.
+
+    Returns:
+        (name, auth) in lower case: default "oci", and the first mode of the provider.
+    """
+    name = (_text(section.get("name")) or "oci").lower()
+    default_auth = PROVIDERS.get(name, ("api_key",))[0]
+    auth = (_text(section.get("auth")) or default_auth).lower()
+    return name, auth
+
+
+def provider_settings(section: dict, environment: dict[str, str | None]) -> ProviderSettings:
+    """Build and check the provider settings.
+
+    Args:
+        section: The [provider] section of config.toml.
+        environment: The output of read_environment().
+
+    Returns:
+        The provider settings.
+
+    Raises:
+        ValueError: If the provider or the authentication mode is unknown, or a value
+            they need is missing.
+    """
+    name, auth = provider_choice(section)
+    if name not in PROVIDERS:
+        raise ValueError(f"[provider] name must be one of {', '.join(PROVIDERS)}: {name!r}")
+    if auth not in PROVIDERS[name]:
+        allowed = ", ".join(PROVIDERS[name])
+        raise ValueError(f"[provider] auth for {name} must be one of {allowed}: {auth!r}")
+
+    region = _text(section.get("region"))
+    missing = []
+    if name == "oci" and not region:
+        missing.append("[provider] region in config.toml")
+    if region and not OCI_REGION.match(region):
+        raise ValueError(f"[provider] region is not an OCI region: {region!r}")
+    if auth == "api_key" and not environment.get("T2S_API_KEY"):
+        missing.append("T2S_API_KEY in .env")
+    if name == "oci" and auth != "api_key" and not environment.get("T2S_OCI_COMPARTMENT_ID"):
+        missing.append("T2S_OCI_COMPARTMENT_ID in .env")
+    if missing:
+        raise ValueError(f"Missing settings: {', '.join(missing)}")
+
+    return ProviderSettings(
+        name=name,
+        auth=auth,
+        region=region,
+        profile=_text(section.get("profile")) or "DEFAULT",
+        compartment_id=environment.get("T2S_OCI_COMPARTMENT_ID"),
+        api_key=environment.get("T2S_API_KEY"),
     )
 
 
@@ -285,22 +373,20 @@ def _db_settings(environment: dict[str, str | None], prefix: str) -> DBSettings:
 
 
 def _check_models(llm: LLMSettings, embeddings: EmbeddingSettings) -> None:
-    """Check that the models and the API key are set, before any client is created.
+    """Check that the model names are set, before any client is created.
 
     Args:
         llm: The LLM settings.
         embeddings: The embedding settings.
 
     Raises:
-        ValueError: If a model name or the API key is missing.
+        ValueError: If a model name is missing.
     """
     missing = []
     if not llm.model:
         missing.append("[llm] model in config.toml")
     if not embeddings.model:
         missing.append("[embeddings] model in config.toml")
-    if not llm.api_key:
-        missing.append("T2S_LLM_API_KEY in .env")
     if missing:
         raise ValueError(f"Missing settings: {', '.join(missing)}")
 

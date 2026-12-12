@@ -12,6 +12,8 @@ dependencies = [
     "openai>=1.66",
     "sqlglot>=25.0",
     "python-dotenv>=1.0",
+    # OCI request signing (user, resource and instance principal)
+    "oci-genai-auth>=1.1.1",
 ]
 
 [dependency-groups]

@@ -24,7 +24,7 @@ ENVIRONMENT = {name: None for name in ENV_VARIABLES} | {
     "T2S_DATA_DB_USER": "reader",
     "T2S_DATA_DB_PASSWORD": "pw",
     "T2S_DATA_DB_DSN": "db_high",
-    "T2S_LLM_API_KEY": "key",
+    "T2S_OCI_COMPARTMENT_ID": "test-compartment",
 }
 
 
@@ -49,18 +49,68 @@ def test_committed_config_has_no_secrets_or_connections():
 
 
 def test_connections_and_secrets_come_from_the_environment():
-    """DB user, DSN, password and API keys are read from the environment."""
-    data = _repo_config()
-    data["llm"]["base_url"] = "https://llm.example/v1"
-    settings = settings_from_dict(data, ENVIRONMENT | {"T2S_DATA_DB_WALLET_DIR": "/w"})
+    """DB user, DSN, password and the OCI compartment are read from the environment."""
+    settings = settings_from_dict(_repo_config(), ENVIRONMENT | {"T2S_DATA_DB_WALLET_DIR": "/w"})
     assert settings.data_db.user == "reader"
     assert settings.data_db.dsn == "db_high"
     assert settings.data_db.password == "pw"
     assert settings.data_db.wallet_dir == "/w"
-    assert settings.llm.api_key == "key"
-    # embeddings reuse the LLM endpoint and key when not set
-    assert settings.embeddings.api_key == "key"
-    assert settings.embeddings.base_url == "https://llm.example/v1"
+    assert settings.provider.compartment_id == "test-compartment"
+
+
+def test_default_provider_is_oci_with_the_local_key():
+    """The committed defaults use OCI in Frankfurt with user_principal."""
+    provider = settings_from_dict(_repo_config(), ENVIRONMENT).provider
+    assert (provider.name, provider.auth, provider.profile) == ("oci", "user_principal", "DEFAULT")
+    assert provider.base_url == (
+        "https://inference.generativeai.eu-frankfurt-1.oci.oraclecloud.com/openai/v1"
+    )
+
+
+def test_openai_provider_accepts_only_the_api_key():
+    """OpenAI needs T2S_API_KEY, uses its default endpoint and rejects the OCI principals."""
+    data = _repo_config()
+    data["provider"] = {"name": "openai", "auth": "api_key"}
+    with pytest.raises(ValueError, match="T2S_API_KEY"):
+        settings_from_dict(data, ENVIRONMENT)
+    provider = settings_from_dict(data, ENVIRONMENT | {"T2S_API_KEY": "key"}).provider
+    assert provider.api_key == "key"
+    assert provider.base_url is None
+
+    data["provider"]["auth"] = "user_principal"
+    with pytest.raises(ValueError, match="openai must be one of api_key"):
+        settings_from_dict(data, ENVIRONMENT | {"T2S_API_KEY": "key"})
+
+
+def test_oci_api_key_does_not_need_the_compartment():
+    """With an OCI API key the compartment is not required."""
+    data = _repo_config()
+    data["provider"]["auth"] = "api_key"
+    environment = ENVIRONMENT | {"T2S_OCI_COMPARTMENT_ID": None, "T2S_API_KEY": "key"}
+    assert settings_from_dict(data, environment).provider.auth == "api_key"
+
+
+@pytest.mark.parametrize("auth", ["user_principal", "resource_principal", "instance_principal"])
+def test_oci_principals_need_the_compartment(auth):
+    """The OCI principals need T2S_OCI_COMPARTMENT_ID."""
+    data = _repo_config()
+    data["provider"]["auth"] = auth
+    with pytest.raises(ValueError, match="T2S_OCI_COMPARTMENT_ID"):
+        settings_from_dict(data, ENVIRONMENT | {"T2S_OCI_COMPARTMENT_ID": None})
+
+
+def test_invalid_provider_values_are_rejected():
+    """Unknown provider, unknown auth and a malformed region are reported."""
+    for provider, message in (
+        ({"name": "azure"}, "name must be one of"),
+        ({"name": "oci", "auth": "password"}, "oci must be one of"),
+        ({"name": "oci", "region": "frankfurt"}, "not an OCI region"),
+        ({"name": "oci", "region": ""}, r"\[provider\] region"),
+    ):
+        data = _repo_config()
+        data["provider"] = provider
+        with pytest.raises(ValueError, match=message):
+            settings_from_dict(data, ENVIRONMENT)
 
 
 def test_store_db_falls_back_to_data_db():
@@ -86,17 +136,16 @@ def test_missing_values_are_reported_clearly():
     assert "T2S_DATA_DB_DSN" in str(error.value)
 
 
-def test_models_and_api_key_are_required():
-    """Empty model names or API key are reported before any client is created."""
+def test_models_are_required():
+    """Empty model names are reported before any client is created."""
     data = _repo_config()
     data["llm"]["model"] = ""
     data["embeddings"]["model"] = ""
     with pytest.raises(ValueError) as error:
-        settings_from_dict(data, ENVIRONMENT | {"T2S_LLM_API_KEY": None})
+        settings_from_dict(data, ENVIRONMENT)
     message = str(error.value)
     assert "[llm] model" in message
     assert "[embeddings] model" in message
-    assert "T2S_LLM_API_KEY" in message
 
 
 def test_separate_store_user_needs_its_password():
@@ -120,19 +169,20 @@ def test_load_reads_file_and_environment(tmp_path, monkeypatch):
     """Settings.load reads the TOML file and the environment."""
     config = tmp_path / "config.toml"
     config.write_text(
-        '[index]\nschema_owner = "sales"\n[llm]\nmodel = "m"\n[embeddings]\nmodel = "e"\n',
+        '[provider]\nregion = "eu-frankfurt-1"\n[index]\nschema_owner = "sales"\n'
+        '[llm]\nmodel = "m"\n[embeddings]\nmodel = "e"\n',
         encoding="utf-8",
     )
     monkeypatch.setenv("T2S_DATA_DB_USER", "reader")
     monkeypatch.setenv("T2S_DATA_DB_PASSWORD", "from-env")
     monkeypatch.setenv("T2S_DATA_DB_DSN", "db_high")
-    monkeypatch.setenv("T2S_LLM_API_KEY", "key")
-    monkeypatch.setenv("T2S_EMBED_API_KEY", "")
+    monkeypatch.setenv("T2S_OCI_COMPARTMENT_ID", "test-compartment")
+    monkeypatch.setenv("T2S_API_KEY", "")
     settings = Settings.load(config)
     assert settings.data_db.password == "from-env"
     assert settings.schema_owner == "SALES"
-    assert settings.embeddings.api_key == "key"
-    assert read_environment()["T2S_EMBED_API_KEY"] is None
+    assert settings.provider.auth == "user_principal"
+    assert read_environment()["T2S_API_KEY"] is None
 
 
 def test_temperature_parsing():
