@@ -260,9 +260,11 @@ uv run pytest -m integration                 # the same battery as pytest tests
 **Retrieval.** The battery also measures the retrieval, without changing the outcome of a
 case. The tables of the expected SQL (found with sqlglot) are the *needed* ones; for each
 case it reports whether they reached the prompt of the generation and their position in the
-search ranking, before the rerank (`tables 3/3 in prompt, worst rank 4`). "Needed" means
-used by the expected query: a different correct query may do without one (e.g. a date
-range on `SALES.TIME_ID` instead of a join with `TIMES`), so a missing table is a hint. The summary gives
+search ranking, before the rerank (`retrieval: 3/3 tables in prompt, worst rank 4`).
+"Needed" means used by the expected query: a different correct query may do without one
+(e.g. a date range on `SALES.TIME_ID` instead of a join with `TIMES`). For a passed case
+such a table is shown as `TIMES not needed by this answer`; it is still a hint that the
+search ranks it low. The summary gives
 the totals and the worst rank against `[retrieval] candidates`: the reranker sees only that
 many tables, so a needed table ranked beyond it can never be chosen. On a small schema the
 search returns every table; on a large one the margin tells whether `candidates` and

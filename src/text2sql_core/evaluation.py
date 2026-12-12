@@ -95,20 +95,32 @@ class RetrievalCheck:
         """
         return [name for name in self.needed if self.ranks.get(name) is None]
 
-    def __str__(self) -> str:
+    def describe(self, passed: bool) -> str:
         """Describe the check in a few words, for the progress line.
 
+        A needed table missing from the prompt of a passed case was not needed by that
+        answer (e.g. a date range on the fact table instead of a join with the calendar).
+
+        Args:
+            passed: Whether the case passed.
+
         Returns:
-            e.g. "tables 3/3 in prompt, worst rank 4".
+            e.g. "retrieval: 2/3 tables in prompt, worst rank 9 (TIMES not needed by this
+            answer)".
         """
-        text = f"tables {len(self.in_prompt)}/{len(self.needed)} in prompt"
-        missing = [name for name in self.needed if name not in self.in_prompt]
-        if missing:
-            text += f" (missing {', '.join(missing)})"
+        text = f"retrieval: {len(self.in_prompt)}/{len(self.needed)} tables in prompt"
         if self.worst_rank is not None:
             text += f", worst rank {self.worst_rank}"
+        notes = []
+        missing = [name for name in self.needed if name not in self.in_prompt]
+        if missing and passed:
+            notes.append(f"{', '.join(missing)} not needed by this answer")
+        elif missing:
+            notes.append(f"missing {', '.join(missing)}")
         if self.not_found:
-            text += f", not in search: {', '.join(self.not_found)}"
+            notes.append(f"not in the search hits: {', '.join(self.not_found)}")
+        if notes:
+            text += f" ({'; '.join(notes)})"
         return text
 
 
@@ -470,7 +482,9 @@ class SQLEvaluator:
             if progress:
                 symbol = "✔" if outcome.passed else "✘"
                 counter = f"[{position}/{len(cases)}]".ljust(len(f"[{len(cases)}/{len(cases)}]"))
-                retrieval = f"; {outcome.retrieval}" if outcome.retrieval else ""
+                retrieval = ""
+                if outcome.retrieval:
+                    retrieval = " · " + outcome.retrieval.describe(outcome.passed)
                 progress(
                     f"{counter} {case.id:<{width}} {symbol} {outcome.reason}{retrieval} "
                     f"({format_duration(outcome.elapsed_s)})"
