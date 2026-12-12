@@ -1,0 +1,200 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { Database, Send, Stop } from "@/components/icons";
+import { TurnCard } from "@/components/TurnCard";
+import { SAMPLE_QUESTIONS } from "@/lib/samples";
+import { applyEvent, readEvents } from "@/lib/stream";
+import { addTokens, newTurn, NO_TOKENS, type AgentInfo, type Rows, type Turn } from "@/lib/types";
+
+export default function Home() {
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [input, setInput] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [info, setInfo] = useState<AgentInfo | null>(null);
+  const [offline, setOffline] = useState(false);
+  // one conversation of the agent; created at the first question, not during the prerender
+  const threadId = useRef("");
+  const abort = useRef<AbortController | null>(null);
+  const bottom = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    fetch("/api/info")
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then(setInfo)
+      .catch(() => setOffline(true));
+  }, []);
+
+  useEffect(() => {
+    bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [turns]);
+
+  const update = (id: string, change: (turn: Turn) => Turn) =>
+    setTurns((all) => all.map((turn) => (turn.id === id ? change(turn) : turn)));
+
+  const loadRows = async (id: string, queryId: string) => {
+    const response = await fetch(`/api/queries/${queryId}`);
+    if (!response.ok) return;
+    const data = await response.json();
+    const rows: Rows = { columns: data.columns, rows: data.rows, truncated: data.truncated };
+    update(id, (turn) => ({ ...turn, rows }));
+  };
+
+  const ask = async (question: string) => {
+    question = question.trim();
+    if (!question || busy) return;
+    if (!threadId.current) threadId.current = crypto.randomUUID();
+    const turn = newTurn(question);
+    setTurns((all) => [...all, turn]);
+    setInput("");
+    setBusy(true);
+    const controller = new AbortController();
+    abort.current = controller;
+    try {
+      const response = await fetch("/api/stream", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: question, thread_id: threadId.current }),
+        signal: controller.signal,
+      });
+      if (!response.ok || !response.body) {
+        const detail = await response.text();
+        throw new Error(detail || `HTTP ${response.status}`);
+      }
+      for await (const event of readEvents(response)) {
+        update(turn.id, (current) => applyEvent(current, event));
+        if (event.type === "tool_complete" && event.tool === "execute_sql" && !event.error) {
+          const result = typeof event.result === "string" ? JSON.parse(event.result) : event.result;
+          if (result?.query_id) void loadRows(turn.id, result.query_id);
+        }
+      }
+      update(turn.id, (current) => (current.finished ? current : applyEvent(current, { type: "done" })));
+    } catch (error) {
+      const message = controller.signal.aborted ? "Stopped." : error instanceof Error ? error.message : String(error);
+      update(turn.id, (current) => applyEvent(current, { type: "error", message }));
+    } finally {
+      setBusy(false);
+      abort.current = null;
+    }
+  };
+
+  const reset = () => {
+    abort.current?.abort();
+    setTurns([]);
+    threadId.current = "";
+  };
+
+  const session = turns.reduce(
+    (sum, turn) => addTokens(sum, addTokens(turn.sqlTokens, turn.agentTokens)),
+    NO_TOKENS,
+  );
+
+  return (
+    <div className="flex h-screen bg-slate-50 text-slate-900">
+      <aside className="hidden w-72 shrink-0 flex-col border-r border-slate-200 bg-white md:flex">
+        <div className="flex items-center gap-2.5 border-b border-slate-100 px-5 py-4">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
+            <Database />
+          </span>
+          <div>
+            <p className="text-sm font-semibold">text2sql agent</p>
+            <p className="text-xs text-slate-400">Ask your data in plain words</p>
+          </div>
+        </div>
+        <div className="space-y-1.5 px-5 py-4 text-xs text-slate-500">
+          {offline && <p className="rounded-md bg-rose-50 px-2 py-1 text-rose-600">Agent server not reachable</p>}
+          {info && (
+            <>
+              <p><span className="text-slate-400">Schema</span> <span className="font-mono text-slate-700">{info.schema_owner}</span></p>
+              <p><span className="text-slate-400">Agent</span> <span className="font-mono text-slate-700">{info.agent_model}</span></p>
+              <p><span className="text-slate-400">SQL</span> <span className="font-mono text-slate-700">{info.sql_model}</span></p>
+            </>
+          )}
+        </div>
+        <div className="flex-1 overflow-y-auto px-3">
+          <p className="px-2 pb-2 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">Try</p>
+          {SAMPLE_QUESTIONS.map((question) => (
+            <button
+              key={question}
+              onClick={() => ask(question)}
+              disabled={busy}
+              className="mb-1 w-full rounded-lg px-2 py-2 text-left text-[13px] text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"
+            >
+              {question}
+            </button>
+          ))}
+        </div>
+        <div className="space-y-3 border-t border-slate-100 px-5 py-4">
+          <div className="text-xs text-slate-500">
+            <p className="mb-1 font-semibold text-slate-600">Session tokens</p>
+            <p>{(session.input + session.output).toLocaleString()} total · {session.calls} LLM calls</p>
+            <p className="text-slate-400">
+              {session.input.toLocaleString()} in · {session.output.toLocaleString()} out
+              {session.reasoning > 0 && <> · {session.reasoning.toLocaleString()} reasoning</>}
+            </p>
+          </div>
+          <button onClick={reset} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+            New conversation
+          </button>
+        </div>
+      </aside>
+
+      <main className="flex min-w-0 flex-1 flex-col">
+        <div className="flex-1 overflow-y-auto">
+          <div className="mx-auto max-w-4xl space-y-8 px-4 py-8 sm:px-8">
+            {turns.length === 0 && (
+              <div className="pt-24 text-center">
+                <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-600 text-white shadow-md">
+                  <Database className="h-6 w-6" />
+                </span>
+                <h1 className="text-2xl font-semibold tracking-tight">What do you want to know?</h1>
+                <p className="mt-2 text-sm text-slate-500">
+                  The agent writes the SQL, runs it with a read-only user and explains the result.
+                  Follow-up questions keep the context.
+                </p>
+              </div>
+            )}
+            {turns.map((turn) => (
+              <TurnCard key={turn.id} turn={turn} />
+            ))}
+            <div ref={bottom} />
+          </div>
+        </div>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            ask(input);
+          }}
+          className="border-t border-slate-200 bg-white/80 px-4 py-4 backdrop-blur sm:px-8"
+        >
+          <div className="mx-auto flex max-w-4xl items-end gap-2 rounded-2xl border border-slate-300 bg-white p-2 shadow-sm focus-within:border-indigo-400 focus-within:ring-4 focus-within:ring-indigo-100">
+            <textarea
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  ask(input);
+                }
+              }}
+              rows={1}
+              placeholder="Ask a question about the data…"
+              className="max-h-40 min-h-[40px] flex-1 resize-none bg-transparent px-2 py-2 text-[15px] outline-none placeholder:text-slate-400"
+            />
+            {busy ? (
+              <button type="button" onClick={() => abort.current?.abort()} className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-800 text-white hover:bg-slate-700" aria-label="Stop">
+                <Stop />
+              </button>
+            ) : (
+              <button type="submit" disabled={!input.trim()} className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-white hover:bg-indigo-500 disabled:bg-slate-200 disabled:text-slate-400" aria-label="Send">
+                <Send />
+              </button>
+            )}
+          </div>
+          <p className="mx-auto mt-2 max-w-4xl text-center text-[11px] text-slate-400">
+            Enter to send · Shift+Enter for a new line · results are checked by nobody: verify before use
+          </p>
+        </form>
+      </main>
+    </div>
+  );
+}

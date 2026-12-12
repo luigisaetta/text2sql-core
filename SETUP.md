@@ -246,6 +246,21 @@ only the tables it reads and leaves the others in the index.
 
 ---
 
+## 6. Optional: the SQL agent and its web UI
+
+Needs **Node.js 20 or later** (`node --version`) in addition to uv. The Python part (the
+Locus SDK, uv group `agent`) is installed by `uv sync`. After the first run above (the index
+must exist), from the repository root:
+
+```bash
+scripts/start_agent_ui.sh
+```
+
+It installs what is missing (`uv sync`, `npm ci` in `ui/`), starts the agent server on
+`127.0.0.1:8000` and the UI on <http://127.0.0.1:3000>; Ctrl+C stops both.
+`scripts/start_agent_ui.sh prod` serves a production build of the UI. Settings: section
+`[agent]` of `config.toml`; details in [agent/README.md](agent/README.md).
+
 ## Working on the code
 
 | Task | Command |

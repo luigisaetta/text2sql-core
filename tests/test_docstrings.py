@@ -4,7 +4,7 @@ Date last modified: 2026-12-12
 License: MIT
 Description: Checks the Google-style docstring rules of AGENTS.md on all Python files.
 
-- src/ and examples/: every class and function has a docstring; functions document their
+- src/, examples/ and agent/: every class and function has a docstring; functions document their
   arguments in "Args:" and their result in "Returns:". Protocol stubs and dunder methods
   other than __init__ only need the summary line.
 - tests/: every class and function has at least a one-line docstring.
@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-LIBRARY_FILES = sorted(p for d in ("src", "examples") for p in (ROOT / d).rglob("*.py"))
+LIBRARY_FILES = sorted(p for d in ("src", "examples", "agent") for p in (ROOT / d).rglob("*.py"))
 TEST_FILES = sorted((ROOT / "tests").rglob("*.py"))
 
 

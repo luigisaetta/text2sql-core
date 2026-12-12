@@ -84,3 +84,15 @@ max_rows = 1000
 timeout_s = 60
 # Numbers are compared after rounding to this many decimal places.
 decimals = 2
+
+[agent]
+# SQL agent in agent/ (Locus AgentServer + web UI); the library does not use this section.
+# LLM of the agent, on the [provider] above; empty = the [llm] model.
+model = ""
+# Rows fetched for the UI (more are cut) and rows of the result sent to the agent LLM.
+max_rows = 500
+rows_to_model = 30
+# Maximum time of each query, in seconds.
+timeout_s = 60
+# Model turns of the agent for one question.
+max_iterations = 6

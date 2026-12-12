@@ -1,0 +1,119 @@
+# SQL agent and web UI
+
+An agent that answers questions on the data: it **generates the SQL** with text2sql-core,
+**executes it** with the read-only user and **answers** from the rows. It is built with the
+[Locus SDK](https://locusagents.ai/) (`Agent` + `AgentServer`) and has a Next.js web UI in
+[`ui/`](../ui). It is an application on top of the library, not part of it.
+
+```bash
+scripts/start_agent_ui.sh          # agent server on 127.0.0.1:8000, UI on http://127.0.0.1:3000
+scripts/start_agent_ui.sh prod     # same, with a production build of the UI
+```
+
+Run it after `t2sql index` (the index must exist), from the repository root: like `t2sql`,
+it reads `config.toml` and `.env` from there. Ctrl+C stops both processes.
+
+## How it works
+
+```
+browser ──► Next.js (ui/)  /api/stream, /api/info, /api/queries/[id]   (adds the bearer key)
+              │
+              ▼
+           AgentServer (agent/, Locus)  POST /stream, GET /info, GET /queries/{id}
+              │
+              ├─ agent LLM (OCI Generative AI, Responses API)
+              ├─ tool generate_sql ──► Text2SQL.generate  (retrieval, rerank, generation, EXPLAIN PLAN)
+              └─ tool execute_sql  ──► read-only data DB user (check_read_only, row limit, timeout)
+```
+
+For each question the agent:
+
+1. calls **`generate_sql`** with the question (a follow-up such as "and in 2000?" is first
+   rewritten as a complete question: the conversation of each thread stays in memory);
+2. if the SQL is valid, calls **`execute_sql`** with the `query_id` that `generate_sql`
+   returned;
+3. answers in the language of the question, from the first rows of the result.
+
+| File | Role |
+|---|---|
+| `text2sql_agent/server.py` | builds the agent and the `AgentServer`; adds `GET /info` and `GET /queries/{id}` |
+| `text2sql_agent/tools.py` | the two tools |
+| `text2sql_agent/results.py` | read-only execution, JSON values, the bounded cache of the queries |
+| `text2sql_agent/model.py` | the Locus model from `[provider]` and `[agent]` |
+| `text2sql_agent/usage.py` | a hook that streams the tokens of each agent model call |
+| `../ui/` | the web UI (Next.js, App Router, Tailwind) |
+| `../scripts/start_agent_ui.sh` | starts both |
+
+The agent prompt is `AGENT_SYSTEM` in `src/text2sql_core/prompts.py`, with the other prompts.
+
+## The stream
+
+The UI calls `POST /stream` with `{"prompt", "thread_id"}` and reads server-sent events
+(`data: {json}` frames, then `data: [DONE]`):
+
+| Event | When | Shown as |
+|---|---|---|
+| `tool_start` `generate_sql` | the SQL generation starts | step 1 in progress, with the question as the agent rewrote it |
+| `tool_complete` `generate_sql` | SQL ready (or not valid) | the SQL, the tables, attempts, time, the tokens of text2sql-core |
+| `tool_start` `execute_sql` | the query starts | step 2 in progress |
+| `tool_complete` `execute_sql` | rows fetched | number of rows; the UI reads all of them from `GET /queries/{id}` |
+| `custom` `model_usage` | after every call of the agent LLM | the agent tokens |
+| `done` | the answer is ready | the answer (Markdown: paragraphs, lists, bold) |
+| `error` | the run failed | an error box |
+
+Token streaming of the answer is off (`stream_tokens=False`): in Locus 6.9 the streamed OCI
+Responses calls do not report their usage, and the token count matters more here. The steps
+are streamed anyway, because they are events of the run.
+
+## Tokens
+
+Every turn shows two counts, and the sidebar their sum for the session:
+
+- **SQL generation**: the LLM calls of text2sql-core (rerank and generation attempts), with
+  the reasoning tokens, from `GenerationResult.usage`, in the `generate_sql` result;
+- **Agent**: the calls of the agent LLM (usually three per question: before each tool and
+  for the answer), from the `model_usage` events.
+
+## Settings
+
+Section `[agent]` of `config.toml` (the library ignores it):
+
+| Key | Default | Meaning |
+|---|---|---|
+| `model` | `""` | LLM of the agent; empty = the `[llm]` model. Same provider and region |
+| `max_rows` | 500 | rows fetched for the UI; the others are not read and the table says it |
+| `rows_to_model` | 30 | rows of the result sent to the agent LLM (tokens) |
+| `timeout_s` | 60 | maximum time of a query |
+| `max_iterations` | 6 | model turns of the agent for one question |
+
+Environment, set by the start script: `AGENT_PORT` (8000), `UI_PORT` (3000),
+`LOCUS_SERVER_API_KEY` (a new random key at each start, unless already set) and
+`AGENT_URL` (where the UI finds the agent server).
+
+Only **OCI Generative AI** is supported for the agent LLM (`OCIResponsesModel`, stateless:
+`store=False`), with `user_principal`, `resource_principal` or `instance_principal`.
+
+## Security
+
+- The agent LLM **never sends SQL to execute**: `generate_sql` stores the validated query
+  under a random id, `execute_sql` runs only a stored query. A made-up id is an error the
+  model reads.
+- Execution: read-only data DB user, `check_read_only`, at most `max_rows` rows,
+  `timeout_s`, then a rollback. The limits of the library apply (see the README,
+  *Security*): row-level security belongs in the database.
+- Both servers listen on **127.0.0.1** only. Every route of the agent server but `/health`
+  needs the bearer key; the key stays on the Next.js server, never in the browser.
+- Questions, the SQL and the first rows of each result are sent to the agent LLM.
+
+## Run the parts alone
+
+```bash
+uv run uvicorn --factory text2sql_agent.server:create_app --app-dir agent --port 8000
+```
+
+```bash
+npm --prefix ui run dev
+```
+
+Without `LOCUS_SERVER_API_KEY` the agent server accepts calls without a key (local use
+only). Tests (no DB, no LLM: a model double and fakes): `uv run pytest tests/test_agent.py`.

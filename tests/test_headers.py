@@ -11,7 +11,9 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-FILES = sorted(p for folder in ("src", "tests", "examples") for p in (ROOT / folder).rglob("*.py"))
+FILES = sorted(
+    p for folder in ("src", "tests", "examples", "agent") for p in (ROOT / folder).rglob("*.py")
+)
 HEADER = re.compile(
     r'^"""\n'
     r"Author: L\. Saetta\n"

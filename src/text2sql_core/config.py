@@ -180,6 +180,17 @@ class EvaluationConfig:
     decimals: int = 2  # numbers are compared after rounding
 
 
+@dataclass(frozen=True)
+class AgentConfig:
+    """Settings of the SQL agent in agent/ (the library does not use them)."""
+
+    model: str = ""  # LLM of the agent; empty = the [llm] model
+    max_rows: int = 500  # rows fetched for the UI; more are cut
+    rows_to_model: int = 30  # rows of the result sent to the agent LLM
+    timeout_s: int = 60  # maximum time of each query
+    max_iterations: int = 6  # model turns of the agent for one question
+
+
 # sections and keys accepted in config.toml
 KNOWN_KEYS = {
     "provider": {"name", "auth", "region", "profile"},
@@ -189,6 +200,7 @@ KNOWN_KEYS = {
     "retrieval": set(RetrievalConfig.__dataclass_fields__),
     "generation": set(GenerationConfig.__dataclass_fields__),
     "evaluation": set(EvaluationConfig.__dataclass_fields__),
+    "agent": set(AgentConfig.__dataclass_fields__),
 }
 
 
@@ -217,6 +229,7 @@ class Settings:
     retrieval: RetrievalConfig = field(default_factory=RetrievalConfig)
     generation: GenerationConfig = field(default_factory=GenerationConfig)
     evaluation: EvaluationConfig = field(default_factory=EvaluationConfig)
+    agent: AgentConfig = field(default_factory=AgentConfig)
 
     @classmethod
     def load(cls, path: str | Path | None = None) -> Settings:
@@ -297,6 +310,7 @@ def settings_from_dict(data: dict, environment: dict[str, str | None]) -> Settin
         retrieval=RetrievalConfig(**data.get("retrieval", {})),
         generation=GenerationConfig(**data.get("generation", {})),
         evaluation=EvaluationConfig(**data.get("evaluation", {})),
+        agent=AgentConfig(**data.get("agent", {})),
     )
 
 

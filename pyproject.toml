@@ -17,8 +17,15 @@ dependencies = [
 ]
 
 [dependency-groups]
-# installed by `uv sync` by default
+# installed by `uv sync` by default (see [tool.uv]); not dependencies of the library
 dev = ["pytest>=8.0", "ruff>=0.6"]
+# the SQL agent in agent/ (Locus Agent + AgentServer, FastAPI, uvicorn)
+agent = [
+    "locus-sdk[oci,server]>=6.9",
+]
+
+[tool.uv]
+default-groups = ["dev", "agent"]
 
 [project.scripts]
 t2sql = "text2sql_core.cli:main"
@@ -41,7 +48,7 @@ ignore = ["SIM103"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]
+pythonpath = ["src", "agent"]
 # integration tests need the database and the models: uv run pytest -m integration
 addopts = "-m 'not integration'"
 markers = ["integration: needs the database and the models of config.toml and .env"]

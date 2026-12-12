@@ -70,6 +70,8 @@ def find_tables(question: str, k: int = 10) -> list[str]:
 - Python >= 3.11, type hints on public functions, `from __future__ import annotations`.
 - Formatting and lint with **ruff** (`ruff format`, `ruff check`); line length 100.
 - Keep dependencies minimal: discuss before adding a new one. No LangChain.
+  The SQL agent in `agent/` uses the **Locus SDK** (`locus-sdk`, uv group `agent`): its
+  dependencies are not dependencies of the library. The web UI in `ui/` is Next.js (npm).
 - All prompts live in `src/text2sql_core/prompts.py`.
 - Only **LLM and embedding models accessible via API** are supported. Two providers are
   built in, **OCI Generative AI** and **OpenAI**, with one SDK client shared by the LLM
@@ -81,10 +83,14 @@ def find_tables(question: str, k: int = 10) -> list[str]:
 ## 6. Security (non-negotiable)
 
 - The library **never executes generated SQL**. Only `EXPLAIN PLAN` is allowed for validation.
-  The **only exception** is the SQL test battery (`evaluation.py`, `t2sql eval`): it executes
-  the expected and the generated queries to compare their results, only with the read-only
-  data DB user, after `check_read_only`, with a row limit and a timeout. Nothing else may
-  execute generated SQL.
+  There are **two exceptions**, both only with the read-only data DB user, after
+  `check_read_only`, with a row limit and a timeout:
+  - the SQL test battery (`evaluation.py`, `t2sql eval`): it executes the expected and the
+    generated queries to compare their results;
+  - the SQL agent in `agent/` (not part of the library): it executes only the queries that
+    text2sql-core generated and validated, by id; its LLM never sends SQL to execute.
+
+  Nothing else may execute generated SQL.
 - Every generated query goes through `sql_guard.check_read_only` before reaching the DB.
 - Configuration is split in two: **`config.toml`** (committed) holds models, endpoints and
   tuning parameters with ready defaults; **`.env`** (never committed) holds the **DB

@@ -1,0 +1,311 @@
+"""
+Author: L. Saetta
+Date last modified: 2026-12-12
+License: MIT
+Description: Tests of the SQL agent in agent/ with a model double, a fake Text2SQL and a fake DB.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+from decimal import Decimal
+from types import SimpleNamespace
+
+import pytest
+from fastapi.testclient import TestClient
+from locus.testing import FunctionModel, text, tool_call
+from text2sql_agent import tools
+from text2sql_agent.model import agent_model_name, build_model
+from text2sql_agent.results import QueryCache, StoredQuery, run_read_only, to_json_value
+from text2sql_agent.server import API_KEY_VARIABLE, create_app
+from text2sql_agent.usage import USAGE_EVENT, usage_fields
+
+from text2sql_core.config import AgentConfig, ProviderSettings, check_known_keys
+from text2sql_core.models import GenerationResult, TokenUsage
+from text2sql_core.sql_guard import UnsafeSQLError
+
+SQL = "SELECT country, SUM(amount) FROM sh.sales GROUP BY country"
+
+
+class FakeCursor:
+    """Cursor returning fixed rows."""
+
+    def __init__(self, rows):
+        """Keep the rows."""
+        self.rows = rows
+        self.description = [("COUNTRY",), ("AMOUNT",)]
+        self.executed = None
+
+    def execute(self, sql):
+        """Record the SQL."""
+        self.executed = sql
+
+    def fetchmany(self, n):
+        """Return the first n rows."""
+        return self.rows[:n]
+
+    def __enter__(self):
+        """Enter the block."""
+        return self
+
+    def __exit__(self, *args):
+        """Leave the block."""
+
+
+class FakeConnection:
+    """Connection with one cursor."""
+
+    def __init__(self, cursor):
+        """Keep the cursor."""
+        self._cursor = cursor
+        self.call_timeout = None
+        self.rolled_back = False
+
+    def cursor(self):
+        """Return the cursor."""
+        return self._cursor
+
+    def rollback(self):
+        """Record the rollback."""
+        self.rolled_back = True
+
+    def __enter__(self):
+        """Enter the block."""
+        return self
+
+    def __exit__(self, *args):
+        """Leave the block."""
+
+
+class FakePool:
+    """Pool handing out one connection."""
+
+    def __init__(self, rows):
+        """Create the connection."""
+        self.connection = FakeConnection(FakeCursor(rows))
+        self.acquired = 0
+
+    def acquire(self):
+        """Return the connection."""
+        self.acquired += 1
+        return self.connection
+
+
+class FakeText2SQL:
+    """Text2SQL that always generates the same query."""
+
+    def __init__(self, rows, valid=True, agent=None):
+        """Set the rows of the fake DB and the settings."""
+        self.data_pool = FakePool(rows)
+        self.valid = valid
+        self.settings = SimpleNamespace(
+            agent=agent or AgentConfig(rows_to_model=2),
+            llm=SimpleNamespace(model="openai.sql-model", max_output_tokens=100),
+            schema_owner="SH",
+        )
+
+    def generate(self, question):
+        """Return a fixed generation result."""
+        return GenerationResult(
+            question,
+            SQL if self.valid else None,
+            self.valid,
+            1 if self.valid else 3,
+            ["SALES"],
+            error=None if self.valid else "ORA-00904: invalid identifier",
+            elapsed_s=1.234,
+            usage=TokenUsage(2, 1000, 200, 50),
+        )
+
+
+ROWS = [("Italy", 10), ("France", 20), ("Spain", 30)]
+
+
+def test_json_values():
+    """Oracle values become JSON values."""
+    assert to_json_value(Decimal("3")) == 3
+    assert to_json_value(Decimal("2.5")) == 2.5
+    assert to_json_value(dt.date(2001, 1, 2)) == "2001-01-02"
+    assert to_json_value(dt.datetime(2001, 1, 2, 3, 4)) == "2001-01-02T03:04:00"
+    assert to_json_value(None) is None
+    assert to_json_value(b"x") == "b'x'"
+
+
+def test_cache_drops_the_oldest():
+    """The cache keeps at most max_entries queries."""
+    cache = QueryCache(max_entries=2)
+    first = cache.put(StoredQuery("q1", "SELECT 1 FROM dual"))
+    second = cache.put(StoredQuery("q2", "SELECT 2 FROM dual"))
+    third = cache.put(StoredQuery("q3", "SELECT 3 FROM dual"))
+    assert cache.get(first) is None
+    assert cache.get(second).question == "q2"
+    assert cache.get(third).question == "q3"
+
+
+def test_run_read_only_cuts_at_the_limit():
+    """Rows beyond max_rows are not returned and the result says it."""
+    pool = FakePool(ROWS)
+    result = run_read_only(pool, SQL, max_rows=2, timeout_s=5)
+    assert result.columns == ["COUNTRY", "AMOUNT"]
+    assert result.rows == [["Italy", 10], ["France", 20]]
+    assert result.truncated
+    assert pool.connection.call_timeout == 5000
+    assert pool.connection.rolled_back
+
+
+def test_run_read_only_rejects_dml_before_the_db():
+    """A statement that is not a read-only query never reaches the DB."""
+    pool = FakePool(ROWS)
+    with pytest.raises(UnsafeSQLError):
+        run_read_only(pool, "DELETE FROM sh.sales", max_rows=2, timeout_s=5)
+    assert pool.acquired == 0
+
+
+def test_generation_payload_stores_only_valid_sql():
+    """A valid query gets an id; an invalid one does not."""
+    cache = QueryCache()
+    valid = tools.generation_payload(FakeText2SQL(ROWS).generate("q"), cache)
+    assert cache.get(valid["query_id"]).sql == SQL
+    assert valid["usage"] == {
+        "calls": 2,
+        "input_tokens": 1000,
+        "output_tokens": 200,
+        "reasoning_tokens": 50,
+    }
+    invalid = tools.generation_payload(FakeText2SQL(ROWS, valid=False).generate("q"), cache)
+    assert invalid["query_id"] is None
+    assert invalid["error"].startswith("ORA-00904")
+
+
+def test_execute_payload_sends_only_the_first_rows_to_the_model():
+    """The LLM sees rows_to_model rows; the cache keeps all of them for the UI."""
+    t2sql = FakeText2SQL(ROWS)
+    cache = QueryCache()
+    query_id = cache.put(StoredQuery("q", SQL))
+    payload = tools.execute_payload(query_id, t2sql, cache, AgentConfig(rows_to_model=1))
+    assert payload["row_count"] == 3
+    assert payload["rows"] == [["Italy", 10]]
+    assert payload["rows_shown"] == 1
+    assert len(cache.get(query_id).result.rows) == 3
+
+
+def test_execute_payload_needs_a_generated_query():
+    """The LLM cannot execute a query that generate_sql did not store."""
+    with pytest.raises(ValueError, match="unknown query_id"):
+        tools.execute_payload("made-up", FakeText2SQL(ROWS), QueryCache(), AgentConfig())
+
+
+def test_agent_model_name_defaults_to_the_llm():
+    """An empty [agent] model means the [llm] model."""
+    settings = SimpleNamespace(agent=AgentConfig(), llm=SimpleNamespace(model="openai.a"))
+    assert agent_model_name(settings) == "openai.a"
+    settings = SimpleNamespace(agent=AgentConfig(model="openai.b"), llm=settings.llm)
+    assert agent_model_name(settings) == "openai.b"
+
+
+@pytest.mark.parametrize(
+    "provider",
+    [
+        ProviderSettings(name="openai", auth="api_key"),
+        ProviderSettings(name="oci", auth="api_key", region="eu-frankfurt-1"),
+    ],
+)
+def test_build_model_rejects_unsupported_providers(provider):
+    """Only OCI with a profile or a principal is supported."""
+    settings = SimpleNamespace(
+        provider=provider,
+        agent=AgentConfig(),
+        llm=SimpleNamespace(model="openai.a", max_output_tokens=100),
+    )
+    with pytest.raises(ValueError, match="the agent"):
+        build_model(settings)
+
+
+def scripted_agent(messages, tools_offered):
+    """Call generate_sql, then execute_sql with the id it returned, then answer."""
+    tool_messages = [m for m in messages if m.role == "tool"]
+    if not tool_messages:
+        return tool_call("generate_sql", question="Sales by country")
+    if len(tool_messages) == 1:
+        query_id = json.loads(tool_messages[0].content)["query_id"]
+        return tool_call("execute_sql", query_id=query_id)
+    return text("Spain sold the most.")
+
+
+def stream_events(client, prompt):
+    """Return the JSON events of one /stream turn."""
+    body = client.post("/stream", json={"prompt": prompt, "thread_id": "t1"}).text
+    frames = [line[6:] for line in body.splitlines() if line.startswith("data: ")]
+    assert frames[-1] == "[DONE]"
+    return [json.loads(frame) for frame in frames[:-1]]
+
+
+def test_stream_reports_the_two_steps(monkeypatch):
+    """The stream shows generate_sql, then execute_sql, then the answer."""
+    monkeypatch.delenv(API_KEY_VARIABLE, raising=False)
+    app = create_app(FakeText2SQL(ROWS), FunctionModel(scripted_agent))
+    with TestClient(app) as client:
+        events = stream_events(client, "Sales by country?")
+        tool_events = [(e["type"], e["tool"]) for e in events if e["type"].startswith("tool_")]
+        assert tool_events == [
+            ("tool_start", "generate_sql"),
+            ("tool_complete", "generate_sql"),
+            ("tool_start", "execute_sql"),
+            ("tool_complete", "execute_sql"),
+        ]
+        assert events[-1] == {
+            "type": "done",
+            "message": "Spain sold the most.",
+            "reason": "complete",
+        }
+        usage = [e for e in events if e["type"] == "custom" and e["name"] == USAGE_EVENT]
+        assert len(usage) == 3  # one per model call: generate, execute, answer
+        assert not any(e["type"] == "model_chunk" for e in events)  # no token streaming
+        executed = json.loads(
+            next(
+                e for e in events if e.get("tool") == "execute_sql" and e["type"] == "tool_complete"
+            )["result"]
+        )
+        assert executed["rows_shown"] == 2
+
+        rows = client.get(f"/queries/{executed['query_id']}").json()
+        assert rows["sql"] == SQL
+        assert rows["rows"] == [["Italy", 10], ["France", 20], ["Spain", 30]]
+        assert client.get("/queries/unknown").status_code == 404
+        assert client.get("/info").json()["schema_owner"] == "SH"
+
+
+def test_added_routes_need_the_key(monkeypatch):
+    """With LOCUS_SERVER_API_KEY set, /info and /queries need the bearer key."""
+    monkeypatch.setenv(API_KEY_VARIABLE, "secret-for-tests")
+    app = create_app(FakeText2SQL(ROWS), FunctionModel(scripted_agent))
+    with TestClient(app) as client:
+        assert client.get("/info").status_code == 401
+        assert client.get("/info", headers={"Authorization": "Bearer wrong"}).status_code == 401
+        ok = client.get("/info", headers={"Authorization": "Bearer secret-for-tests"})
+        assert ok.status_code == 200
+        assert client.get("/health").status_code == 200
+
+
+def test_agent_section_is_accepted():
+    """config.toml may have an [agent] section with the AgentConfig keys."""
+    check_known_keys({"agent": {"model": "", "max_rows": 10}})
+    with pytest.raises(ValueError, match="Unknown keys"):
+        check_known_keys({"agent": {"rows": 10}})
+
+
+def test_usage_fields_reads_both_naming_styles():
+    """Chat Completions and Responses names give the same fields."""
+    assert usage_fields({"prompt_tokens": 5, "completion_tokens": 7}) == {
+        "input_tokens": 5,
+        "output_tokens": 7,
+        "reasoning_tokens": 0,
+    }
+    responses = {
+        "input_tokens": 1,
+        "output_tokens": 2,
+        "output_tokens_details": {"reasoning_tokens": 1},
+    }
+    assert usage_fields(responses)["reasoning_tokens"] == 1
+    assert usage_fields(None) == {"input_tokens": 0, "output_tokens": 0, "reasoning_tokens": 0}

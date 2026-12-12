@@ -472,6 +472,20 @@ What improves accuracy most, roughly in order:
 3. a few dozen **few-shot examples** covering typical questions;
 4. an **evaluation set** (`t2sql eval`, see [SQL test battery](#sql-test-battery)) to measure changes.
 
+## SQL agent and web UI
+
+`agent/` is an agent built with the [Locus SDK](https://locusagents.ai/) and served over HTTP
+by its `AgentServer`: for each question it generates the SQL with text2sql-core, executes it
+with the read-only user and answers from the rows. Every step is streamed (server-sent
+events), the tokens of the SQL generation and of the agent are counted per question, and
+follow-up questions keep the context. `ui/` is a Next.js web UI for it. Start both with:
+
+```bash
+scripts/start_agent_ui.sh
+```
+
+Details (architecture, events, settings, security): [agent/README.md](agent/README.md).
+
 ## Security
 
 The generated SQL comes from an LLM and must be treated as untrusted input.
@@ -482,6 +496,7 @@ The generated SQL comes from an LLM and must be treated as untrusted input.
 - A `SELECT` can still call PL/SQL functions, including packages with side effects (e.g. `UTL_HTTP`, `UTL_TCP`, `DBMS_PIPE`): the guard does not block function calls. Do not grant `EXECUTE` on such packages to the user that executes the SQL, and check what `PUBLIC` can execute.
 - Add timeouts and row limits when executing (`call_timeout`, `FETCH FIRST`, Resource Manager).
 - `t2sql eval` executes queries: run it only with the read-only data DB user, on a test copy of the data if possible.
+- The SQL agent in `agent/` executes the queries it generates (only those, by id): same read-only user, row limit and timeout. Its server listens on 127.0.0.1 only, behind a bearer key.
 - Summaries and DDL are sent to the configured LLM; sample rows only with `--samples`. Check that this matches your data policies.
 
 ## Project layout
@@ -505,7 +520,10 @@ src/text2sql_core/
 tests/              unit tests with in-memory fakes (no DB needed)
 tests/integration/  the SQL test battery as pytest tests (DB and models needed)
 examples/           SH test battery (English, Italian), file formats, library example
-docs/               in-depth notes (errors and retries)
+docs/               in-depth notes (errors and retries, eval results, hints)
+agent/              SQL agent: Locus Agent + AgentServer (generate, then execute)
+ui/                 Next.js web UI of the agent
+scripts/            start_agent_ui.sh: starts the agent server and the UI
 sql/                example setup of the DB users
 ```
 
