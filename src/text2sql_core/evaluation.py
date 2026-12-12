@@ -9,12 +9,17 @@ as text: both are executed (read-only user, read-only check, row limit, timeout)
 results are compared. Column names, column order and extra columns in the generated result
 do not matter; row order matters only for the cases marked "ordered".
 This is the only place where generated SQL is executed.
+
+The retrieval is measured too, without affecting the outcome: the tables of the expected
+SQL are the needed ones; the battery reports where they rank in the search (before the
+rerank) and whether they reached the prompt of the generation.
 """
 
 from __future__ import annotations
 
 import datetime
 import json
+import logging
 import time
 from collections import Counter
 from collections.abc import Callable
@@ -23,11 +28,15 @@ from decimal import Decimal
 from pathlib import Path
 
 import oracledb
+import sqlglot
+from sqlglot import exp
 
 from .config import EvaluationConfig, safe_identifier
 from .generator import SQLGenerator
 from .indexer import Progress, format_duration
 from .sql_guard import check_read_only
+
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -57,6 +66,52 @@ class QueryResult:
     rows: list[tuple]
 
 
+@dataclass(frozen=True)
+class RetrievalCheck:
+    """Where the tables needed by a case (those of its expected SQL) were found."""
+
+    needed: list[str]
+    # 1-based position in the search ranking, None if not among the hits
+    ranks: dict[str, int | None]
+    # needed tables that reached the prompt of the generation
+    in_prompt: list[str]
+
+    @property
+    def worst_rank(self) -> int | None:
+        """The worst position of a needed table found by the search.
+
+        Returns:
+            The position, or None if no needed table was found.
+        """
+        found = [rank for rank in self.ranks.values() if rank is not None]
+        return max(found, default=None)
+
+    @property
+    def not_found(self) -> list[str]:
+        """Needed tables that the search did not return.
+
+        Returns:
+            The table names.
+        """
+        return [name for name in self.needed if self.ranks.get(name) is None]
+
+    def __str__(self) -> str:
+        """Describe the check in a few words, for the progress line.
+
+        Returns:
+            e.g. "tables 3/3 in prompt, worst rank 4".
+        """
+        text = f"tables {len(self.in_prompt)}/{len(self.needed)} in prompt"
+        missing = [name for name in self.needed if name not in self.in_prompt]
+        if missing:
+            text += f" (missing {', '.join(missing)})"
+        if self.worst_rank is not None:
+            text += f", worst rank {self.worst_rank}"
+        if self.not_found:
+            text += f", not in search: {', '.join(self.not_found)}"
+        return text
+
+
 @dataclass
 class CaseOutcome:
     """The outcome of one case."""
@@ -66,6 +121,7 @@ class CaseOutcome:
     reason: str
     generated_sql: str | None = None
     elapsed_s: float = 0.0
+    retrieval: RetrievalCheck | None = None
 
 
 @dataclass
@@ -165,6 +221,51 @@ class OracleQueryRunner:
         if len(rows) > self.max_rows:
             raise ValueError(f"more than {self.max_rows} rows (raise [evaluation] max_rows)")
         return QueryResult(columns, rows)
+
+
+def tables_in_sql(sql: str, owner: str) -> list[str]:
+    """List the tables of a schema that a query reads.
+
+    Tables of other schemas and the names of WITH subqueries are left out.
+
+    Args:
+        sql: The query.
+        owner: The schema owner; unqualified tables are taken as its tables.
+
+    Returns:
+        Table names in upper case, sorted; empty if sqlglot cannot parse the query.
+    """
+    try:
+        statement = sqlglot.parse_one(sql, read="oracle")
+    except sqlglot.errors.ParseError:
+        return []
+    subqueries = {cte.alias.upper() for cte in statement.find_all(exp.CTE)}
+    names = set()
+    for table in statement.find_all(exp.Table):
+        name = table.name.upper()
+        schema = table.db.upper()
+        if name and name not in subqueries and schema in ("", owner.upper()):
+            names.add(name)
+    return sorted(names)
+
+
+def check_retrieval(
+    needed: list[str], ranking: list[tuple[str, float]], prompt_tables: list[str]
+) -> RetrievalCheck:
+    """Compare the needed tables with the search ranking and with the prompt tables.
+
+    Args:
+        needed: Tables of the expected SQL.
+        ranking: (table, score) of the search, best first.
+        prompt_tables: Tables given to the generation.
+
+    Returns:
+        The check.
+    """
+    positions = {name: position for position, (name, _) in enumerate(ranking, start=1)}
+    ranks = {name: positions.get(name) for name in needed}
+    in_prompt = [name for name in needed if name in prompt_tables]
+    return RetrievalCheck(needed, ranks, in_prompt)
 
 
 def normalize_value(value: object, decimals: int) -> object:
@@ -278,6 +379,8 @@ class SQLEvaluator:
         generator: SQLGenerator,
         run_query: Callable[[str], QueryResult],
         config: EvaluationConfig,
+        search: Callable[[str], list[tuple[str, float]]] | None = None,
+        owner: str = "",
     ):
         """Create the evaluator.
 
@@ -285,10 +388,15 @@ class SQLEvaluator:
             generator: Generates the SQL of a question.
             run_query: Executes a read-only query (e.g. OracleQueryRunner.run).
             config: Comparison settings.
+            search: The search step of the retriever (SchemaRetriever.search), to measure
+                the retrieval; None skips it.
+            owner: Schema owner, to find the needed tables in the expected SQL.
         """
         self.generator = generator
         self.run_query = run_query
         self.config = config
+        self.search = search
+        self.owner = owner
 
     def evaluate(self, case: SQLCase) -> CaseOutcome:
         """Evaluate one case.
@@ -317,8 +425,31 @@ class SQLEvaluator:
                 outcome.reason = difference or f"same result ({_rows(len(expected.rows))})"
             except Exception as e:
                 outcome.reason = f"the generated SQL fails: {_first_line(e)}"
+        outcome.retrieval = self._check_retrieval(case, result.tables)
         outcome.elapsed_s = time.perf_counter() - start
         return outcome
+
+    def _check_retrieval(self, case: SQLCase, prompt_tables: list[str]) -> RetrievalCheck | None:
+        """Measure the retrieval of a case; it never changes the outcome.
+
+        Args:
+            case: The case.
+            prompt_tables: Tables given to the generation.
+
+        Returns:
+            The check, or None without a search or if the needed tables are unknown.
+        """
+        if self.search is None:
+            return None
+        needed = tables_in_sql(case.sql, self.owner)
+        if not needed:
+            return None
+        try:
+            ranking = self.search(case.question)
+        except Exception as e:  # the metric is optional: keep the outcome
+            log.warning("Search failed for %s: %s", case.id, _first_line(e))
+            return None
+        return check_retrieval(needed, ranking, prompt_tables)
 
     def run(self, cases: list[SQLCase], progress: Progress | None = None) -> EvaluationReport:
         """Evaluate all the cases, one progress line each.
@@ -339,8 +470,9 @@ class SQLEvaluator:
             if progress:
                 symbol = "✔" if outcome.passed else "✘"
                 counter = f"[{position}/{len(cases)}]".ljust(len(f"[{len(cases)}/{len(cases)}]"))
+                retrieval = f"; {outcome.retrieval}" if outcome.retrieval else ""
                 progress(
-                    f"{counter} {case.id:<{width}} {symbol} {outcome.reason} "
+                    f"{counter} {case.id:<{width}} {symbol} {outcome.reason}{retrieval} "
                     f"({format_duration(outcome.elapsed_s)})"
                 )
         report.elapsed_s = time.perf_counter() - start

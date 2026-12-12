@@ -40,7 +40,13 @@ def evaluator():
     components = build(settings)
     config = settings.evaluation
     runner = OracleQueryRunner(components.data_pool, config.max_rows, config.timeout_s)
-    yield SQLEvaluator(components.generator, runner.run, config)
+    yield SQLEvaluator(
+        components.generator,
+        runner.run,
+        config,
+        search=components.retriever.search,
+        owner=settings.schema_owner,
+    )
     components.close()
 
 

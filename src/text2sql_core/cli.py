@@ -258,7 +258,13 @@ def run_eval(
     color = use_color(sys.stdout)
     config = settings.evaluation
     runner = OracleQueryRunner(components.data_pool, config.max_rows, config.timeout_s)
-    evaluator = SQLEvaluator(components.generator, runner.run, config)
+    evaluator = SQLEvaluator(
+        components.generator,
+        runner.run,
+        config,
+        search=components.retriever.search,
+        owner=settings.schema_owner,
+    )
     print(eval_banner(settings, path, len(cases), only))
     print()
     report = evaluator.run(cases, progress=lambda line: _print_now(_paint_symbols(line, color)))
@@ -271,7 +277,7 @@ def run_eval(
             print(_indent("expected:", outcome.case.sql))
             print(_indent("generated:", outcome.generated_sql or "(none)"))
     print()
-    print(eval_summary(report))
+    print(eval_summary(report, settings.retrieval.candidates))
     print(paint(_verdict(report), GREEN if _all_passed(report) else RED, color))
     return 0 if _all_passed(report) else 1
 
@@ -288,30 +294,37 @@ def eval_banner(settings: Settings, path: Path, n_cases: int, only: str | None) 
     Returns:
         The banner box.
     """
-    cases = str(n_cases)
-    if only:
-        cases += f" (ids matching '{only}')"
     provider = settings.provider.name
     if settings.provider.region:
         provider += f", {settings.provider.region}"
     config = settings.evaluation
+    retrieval = settings.retrieval
+    search = f"k_search {retrieval.k_search}, candidates {retrieval.candidates}, "
+    if retrieval.rerank:
+        search += f"rerank to {retrieval.max_tables} tables"
+    else:
+        search += f"no rerank, first {retrieval.max_tables} tables"
     rows = [
-        ("Cases", cases),
+        ("Cases", str(n_cases)),
         ("File", str(path)),
         ("Schema", settings.schema_owner),
         ("LLM", f"{settings.llm.model} ({provider})"),
         ("Embeddings", settings.embeddings.model),
+        ("Retrieval", search),
         ("Compare", f"results of expected vs generated SQL, {config.decimals} decimals"),
         ("Limits", f"{config.max_rows} rows and {config.timeout_s}s per query"),
     ]
+    if only:
+        rows.insert(1, ("Only ids", only))
     return box("text2sql-core · SQL test battery", rows)
 
 
-def eval_summary(report: EvaluationReport) -> str:
-    """Summarize a run: passed and failed cases, accuracy, time and the failed ids.
+def eval_summary(report: EvaluationReport, candidates: int) -> str:
+    """Summarize a run: passed and failed cases, accuracy, retrieval, time and the failed ids.
 
     Args:
         report: The report of the run.
+        candidates: [retrieval] candidates: the reranker sees only that many tables.
 
     Returns:
         The summary box.
@@ -325,11 +338,71 @@ def eval_summary(report: EvaluationReport) -> str:
         ("Accuracy", f"{round(100 * fraction)}%   {bar(fraction, 30)}"),
         ("Time", f"{format_duration(report.elapsed_s)} in total, {average} per case"),
     ]
+    rows.extend(_retrieval_rows(report, candidates))
     if failed:
         lines = textwrap.wrap(", ".join(failed), width=55)
         rows.append(("Failed", lines[0]))
         rows.extend(("", line) for line in lines[1:])
     return box("Summary", rows)
+
+
+def _retrieval_rows(report: EvaluationReport, candidates: int) -> list[tuple[str, str]]:
+    """Summarize the retrieval checks of a run.
+
+    Args:
+        report: The report of the run.
+        candidates: [retrieval] candidates.
+
+    Returns:
+        Rows for the summary box; none if no case has a retrieval check.
+    """
+    checks = [outcome.retrieval for outcome in report.outcomes if outcome.retrieval]
+    if not checks:
+        return []
+    needed = sum(len(check.needed) for check in checks)
+    in_prompt = sum(len(check.in_prompt) for check in checks)
+    ranks = [rank for check in checks for rank in check.ranks.values() if rank is not None]
+    not_found = sum(len(check.not_found) for check in checks)
+    beyond = sum(1 for rank in ranks if rank > candidates)
+    worst = max(ranks, default=0)
+    rows = [
+        (
+            "Retrieval",
+            f"{in_prompt}/{needed} needed tables in the prompt ({_percent(in_prompt, needed)})",
+        ),
+        ("Search", _rank_margin(worst, candidates)),
+    ]
+    if beyond or not_found:
+        rows.append(("", f"{beyond} beyond the candidates, {not_found} not in the search hits"))
+    return rows
+
+
+def _rank_margin(worst: int, candidates: int) -> str:
+    """Compare the worst rank of a needed table with the tables seen by the reranker.
+
+    Args:
+        worst: Worst search rank of a needed table.
+        candidates: [retrieval] candidates.
+
+    Returns:
+        A short sentence.
+    """
+    if worst <= candidates:
+        return f"worst rank {worst}, candidates {candidates}: margin {candidates - worst}"
+    return f"worst rank {worst} > candidates {candidates}: raise candidates"
+
+
+def _percent(part: int, total: int) -> str:
+    """Format a ratio as a percentage.
+
+    Args:
+        part: The part.
+        total: The total.
+
+    Returns:
+        e.g. "97%"; "-" if total is 0.
+    """
+    return f"{round(100 * part / total)}%" if total else "-"
 
 
 def _all_passed(report: EvaluationReport) -> bool:

@@ -196,7 +196,7 @@ class SchemaRetriever:
         if embedding is None:
             embedding = self.embedder.embed([question])[0]
 
-        ranking = self._search(question, embedding)
+        ranking = self.search(question, embedding)
         if not ranking:
             return []
         scores = dict(ranking)
@@ -245,16 +245,23 @@ class SchemaRetriever:
         """Forget the cached FK graph (call it after re-indexing in a long-running process)."""
         self._graph = None
 
-    def _search(self, question: str, embedding: list[float]) -> list[tuple[str, float]]:
-        """Run the vector search and, if enabled, the keyword search.
+    def search(
+        self, question: str, embedding: list[float] | None = None
+    ) -> list[tuple[str, float]]:
+        """Run the vector search and, if enabled, the keyword search (no rerank).
+
+        This is the first step of retrieve(); the test battery uses it to see where the
+        needed tables rank.
 
         Args:
             question: The user question.
-            embedding: The question embedding.
+            embedding: The question embedding, if already computed.
 
         Returns:
-            (table name, score), best first.
+            (table name, score), best first, at most k_search tables per search.
         """
+        if embedding is None:
+            embedding = self.embedder.embed([question])[0]
         k = self.config.k_search
         vector_hits = self.store.vector_search(self.owner, embedding, k)
         if not self.config.text_search:

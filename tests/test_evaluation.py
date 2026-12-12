@@ -17,9 +17,11 @@ from text2sql_core.evaluation import (
     QueryResult,
     SQLCase,
     SQLEvaluator,
+    check_retrieval,
     compare_results,
     load_cases,
     normalize_value,
+    tables_in_sql,
 )
 from text2sql_core.models import GenerationResult
 
@@ -159,3 +161,50 @@ def test_evaluator_reports_each_kind_of_outcome():
     assert str(report) == "passed 1/5 (20%)"
     assert lines[0].startswith("[1/5] same") and "✔" in lines[0]
     assert "✘" in lines[1]
+
+
+def test_tables_in_sql():
+    """Tables of the schema, qualified or not; other schemas and WITH names are left out."""
+    sql = (
+        "WITH totals AS (SELECT cust_id, SUM(amount_sold) a FROM SH.SALES GROUP BY cust_id) "
+        "SELECT c.cust_id FROM totals t JOIN customers c ON c.cust_id = t.cust_id "
+        "WHERE EXISTS (SELECT 1 FROM SH.COUNTRIES co WHERE co.country_id = c.country_id) "
+        "AND c.cust_id IN (SELECT id FROM OTHER.BLACKLIST)"
+    )
+    assert tables_in_sql(sql, "SH") == ["COUNTRIES", "CUSTOMERS", "SALES"]
+
+
+def test_tables_of_the_shipped_cases_are_found():
+    """Every expected query of the SH file is parsed and has at least one table."""
+    for case in load_cases(ROOT / "examples" / "sql_cases_sh.json").cases:
+        assert tables_in_sql(case.sql, "SH"), case.id
+
+
+def test_check_retrieval():
+    """Ranks are 1-based; a table out of the hits has no rank."""
+    check = check_retrieval(
+        ["SALES", "TIMES", "COSTS"], [("TIMES", 0.9), ("X", 0.8), ("SALES", 0.7)], ["SALES"]
+    )
+    assert check.ranks == {"SALES": 3, "TIMES": 1, "COSTS": None}
+    assert check.worst_rank == 3 and check.not_found == ["COSTS"]
+    assert str(check) == (
+        "tables 1/3 in prompt (missing TIMES, COSTS), worst rank 3, not in search: COSTS"
+    )
+
+
+def test_evaluator_measures_the_retrieval_without_changing_the_outcome():
+    """The retrieval check is attached to the outcome and shown in the progress line."""
+    generator = FakeGenerator({"q1": "SELECT N AS X FROM T"})
+    evaluator = SQLEvaluator(
+        generator,
+        _fake_database,
+        EvaluationConfig(),
+        search=lambda question: [("OTHER", 0.9), ("T", 0.5)],
+        owner="SH",
+    )
+    lines = []
+    report = evaluator.run([SQLCase("same", "q1", "SELECT N FROM T")], lines.append)
+    outcome = report.outcomes[0]
+    assert outcome.passed
+    assert outcome.retrieval.ranks == {"T": 2}
+    assert "tables 0/1 in prompt (missing T), worst rank 2" in lines[0]

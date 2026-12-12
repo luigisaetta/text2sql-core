@@ -16,7 +16,7 @@ from text2sql_core.config import (
     Settings,
 )
 from text2sql_core.console import bar, box, paint
-from text2sql_core.evaluation import CaseOutcome, EvaluationReport, SQLCase
+from text2sql_core.evaluation import CaseOutcome, EvaluationReport, SQLCase, check_retrieval
 
 
 def _report(results):
@@ -55,19 +55,34 @@ def test_eval_banner_names_cases_schema_and_models():
         embeddings=EmbeddingSettings(model="my-embed"),
     )
     text = eval_banner(settings, Path("cases.json"), 20, "sales")
-    assert "20 (ids matching 'sales')" in text and "cases.json" in text
+    assert "Cases        20 " in text and "Only ids     sales " in text and "cases.json" in text
     assert "my-llm (oci, eu-frankfurt-1)" in text and "my-embed" in text
+    assert "k_search 15, candidates 12, rerank to 6 tables" in text
     assert "secret" not in text
 
 
 def test_eval_summary_and_verdict():
     """The summary counts the cases and lists the failed ones; the verdict follows."""
     report = _report([("a", True), ("b", False), ("c", True), ("d", True)])
-    text = eval_summary(report)
+    text = eval_summary(report, candidates=12)
     assert "✔ 3 passed   ✘ 1 failed   (4 cases)" in text
     assert "75%" in text
     assert "40s in total, 10s per case" in text
     assert "Failed" in text and " b " in text
+    assert "Retrieval" not in text  # no retrieval checks in this report
     assert _verdict(report) == "✘ 1 of 4 cases failed"
     assert _verdict(_report([("a", True)])) == "✔ The case passed"
     assert _verdict(EvaluationReport()).startswith("! No case to run")
+
+
+def test_eval_summary_reports_the_retrieval():
+    """Needed tables in the prompt, worst rank and the margin left by candidates."""
+    report = _report([("a", True), ("b", True)])
+    report.outcomes[0].retrieval = check_retrieval(
+        ["SALES", "TIMES"], [("SALES", 0.9), ("X", 0.5), ("TIMES", 0.4)], ["SALES", "TIMES"]
+    )
+    report.outcomes[1].retrieval = check_retrieval(["COSTS"], [("X", 0.9)], [])
+    text = eval_summary(report, candidates=2)
+    assert "2/3 needed tables in the prompt (67%)" in text
+    assert "worst rank 3 > candidates 2: raise candidates" in text
+    assert "1 beyond the candidates, 1 not in the search hits" in text

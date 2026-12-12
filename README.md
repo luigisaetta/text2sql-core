@@ -257,9 +257,21 @@ uv run t2s eval my_cases.json --only 'sales' # another file, only the ids matchi
 uv run pytest -m integration                 # the same battery as pytest tests
 ```
 
-`t2s eval` prints a banner (cases, schema, models, limits), one line per case, the details
+**Retrieval.** The battery also measures the retrieval, without changing the outcome of a
+case. The tables of the expected SQL (found with sqlglot) are the *needed* ones; for each
+case it reports whether they reached the prompt of the generation and their position in the
+search ranking, before the rerank (`tables 3/3 in prompt, worst rank 4`). "Needed" means
+used by the expected query: a different correct query may do without one (e.g. a date
+range on `SALES.TIME_ID` instead of a join with `TIMES`), so a missing table is a hint. The summary gives
+the totals and the worst rank against `[retrieval] candidates`: the reranker sees only that
+many tables, so a needed table ranked beyond it can never be chosen. On a small schema the
+search returns every table; on a large one the margin tells whether `candidates` and
+`k_search` are enough. To test the search alone, run with `rerank = false` and a small
+`candidates` (a separate config file: `t2s --config test.toml eval`).
+
+`t2s eval` prints a banner (cases, schema, models, retrieval settings, limits), one line per case, the details
 of each failure (question, reason, expected and generated SQL) and a summary box with the
-accuracy and the failed ids; the exit code is 0 only if every case passed, so it can run in
+accuracy, the retrieval and the failed ids; the exit code is 0 only if every case passed, so it can run in
 CI. Colors are used only on a terminal (set `NO_COLOR` to turn them off).
 [`examples/sql_cases_sh.json`](examples/sql_cases_sh.json) has 20 cases for the Oracle **SH**
 sample schema. Do not load the same questions as few-shot examples, or the score is inflated.
