@@ -38,7 +38,7 @@ batch_size = 64
 
 [index]
 # Owner of the tables to index; empty = same as T2S_DATA_DB_USER.
-schema_owner = ""
+schema_owner = "SH"
 # Prefix of the index tables: <prefix>SCHEMA_INDEX, <prefix>EXAMPLES.
 table_prefix = "T2S_"
 
