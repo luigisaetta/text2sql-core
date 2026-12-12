@@ -1,7 +1,8 @@
 # SQL test battery: results
 
-Results of `t2sql eval` on the Oracle SH sample schema with different LLMs. The raw output
-of each run is in [`eval-runs/`](eval-runs/).
+Results of `t2sql eval` on the Oracle SH sample schema with different LLMs. These first runs
+were recorded by hand, before `t2sql eval --report`; new runs are saved with it (JSON in
+`eval-reports/`, see the README).
 
 ## Test setup
 
@@ -21,10 +22,10 @@ Common to all the runs:
 
 ## Results
 
-| Run | Date | LLM | Passed | Accuracy | Base cases | Hard cases | Raw output |
-|---|---|---|---|---|---|---|---|
-| 1 | 2026-12-12 | `openai.gpt-oss-120b` | 25/30 | 83% | 18/20 | 7/10 | [txt](eval-runs/2026-12-12-gpt-oss-120b-ita.txt) |
-| 2 | 2026-12-12 | `openai.gpt-6.1-sol` | 28/30 | 93% | 20/20 | 8/10 | [txt](eval-runs/2026-12-12-gpt-6.1-sol-ita.txt) |
+| Run | Date | LLM | Passed | Accuracy | Base cases | Hard cases |
+|---|---|---|---|---|---|---|
+| 1 | 2026-12-12 | `openai.gpt-oss-120b` | 25/30 | 83% | 18/20 | 7/10 |
+| 2 | 2026-12-12 | `openai.gpt-6.1-sol` | 28/30 | 93% | 20/20 | 8/10 |
 
 ## Comparison
 

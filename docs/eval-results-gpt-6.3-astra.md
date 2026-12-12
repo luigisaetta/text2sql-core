@@ -8,8 +8,7 @@ Same test setup as [eval-results.md](eval-results.md): Oracle SH, 30 Italian cas
 (`examples/sql_cases_sh_ita.json`), `openai.text-embedding-3-large`, `k_search = 8`,
 `candidates = 8`, rerank to 6 tables, `max_attempts = 3`, no few-shot examples, no hints.
 The model was used for the table summaries (index rebuilt with it, as in every run), the
-rerank and the generation. Raw output:
-[`eval-runs/2026-12-12-gpt-6.3-astra-ita.txt`](eval-runs/2026-12-12-gpt-6.3-astra-ita.txt).
+rerank and the generation.
 
 ## Results
 
