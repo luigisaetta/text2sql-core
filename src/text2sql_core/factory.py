@@ -12,7 +12,7 @@ from typing import Any
 
 import oracledb
 
-from .config import Settings
+from .config import EmbeddingSettings, LLMSettings, Settings
 from .db import create_pool
 from .generator import SQLGenerator
 from .indexer import SchemaIndexer
@@ -65,38 +65,38 @@ class Components:
             self.store_pool.close()
 
 
-def make_llm(settings: Settings, client: Any) -> OpenAIResponsesLLM:
+def make_llm(llm: LLMSettings, client: Any) -> OpenAIResponsesLLM:
     """Create the LLM.
 
     Args:
-        settings: The settings.
+        llm: The [llm] settings.
         client: The SDK client (see llm.create_openai_client).
 
     Returns:
         The [llm] model.
     """
     return OpenAIResponsesLLM(
-        settings.llm.model,
+        llm.model,
         client,
-        temperature=settings.llm.temperature,
-        max_output_tokens=settings.llm.max_output_tokens,
+        temperature=llm.temperature,
+        max_output_tokens=llm.max_output_tokens,
     )
 
 
-def make_embedder(settings: Settings, client: Any) -> OpenAICompatibleEmbedder:
+def make_embedder(embeddings: EmbeddingSettings, client: Any) -> OpenAICompatibleEmbedder:
     """Create the embedder.
 
     Args:
-        settings: The settings.
+        embeddings: The [embeddings] settings.
         client: The SDK client (see llm.create_openai_client).
 
     Returns:
         The [embeddings] model.
     """
     return OpenAICompatibleEmbedder(
-        settings.embeddings.model,
+        embeddings.model,
         client,
-        batch_size=settings.embeddings.batch_size,
+        batch_size=embeddings.batch_size,
     )
 
 
@@ -119,8 +119,8 @@ def build(settings: Settings) -> Components:
     store = OracleSchemaStore(store_pool, settings.table_prefix, settings.retrieval.text_search)
     # one SDK client for the LLM and the embeddings: same provider, same authentication
     client = create_openai_client(settings.provider)
-    llm = make_llm(settings, client)
-    embedder = make_embedder(settings, client)
+    llm = make_llm(settings.llm, client)
+    embedder = make_embedder(settings.embeddings, client)
     retriever = SchemaRetriever(store, embedder, settings.schema_owner, llm, settings.retrieval)
     generator = SQLGenerator(
         retriever,

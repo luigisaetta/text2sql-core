@@ -179,6 +179,15 @@ KNOWN_KEYS = {
 
 
 @dataclass(frozen=True)
+class ModelSettings:
+    """The provider and the two models: all that is needed to call the AI models."""
+
+    provider: ProviderSettings
+    llm: LLMSettings
+    embeddings: EmbeddingSettings
+
+
+@dataclass(frozen=True)
 class Settings:
     """All the settings of the package."""
 
@@ -257,8 +266,40 @@ def settings_from_dict(data: dict, environment: dict[str, str | None]) -> Settin
     else:
         store_db = _db_settings(environment, "T2S_STORE_DB_")
 
-    provider = provider_settings(data.get("provider", {}), environment)
+    models = model_settings_from_dict(data, environment)
 
+    index_section = data.get("index", {})
+    schema_owner = _text(index_section.get("schema_owner")) or data_db.user
+    table_prefix = _text(index_section.get("table_prefix")) or "T2S_"
+    return Settings(
+        data_db=data_db,
+        store_db=store_db,
+        schema_owner=safe_identifier(schema_owner),
+        provider=models.provider,
+        llm=models.llm,
+        embeddings=models.embeddings,
+        table_prefix=safe_identifier(table_prefix),
+        retrieval=RetrievalConfig(**data.get("retrieval", {})),
+        generation=GenerationConfig(**data.get("generation", {})),
+    )
+
+
+def model_settings_from_dict(data: dict, environment: dict[str, str | None]) -> ModelSettings:
+    """Build only the model settings: [provider], [llm], [embeddings] and their secrets.
+
+    They do not depend on the database settings, so the models can be checked alone.
+
+    Args:
+        data: The parsed config.toml.
+        environment: The output of read_environment().
+
+    Returns:
+        The model settings.
+
+    Raises:
+        ValueError: If a value is missing or invalid.
+    """
+    provider = provider_settings(data.get("provider", {}), environment)
     llm_section = data.get("llm", {})
     llm = LLMSettings(
         model=_text(llm_section.get("model")) or "",
@@ -271,21 +312,7 @@ def settings_from_dict(data: dict, environment: dict[str, str | None]) -> Settin
         batch_size=int(embed_section.get("batch_size", 64)),
     )
     _check_models(llm, embeddings)
-
-    index_section = data.get("index", {})
-    schema_owner = _text(index_section.get("schema_owner")) or data_db.user
-    table_prefix = _text(index_section.get("table_prefix")) or "T2S_"
-    return Settings(
-        data_db=data_db,
-        store_db=store_db,
-        schema_owner=safe_identifier(schema_owner),
-        provider=provider,
-        llm=llm,
-        embeddings=embeddings,
-        table_prefix=safe_identifier(table_prefix),
-        retrieval=RetrievalConfig(**data.get("retrieval", {})),
-        generation=GenerationConfig(**data.get("generation", {})),
-    )
+    return ModelSettings(provider, llm, embeddings)
 
 
 def provider_choice(section: dict) -> tuple[str, str]:

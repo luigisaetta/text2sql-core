@@ -6,6 +6,7 @@ Description: Tests of the preflight checks, with fake connections and models (no
 """
 
 import io
+from types import SimpleNamespace
 
 import pytest
 
@@ -221,7 +222,7 @@ def test_missing_configuration_file_fails(tmp_path):
     )
     assert code == 1
     assert "✘ configuration file" in out.getvalue()
-    assert "✘ settings (config.toml + .env)" in out.getvalue()
+    assert "✘ settings: the configuration file is missing" in out.getvalue()
 
 
 def test_invalid_toml_fails(tmp_path):
@@ -418,3 +419,47 @@ def test_principal_auth_mentions_the_policies():
         report, {"name": "oci", "auth": "instance_principal", "region": "eu-frankfurt-1"}
     )
     assert "policies" in report.results[1].detail
+
+
+def _fake_sdk_client(provider):
+    """Return an SDK client stand-in answering the Responses and Embeddings calls."""
+    responses = SimpleNamespace(create=lambda **kwargs: SimpleNamespace(output_text="OK"))
+
+    def create_embeddings(model, input):
+        """Return one 8-dimensional vector per text."""
+        data = [SimpleNamespace(index=i, embedding=[0.1] * 8) for i, _ in enumerate(input)]
+        return SimpleNamespace(data=data)
+
+    embeddings = SimpleNamespace(create=create_embeddings)
+    return SimpleNamespace(responses=responses, embeddings=embeddings)
+
+
+def test_models_are_checked_without_a_database(tmp_path, config_file, monkeypatch):
+    """With complete model settings and no DB settings, the models are still checked."""
+    monkeypatch.setattr(preflight, "create_openai_client", _fake_sdk_client)
+    environment = _environment(
+        T2S_DATA_DB_USER=None, T2S_DATA_DB_PASSWORD=None, T2S_DATA_DB_DSN=None
+    )
+    out = io.StringIO()
+
+    code = preflight.run_preflight(config_file, tmp_path / ".env", environment, out)
+
+    text = out.getvalue()
+    assert code == 1
+    assert "✔ model settings ([provider], [llm], [embeddings])" in text
+    assert "✘ all settings (config.toml + .env): Missing settings in .env" in text
+    assert "Database\n  skipped: fix the settings first" in text
+    assert "✔ LLM my-llm (Responses API): answers: OK" in text
+    assert "vectors of size 8" in text
+
+
+def test_models_are_skipped_when_their_settings_are_incomplete(tmp_path, monkeypatch):
+    """Without a model name the models are not called."""
+    config = tmp_path / "config.toml"
+    config.write_text('[provider]\nname = "openai"\n[llm]\nmodel = "m"\n', encoding="utf-8")
+    monkeypatch.setattr(preflight, "create_openai_client", _fake_sdk_client)
+    out = io.StringIO()
+
+    preflight.run_preflight(config, tmp_path / ".env", _environment(), out)
+
+    assert "Models\n  skipped: fix the model settings first" in out.getvalue()

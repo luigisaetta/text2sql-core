@@ -26,8 +26,10 @@ from .config import (
     OCI_REGION,
     PROVIDERS,
     DBSettings,
+    ModelSettings,
     Settings,
     check_known_keys,
+    model_settings_from_dict,
     provider_choice,
     safe_identifier,
     settings_from_dict,
@@ -185,7 +187,8 @@ def run_preflight(
         env_file: The .env file (already loaded in the environment by the caller).
         environment: The output of config.read_environment().
         out: Where to print.
-        offline: Skip the database and model checks.
+        offline: Skip the database and model checks. Otherwise the models are checked
+            whenever their settings are complete, even if the databases are not.
         color: Use ANSI colors; None = only on a terminal, unless NO_COLOR is set.
 
     Returns:
@@ -200,17 +203,24 @@ def run_preflight(
     if data is not None:
         check_config(report, data)
     check_environment(report, environment, provider_choice(_section(data, "provider")))
-    settings = check_settings(report, data, environment)
+    models, settings = check_settings(report, data, environment)
 
     if offline:
         report.section("Database and models")
         report.note("skipped (--offline)")
-    elif settings is None:
-        report.section("Database and models")
-        report.note("skipped: fix the configuration first")
     else:
-        index_dimension = check_databases(report, settings)
-        check_models(report, settings, index_dimension)
+        index_dimension = None
+        if settings is None:
+            report.section("Database")
+            report.note("skipped: fix the settings first")
+        else:
+            index_dimension = check_databases(report, settings)
+        # the models need only their own settings: check them even without a database
+        if models is None:
+            report.section("Models")
+            report.note("skipped: fix the model settings first")
+        else:
+            check_models(report, models, index_dimension)
 
     report.print_summary()
     return 1 if report.count(FAIL) else 0
@@ -379,8 +389,8 @@ def check_environment(
 
 def check_settings(
     report: Report, data: dict | None, environment: dict[str, str | None]
-) -> Settings | None:
-    """Check that the settings can be built, as the other commands do.
+) -> tuple[ModelSettings | None, Settings | None]:
+    """Check that the model settings, and then all the settings, can be built.
 
     Args:
         report: The report.
@@ -388,22 +398,30 @@ def check_settings(
         environment: The output of config.read_environment().
 
     Returns:
-        The settings, or None if they cannot be built.
+        (model settings, all settings); each is None if it cannot be built.
     """
     report.section("Settings")
-    name = "settings (config.toml + .env)"
     if data is None:
-        report.add(FAIL, name, "the configuration file is missing or invalid")
-        return None
+        report.add(FAIL, "settings", "the configuration file is missing or invalid")
+        return None, None
+
+    models = None
+    name = "model settings ([provider], [llm], [embeddings])"
     try:
-        settings = settings_from_dict(data, environment)
+        models = model_settings_from_dict(data, environment)
+        endpoint = models.provider.base_url or "default OpenAI endpoint"
+        report.add(PASS, name, f"loaded, endpoint {endpoint}")
     except (TypeError, ValueError) as e:
         report.add(FAIL, name, str(e))
-        return None
-    report.add(PASS, name, f"loaded, schema owner {settings.schema_owner}")
-    endpoint = settings.provider.base_url or "default OpenAI endpoint"
-    report.add(PASS, "models endpoint", endpoint)
-    return settings
+
+    settings = None
+    name = "all settings (config.toml + .env)"
+    try:
+        settings = settings_from_dict(data, environment)
+        report.add(PASS, name, f"loaded, schema owner {settings.schema_owner}")
+    except (TypeError, ValueError) as e:
+        report.add(FAIL, name, str(e))
+    return models, settings
 
 
 def _check_db_variables(report: Report, environment: dict[str, str | None], prefix: str) -> None:
@@ -703,7 +721,7 @@ def _connect(
 # ------------------------------------------------------------------ models
 def check_models(
     report: Report,
-    settings: Settings,
+    settings: ModelSettings,
     index_dimension: int | None,
     llm: LLMClient | None = None,
     embedder: Embedder | None = None,
@@ -712,7 +730,7 @@ def check_models(
 
     Args:
         report: The report.
-        settings: The settings.
+        settings: The model settings.
         index_dimension: Size of the embeddings already in the index, or None.
         llm: The LLM client (default: built from the settings).
         embedder: The embedding client (default: built from the settings).
@@ -725,8 +743,8 @@ def check_models(
         except Exception as e:  # e.g. an OCI key that cannot be read
             report.add(FAIL, f"{provider.name} client (auth = {provider.auth})", _one_line(e))
             return
-        llm = llm or make_llm(settings, client)
-        embedder = embedder or make_embedder(settings, client)
+        llm = llm or make_llm(settings.llm, client)
+        embedder = embedder or make_embedder(settings.embeddings, client)
 
     name = f"LLM {settings.llm.model} (Responses API)"
     _safely(report, name, _check_llm, llm, name)

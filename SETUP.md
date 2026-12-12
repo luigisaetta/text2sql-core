@@ -169,9 +169,13 @@ uv run t2s preflight             # also databases and models
 | Files | `.env` and `config.toml` exist, `config.toml` is valid TOML |
 | config.toml | no unknown keys; `[provider]` name, auth, region and, for `user_principal`, the profile in `~/.oci/config`; `[llm] model`, `[embeddings] model`; valid `table_prefix` and `schema_owner` |
 | .env | user, password and DSN of each DB user, wallet directory with `tnsnames.ora`, separate store user, `T2S_API_KEY` or `T2S_OCI_COMPARTMENT_ID` as the auth mode needs |
-| Settings | the settings load as for the other commands; the models endpoint |
+| Settings | the model settings alone (with the models endpoint), then all the settings as the other commands load them |
 | Database | both connections; the data user sees the schema and is read-only (best effort: direct grants); the store DB is 23ai or later, the index tables exist (or can be created), the schema is indexed, few-shot examples; `CTXAPP` if `text_search = true` |
 | Models | one short request to the LLM (Responses API) and one to the embedding model (Embeddings API); the embedding size matches the vectors already in the index |
+
+The database and model checks are independent: the models are called as soon as
+`[provider]`, `[llm]`, `[embeddings]` and their variable in `.env` are complete, even if
+the database connections are not configured yet.
 
 The exit code is 0 when nothing failed (warnings allowed), 1 otherwise. Secrets are never
 printed. Without `--offline` the preflight makes one tiny LLM call and one embedding call.
