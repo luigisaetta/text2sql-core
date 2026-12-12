@@ -2,7 +2,7 @@
 Author: L. Saetta
 Date last modified: 2026-12-12
 License: MIT
-Description: Tests of the console helpers and of the banner and summary of t2s eval.
+Description: Tests of the console helpers and of the banner and summary of t2sql eval.
 """
 
 from pathlib import Path

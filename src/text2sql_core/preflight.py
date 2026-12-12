@@ -56,7 +56,7 @@ READ_ONLY_PRIVILEGES = {
     "SELECT ANY SEQUENCE",
 }
 
-# system privileges the store user needs to create the index tables (t2s init-store)
+# system privileges the store user needs to create the index tables (t2sql init-store)
 STORE_CREATE_PRIVILEGES = ("CREATE TABLE", "CREATE SEQUENCE")
 
 # object privileges that allow changing data or objects
@@ -645,7 +645,7 @@ def _check_store_tables(
             FAIL, name, f"missing {', '.join(missing)}; to create them GRANT {', '.join(lacking)}"
         )
     else:
-        report.add(WARN, name, f"missing {', '.join(missing)}: run t2s init-store")
+        report.add(WARN, name, f"missing {', '.join(missing)}: run t2sql init-store")
 
 
 def _check_index_content(
@@ -673,7 +673,7 @@ def _check_index_content(
     if count:
         report.add(PASS, name, f"{count} tables, embeddings of size {dimension}")
         return dimension
-    report.add(WARN, name, "no table indexed yet: run t2s index (phase 1)")
+    report.add(WARN, name, "no table indexed yet: run t2sql index (phase 1)")
     return None
 
 
@@ -697,7 +697,7 @@ def _check_examples(
     if count:
         report.add(PASS, name, f"{count} examples")
     else:
-        report.add(WARN, name, "none (optional): t2s load-examples")
+        report.add(WARN, name, "none (optional): t2sql load-examples")
 
 
 def _connect(
@@ -769,7 +769,7 @@ def check_models(
                 FAIL,
                 name,
                 f"index {index_dimension}, model {dimension}: "
-                "run t2s index --force and reload the examples",
+                "run t2sql index --force and reload the examples",
             )
 
 

@@ -46,7 +46,7 @@ table_prefix = "T2S_"
 # Hits read from each search.
 k_search = 15
 # Optional keyword search with Oracle Text, in addition to vector search.
-# If true: grant CTXAPP to the store user, then run `t2s init-store` again.
+# If true: grant CTXAPP to the store user, then run `t2sql init-store` again.
 text_search = false
 
 # Tables passed to the reranker.
@@ -71,7 +71,7 @@ n_examples = 3
 max_attempts = 3
 
 [evaluation]
-# SQL test battery (t2s eval): question + expected SQL; both queries are executed
+# SQL test battery (t2sql eval): question + expected SQL; both queries are executed
 # with the data DB user and their results compared.
 cases_file = "examples/sql_cases_sh.json"
 # A query returning more rows fails; maximum time of each query, in seconds.

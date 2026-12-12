@@ -169,7 +169,7 @@ class GenerationConfig:
 
 @dataclass(frozen=True)
 class EvaluationConfig:
-    """Settings of the SQL test battery (t2s eval)."""
+    """Settings of the SQL test battery (t2sql eval)."""
 
     cases_file: str = "examples/sql_cases_sh.json"  # relative to the current directory
     max_rows: int = 1000  # a query returning more rows fails

@@ -52,18 +52,18 @@ uv sync
 2. creates the virtual environment in `.venv/`;
 3. installs the exact versions in `uv.lock`: runtime dependencies plus the `dev` group
    (pytest, ruff);
-4. installs text2sql-core itself in editable mode, with the `t2s` command.
+4. installs text2sql-core itself in editable mode, with the `t2sql` command.
 
 Check that everything works (no DB or LLM needed):
 
 ```bash
-uv run t2s --help
+uv run t2sql --help
 uv run pytest
 ```
 
 Run every command through `uv run ...`: it always uses the project environment, with no
 need to activate it. If you prefer an activated shell: `source .venv/bin/activate`, then
-plain `t2s`, `pytest`, `ruff`.
+plain `t2sql`, `pytest`, `ruff`.
 
 For a runtime-only environment (e.g. a server), skip the dev tools:
 
@@ -171,8 +171,8 @@ Check everything with the **preflight**: one line per requirement, with a green 
 ✘ (must be fixed) or a yellow ! (works, but check it):
 
 ```bash
-uv run t2s preflight --offline   # only config.toml and .env
-uv run t2s preflight             # also databases and models
+uv run t2sql preflight --offline # only config.toml and .env
+uv run t2sql preflight           # also databases and models
 ```
 
 | Section | What is checked |
@@ -190,8 +190,8 @@ the database connections are not configured yet.
 
 The exit code is 0 when nothing failed (warnings allowed), 1 otherwise. Secrets are never
 printed. Without `--offline` the preflight makes one tiny LLM call and one embedding call.
-On a new installation some warnings are expected until phase 1 is done ("run t2s
-init-store", "run t2s index").
+On a new installation some warnings are expected until phase 1 is done ("run t2sql
+init-store", "run t2sql index").
 
 ## 5. First run
 
@@ -202,31 +202,31 @@ Phase 2, online: steps 4-5.
 ```bash
 # --- phase 1: indexing ---
 # 0. check configuration, databases and models
-uv run t2s preflight
+uv run t2sql preflight
 
 # 1. create the index tables in the store schema (idempotent)
-uv run t2s init-store
+uv run t2sql init-store
 
 # 2. index the schema: one LLM summary + one embedding per table, with the progress
 #    of each table. The first run processes every table; later runs only the changed ones.
-uv run t2s index
+uv run t2sql index
 #    useful options: --include/--exclude REGEX, --views,
 #    --hints examples/hints.json, --relations examples/relations.json
 
 # 3. optional: few-shot examples (question -> correct SQL), format as in
 #    examples/few_shot.json; do not reuse the questions of the test battery
-uv run t2s load-examples my_examples.json
+uv run t2sql load-examples my_examples.json
 
 # --- phase 2: online ---
 # 4. which tables are selected for a question, and why
-uv run t2s schema "total amount sold by country in 2001"
+uv run t2sql schema "total amount sold by country in 2001"
 
 # 5. generate and validate the SQL (printed, never executed); the LLM tokens on stderr
-uv run t2s sql "total amount sold by country in 2001"
+uv run t2sql sql "total amount sold by country in 2001"
 
 # --- measure the accuracy ---
 # 6. SQL test battery: executes the expected and the generated SQL, compares the results
-uv run t2s eval
+uv run t2sql eval
 ```
 
 The questions above are for the Oracle SH sample schema (sales from 1998 to 2001).
@@ -234,7 +234,7 @@ The questions above are for the Oracle SH sample schema (sales from 1998 to 2001
 The battery reads `[evaluation] cases_file` (default `examples/sql_cases_sh.json`, written
 for the Oracle SH sample schema: set `[index] schema_owner = "SH"`; the same cases in
 Italian are in `examples/sql_cases_sh_ita.json`). For another schema, write a cases file
-and pass it: `uv run t2s eval my_cases.json`. The file format and how results are compared
+and pass it: `uv run t2sql eval my_cases.json`. The file format and how results are compared
 are in the README, section *SQL test battery*.
 
 `examples/hints.json`, `relations.json` and `few_shot.json` show the file formats, on a
@@ -268,23 +268,23 @@ causes, a hint on what to check:
 
 ```text
 Database error: ORA-01017: invalid credential or not authorized; logon denied
-  hint: wrong user or password in .env, or the account is locked: run `t2s preflight`
+  hint: wrong user or password in .env, or the account is locked: run `t2sql preflight`
   (run with -v to see the full traceback)
 ```
 
-Run the same command with `-v` (e.g. `uv run t2s -v index`) to see the full traceback and
+Run the same command with `-v` (e.g. `uv run t2sql -v index`) to see the full traceback and
 the log. Exit codes: 0 success; 1 invalid SQL, a failed preflight check or a failed eval
 case; 2 configuration missing or invalid; 3 database or model error; 130 interrupted.
 
 | Symptom | Likely cause / fix |
 |---|---|
-| a ✘ in `t2s preflight` | the line says what is missing and how to fix it |
-| `Configuration error: Missing settings ...` | the listed values are empty (in `.env` or `config.toml`, as written in the message); check that `.env` is in the directory you run `t2s` from |
+| a ✘ in `t2sql preflight` | the line says what is missing and how to fix it |
+| `Configuration error: Missing settings ...` | the listed values are empty (in `.env` or `config.toml`, as written in the message); check that `.env` is in the directory you run `t2sql` from |
 | `Configuration error: Unknown keys in [...]` | typo in `config.toml`, or a key that belongs in `.env` |
 | `Configuration error: [Errno 2] ... config.toml` | not in the project directory: `cd` there or use `--config` |
 | connection errors (`DPY-...` / `ORA-...`) at startup | wrong DSN, password or wallet directory/password; with mTLS the DSN must be a service name of the wallet's `tnsnames.ora` |
 | `ORA-01017` at connection | wrong user or password, or the account is locked after failed attempts; if the password contains `&` and was set from SQLcl / SQL Developer, run `SET DEFINE OFF` first, then `ALTER USER ... IDENTIFIED BY ... ACCOUNT UNLOCK` |
-| `ORA-01031: insufficient privileges` in `t2s init-store` | the store user needs `CREATE TABLE` and `CREATE SEQUENCE` (the examples table has an IDENTITY column) |
+| `ORA-01031: insufficient privileges` in `t2sql init-store` | the store user needs `CREATE TABLE` and `CREATE SEQUENCE` (the examples table has an IDENTITY column) |
 | `Oracle Text index not created` (warning) | `[retrieval] text_search = true` but the store user lacks `CTXAPP`: grant it or set `text_search = false` |
 | HTTP 404 / "not found" from the LLM endpoint | the model does not support the Responses API, or it is not available in `[provider] region` |
 | `Compartment ID must be provided` | OCI principal without `T2S_OCI_COMPARTMENT_ID` |
@@ -292,7 +292,7 @@ case; 2 configuration missing or invalid; 3 database or model error; 130 interru
 | error about `temperature` | the model rejects it: set `temperature = "none"` in `[llm]` |
 | vector errors after changing `[embeddings] model` | old vectors from another model: follow "Embeddings must stay consistent" in the README |
 | `Cases file error: ... is written for schema SH` | the cases file and `[index] schema_owner` name different schemas |
-| `more than 1000 rows` in `t2s eval` | a query of the case returns too many rows: make the question narrower, or raise `[evaluation] max_rows` |
-| `the expected SQL fails` in `t2s eval` | the expected query of the case is wrong or the schema changed: run it in a SQL client |
-| `t2s: command not found` | use `uv run t2s`, or activate `.venv` |
+| `more than 1000 rows` in `t2sql eval` | a query of the case returns too many rows: make the question narrower, or raise `[evaluation] max_rows` |
+| `the expected SQL fails` in `t2sql eval` | the expected query of the case is wrong or the schema changed: run it in a SQL client |
+| `t2sql: command not found` | use `uv run t2sql`, or activate `.venv` |
 | `uv sync` cannot download packages | network/proxy: uv honors `HTTPS_PROXY`; or configure a package index mirror |

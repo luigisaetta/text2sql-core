@@ -6,7 +6,7 @@ Core building blocks for a custom **Text-to-SQL** solution on **Oracle Database 
 given a question in natural language, find the part of the schema needed to answer it and
 generate validated Oracle SQL.
 
-The library **never executes the generated SQL**. Executing it, and enforcing security, is the job of the application that uses it (see [Security](#security)). The only exception is the test battery (`t2s eval`), which executes the queries to measure accuracy.
+The library **never executes the generated SQL**. Executing it, and enforcing security, is the job of the application that uses it (see [Security](#security)). The only exception is the test battery (`t2sql eval`), which executes the queries to measure accuracy.
 
 ## Two separate phases
 
@@ -17,14 +17,14 @@ different uses of the models. Keep them apart when you plan, run and size the so
 |---|---|---|
 | What it does | describes every table of the target schema and stores the descriptions as vectors in 23ai | finds the relevant tables for a question and generates the SQL |
 | When it runs | the first time, and **every time the target schema changes** | at every question |
-| Commands | `t2s init-store`, `t2s index`, `t2s load-examples` | `t2s schema`, `t2s sql` (or the library API) |
+| Commands | `t2sql init-store`, `t2sql index`, `t2sql load-examples` | `t2sql schema`, `t2sql sql` (or the library API) |
 | LLM used for | one **summary per table** (only new or changed tables) | **rerank** of the candidate tables, **SQL generation** (and its retries) |
 | Embeddings used for | table summaries, few-shot examples | the question |
 | Data schema (read-only user) | reads the data dictionary (and sample rows with `--samples`) | only `EXPLAIN PLAN` to validate the SQL |
 | Index store | written | only read |
 
 A third, optional activity is **measuring the accuracy** with the SQL test battery
-(`t2s eval`, see [SQL test battery](#sql-test-battery)): it runs phase 2 on a set of
+(`t2sql eval`, see [SQL test battery](#sql-test-battery)): it runs phase 2 on a set of
 questions with known answers and, unlike phase 2, executes the queries to compare results.
 
 **Phase 1: indexing.** It builds the *vectorized schema*: for each table a compact DDL, an
@@ -52,7 +52,7 @@ Real schemas have hundreds or thousands of tables: they don't fit in a prompt, a
 ## How it works
 
 ```
-            PHASE 1: INDEXING (t2s index)                         PHASE 2: ONLINE (per question)
+            PHASE 1: INDEXING (t2sql index)                         PHASE 2: ONLINE (per question)
  data dictionary ──► compact DDL + comments + PK/FK          question ──► embedding
  hints.json ───────► (+ business hints, logical relations)               │
  (opt.) sample rows ─► LLM summary ──► embedding                         ▼
@@ -123,10 +123,10 @@ and use the search ranking directly.
 **Embeddings must stay consistent**: the index, the questions and the few-shot examples
 must use the same embedding model (vectors of different models are not comparable, and
 may even have a different size). After changing `[embeddings] model`:
-1. `t2s index --force` to re-embed every table;
+1. `t2sql index --force` to re-embed every table;
 2. delete the old examples (`DELETE FROM T2S_EXAMPLES`, as the store user), because
-   `t2s load-examples` adds rows and does not replace them;
-3. `t2s load-examples ...` again.
+   `t2sql load-examples` adds rows and does not replace them;
+3. `t2sql load-examples ...` again.
 
 ## Install
 
@@ -170,12 +170,12 @@ Steps:
 
    For models that reject `temperature`, set `temperature = "none"`. Requests are sent with `store=false`.
 
-5. Optional keyword search: leave `[retrieval] text_search = false` (default) for vector search only. To enable it, grant `CTXAPP` to the store user, set it to `true` and run `t2s init-store` again to create the Oracle Text index.
+5. Optional keyword search: leave `[retrieval] text_search = false` (default) for vector search only. To enable it, grant `CTXAPP` to the store user, set it to `true` and run `t2sql init-store` again to create the Oracle Text index.
 
-Then run `uv run t2s preflight`: it checks every requirement and prints a ✔ or a ✘ per
+Then run `uv run t2sql preflight`: it checks every requirement and prints a ✔ or a ✘ per
 line (see [`SETUP.md`](SETUP.md#4-configure)).
 
-`t2s` reads `config.toml` and `.env` from the current directory. Another configuration file can be used with `t2s --config path/to/file.toml ...` or `T2S_CONFIG`.
+`t2sql` reads `config.toml` and `.env` from the current directory. Another configuration file can be used with `t2sql --config path/to/file.toml ...` or `T2S_CONFIG`.
 
 Only LLM and embedding models accessible via API are supported. Other API providers: implement the two small Protocols in `llm.py` (`LLMClient.complete`, `Embedder.embed`).
 
@@ -184,20 +184,20 @@ Only LLM and embedding models accessible via API are supported. Other API provid
 Phase 1, indexing: the first time and after every change of the target schema.
 
 ```bash
-uv run t2s preflight                                    # check config, databases and models
-uv run t2s init-store                                   # create index tables (idempotent)
-uv run t2s index                                        # first run: summarizes every table
-uv run t2s index                                        # later runs: only changed tables
-uv run t2s load-examples my_examples.json               # optional few-shot examples
+uv run t2sql preflight                                  # check config, databases and models
+uv run t2sql init-store                                 # create index tables (idempotent)
+uv run t2sql index                                      # first run: summarizes every table
+uv run t2sql index                                      # later runs: only changed tables
+uv run t2sql load-examples my_examples.json             # optional few-shot examples
 ```
 
-Useful options of `t2s index`: `--hints FILE`, `--relations FILE` (formats in
+Useful options of `t2sql index`: `--hints FILE`, `--relations FILE` (formats in
 [`examples/hints.json`](examples/hints.json) and
 [`examples/relations.json`](examples/relations.json), written for a fictitious sales
 schema), `--include` / `--exclude REGEX`, `--views`, `--samples`, `--force`. The format of
 the few-shot file is in [`examples/few_shot.json`](examples/few_shot.json).
 
-`t2s index` prints each step and, for the longest one (LLM summary and embedding of each
+`t2sql index` prints each step and, for the longest one (LLM summary and embedding of each
 table), a line per table with an estimate of the time left:
 
 ```text
@@ -218,9 +218,9 @@ Done in 36s: indexed=9 unchanged=0 deleted=0 failed=0
 Phase 2, online: at every question.
 
 ```bash
-uv run t2s schema "total amount sold by country in 2001" # which tables, and why
-uv run t2s sql    "total amount sold by country in 2001" # validated SQL (printed, not executed)
-uv run t2s sql    "total amount sold by country in 2001" --json  # the full result
+uv run t2sql schema "total amount sold by country in 2001" # which tables, and why
+uv run t2sql sql    "total amount sold by country in 2001" # validated SQL (printed, not executed)
+uv run t2sql sql    "total amount sold by country in 2001" --json  # the full result
 ```
 
 (The questions are for the Oracle SH sample schema, which has sales from 1998 to 2001.)
@@ -252,14 +252,14 @@ result = components.generator.generate(question)
 print(result.usage)  # 2 LLM calls, 3,120 in + 450 out (300 reasoning) = 3,570 tokens
 ```
 
-`t2s sql` prints the same line on stderr (and `usage` in `--json`), `t2s index` after the
-summaries, `t2s eval` per case and in total. To count any other block of code:
+`t2sql sql` prints the same line on stderr (and `usage` in `--json`), `t2sql index` after the
+summaries, `t2sql eval` per case and in total. To count any other block of code:
 `with track_usage() as usage: ...` (in `text2sql_core.llm`). The meter is per request, so
 concurrent requests sharing the same components are counted apart.
 
 ## SQL test battery
 
-`t2s eval` measures how many questions get a correct SQL. A cases file lists questions with
+`t2sql eval` measures how many questions get a correct SQL. A cases file lists questions with
 a query that answers them correctly:
 
 ```json
@@ -292,9 +292,9 @@ compared.
   treat NULLs.
 
 ```bash
-uv run t2s eval                              # cases file of [evaluation] cases_file
-uv run t2s eval my_cases.json --only 'sales' # another file, only the ids matching a regex
-uv run pytest -m integration                 # the same battery as pytest tests
+uv run t2sql eval                                # cases file of [evaluation] cases_file
+uv run t2sql eval my_cases.json --only 'sales'   # another file, only the ids matching a regex
+uv run pytest -m integration                     # the same battery as pytest tests
 ```
 
 **Retrieval.** The battery also measures the retrieval, without changing the outcome of a
@@ -322,9 +322,9 @@ When a needed table is after the candidates, or not in the `k_search` hits at al
 summary says which setting to raise. On a small schema the search returns every table; on
 a large one the margin is what tells whether `candidates` and `k_search` are enough. To
 test the search alone, run with `rerank = false` and a small `candidates` (a separate
-config file: `t2s --config test.toml eval`).
+config file: `t2sql --config test.toml eval`).
 
-`t2s eval` prints a banner (cases, schema, models, retrieval settings, limits), one line per case, the details
+`t2sql eval` prints a banner (cases, schema, models, retrieval settings, limits), one line per case, the details
 of each failure (question, reason, expected and generated SQL) and a summary box with the
 accuracy, the retrieval and the failed ids; the exit code is 0 only if every case passed, so it can run in
 CI. Colors are used only on a terminal (set `NO_COLOR` to turn them off).
@@ -357,7 +357,7 @@ The queries are executed with the read-only data DB user, after `check_read_only
 included). `[embeddings]`: `model`, `batch_size`. `[index]`: `schema_owner` (default: the
 data DB user), `table_prefix` of the index tables.
 
-`[evaluation]` (`t2s eval`):
+`[evaluation]` (`t2sql eval`):
 
 | Parameter | Default | Meaning |
 |---|---|---|
@@ -367,13 +367,13 @@ data DB user), `table_prefix` of the index tables.
 | `decimals` | 2 | numbers are compared after rounding |
 
 To compare settings (e.g. another model, no rerank), keep a copy of `config.toml` and run
-`t2s --config other.toml eval`: the banner shows the settings of the run.
+`t2sql --config other.toml eval`: the banner shows the settings of the run.
 
 What improves accuracy most, roughly in order:
 1. good **comments** on tables and columns in the database (or in hints);
 2. **logical relations** where FK constraints are missing;
 3. a few dozen **few-shot examples** covering typical questions;
-4. an **evaluation set** (`t2s eval`, see [SQL test battery](#sql-test-battery)) to measure changes.
+4. an **evaluation set** (`t2sql eval`, see [SQL test battery](#sql-test-battery)) to measure changes.
 
 ## Security
 
@@ -384,7 +384,7 @@ The generated SQL comes from an LLM and must be treated as untrusted input.
 - `check_read_only` and `EXPLAIN PLAN` are a safety net (single `SELECT`/`WITH`, no DML/DDL/PL/SQL, no `FOR UPDATE`), not a security boundary.
 - A `SELECT` can still call PL/SQL functions, including packages with side effects (e.g. `UTL_HTTP`, `UTL_TCP`, `DBMS_PIPE`): the guard does not block function calls. Do not grant `EXECUTE` on such packages to the user that executes the SQL, and check what `PUBLIC` can execute.
 - Add timeouts and row limits when executing (`call_timeout`, `FETCH FIRST`, Resource Manager).
-- `t2s eval` executes queries: run it only with the read-only data DB user, on a test copy of the data if possible.
+- `t2sql eval` executes queries: run it only with the read-only data DB user, on a test copy of the data if possible.
 - Summaries and DDL are sent to the configured LLM; sample rows only with `--samples`. Check that this matches your data policies.
 
 ## Project layout

@@ -81,7 +81,7 @@ def find_tables(question: str, k: int = 10) -> list[str]:
 ## 6. Security (non-negotiable)
 
 - The library **never executes generated SQL**. Only `EXPLAIN PLAN` is allowed for validation.
-  The **only exception** is the SQL test battery (`evaluation.py`, `t2s eval`): it executes
+  The **only exception** is the SQL test battery (`evaluation.py`, `t2sql eval`): it executes
   the expected and the generated queries to compare their results, only with the read-only
   data DB user, after `check_read_only`, with a row limit and a timeout. Nothing else may
   execute generated SQL.

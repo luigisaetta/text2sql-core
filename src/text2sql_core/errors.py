@@ -14,11 +14,11 @@ import oracledb
 
 # Oracle error code -> what to check
 ORACLE_HINTS = {
-    "ORA-01017": "wrong user or password in .env, or the account is locked: run `t2s preflight`",
+    "ORA-01017": "wrong user or password in .env, or the account is locked: run `t2sql preflight`",
     "ORA-28000": "the account is locked: unlock it (ALTER USER ... ACCOUNT UNLOCK)",
     "ORA-01031": "missing privilege: the store user needs CREATE TABLE and CREATE SEQUENCE "
     "(see sql/setup_users.sql)",
-    "ORA-00942": "a table is missing or not visible: run `t2s init-store` and `t2s index`, "
+    "ORA-00942": "a table is missing or not visible: run `t2sql init-store` and `t2sql index`, "
     "or check [index] schema_owner and the grants",
     "ORA-01950": "the store user has no quota on its tablespace (QUOTA ... ON data)",
     "ORA-12506": "the database refused the connection: check the DSN and the network ACL",

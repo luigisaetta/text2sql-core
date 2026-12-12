@@ -8,8 +8,8 @@
 <path d="M60,164 a14,14 0 0 1 14,-14 h312 a14,14 0 0 1 14,14 v6 h-340 z" fill="#2C5967"/>
 <text x="84" y="198" font-family="'Oracle Sans', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#2C5967" text-anchor="start" letter-spacing="1.5">PHASE 1 · SETUP</text>
 <text x="84" y="228" font-family="'Oracle Sans', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" font-weight="bold" fill="#312D2A" text-anchor="start" >Index the schema</text>
-<rect x="281" y="180" width="95" height="28" rx="14" fill="#F5F3F0" stroke="#E4E1DD"/>
-<text x="328.5" y="199" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="14" font-weight="bold" fill="#2C5967" text-anchor="middle" >t2s index</text>
+<rect x="263" y="180" width="113" height="28" rx="14" fill="#F5F3F0" stroke="#E4E1DD"/>
+<text x="319.5" y="199" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="14" font-weight="bold" fill="#2C5967" text-anchor="middle" >t2sql index</text>
 <rect x="80" y="254" width="300" height="36" rx="8" fill="#F5F3F0"/>
 <circle cx="100" cy="272" r="11" fill="#2C5967"/>
 <text x="100" y="277" font-family="'Oracle Sans', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#FFFFFF" text-anchor="middle" >1</text>
@@ -40,8 +40,8 @@
 <path d="M430,164 a14,14 0 0 1 14,-14 h312 a14,14 0 0 1 14,14 v6 h-340 z" fill="#C74634"/>
 <text x="454" y="198" font-family="'Oracle Sans', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#C74634" text-anchor="start" letter-spacing="1.5">PHASE 2 · ONLINE</text>
 <text x="454" y="228" font-family="'Oracle Sans', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" font-weight="bold" fill="#312D2A" text-anchor="start" >Generate the SQL</text>
-<rect x="669" y="180" width="77" height="28" rx="14" fill="#F5F3F0" stroke="#E4E1DD"/>
-<text x="707.5" y="199" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="14" font-weight="bold" fill="#C74634" text-anchor="middle" >t2s sql</text>
+<rect x="651" y="180" width="95" height="28" rx="14" fill="#F5F3F0" stroke="#E4E1DD"/>
+<text x="698.5" y="199" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="14" font-weight="bold" fill="#C74634" text-anchor="middle" >t2sql sql</text>
 <rect x="450" y="254" width="300" height="36" rx="8" fill="#F5F3F0"/>
 <circle cx="470" cy="272" r="11" fill="#C74634"/>
 <text x="470" y="277" font-family="'Oracle Sans', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#FFFFFF" text-anchor="middle" >1</text>
@@ -72,8 +72,8 @@
 <path d="M800,164 a14,14 0 0 1 14,-14 h312 a14,14 0 0 1 14,14 v6 h-340 z" fill="#4F7D5B"/>
 <text x="824" y="198" font-family="'Oracle Sans', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#4F7D5B" text-anchor="start" letter-spacing="1.5">MEASURE</text>
 <text x="824" y="228" font-family="'Oracle Sans', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" font-weight="bold" fill="#312D2A" text-anchor="start" >Test the accuracy</text>
-<rect x="1030" y="180" width="86" height="28" rx="14" fill="#F5F3F0" stroke="#E4E1DD"/>
-<text x="1073.0" y="199" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="14" font-weight="bold" fill="#4F7D5B" text-anchor="middle" >t2s eval</text>
+<rect x="1012" y="180" width="104" height="28" rx="14" fill="#F5F3F0" stroke="#E4E1DD"/>
+<text x="1064.0" y="199" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="14" font-weight="bold" fill="#4F7D5B" text-anchor="middle" >t2sql eval</text>
 <rect x="820" y="254" width="300" height="36" rx="8" fill="#F5F3F0"/>
 <circle cx="840" cy="272" r="11" fill="#4F7D5B"/>
 <text x="840" y="277" font-family="'Oracle Sans', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#FFFFFF" text-anchor="middle" >1</text>
@@ -102,16 +102,16 @@
 <text x="970.0" y="510" font-family="'Oracle Sans', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#4F7D5B" text-anchor="middle" >Also as pytest integration tests</text>
 <line x1="404" y1="340.0" x2="426" y2="340.0" stroke="#6F6964" stroke-width="2.5" marker-end="url(#arrow)"/>
 <line x1="774" y1="340.0" x2="796" y2="340.0" stroke="#6F6964" stroke-width="2.5" marker-end="url(#arrow)"/>
-<rect x="108" y="562" width="188" height="34" rx="17" fill="#FFFFFF" stroke="#E4E1DD" stroke-width="1.5"/>
-<text x="202" y="584" font-family="'Oracle Sans', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="normal" fill="#312D2A" text-anchor="middle" >Oracle Database 23ai</text>
-<rect x="308" y="562" width="237" height="34" rx="17" fill="#FFFFFF" stroke="#E4E1DD" stroke-width="1.5"/>
-<text x="427" y="584" font-family="'Oracle Sans', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="normal" fill="#312D2A" text-anchor="middle" >OCI Generative AI · OpenAI</text>
-<rect x="558" y="562" width="131" height="34" rx="17" fill="#FFFFFF" stroke="#E4E1DD" stroke-width="1.5"/>
-<text x="623" y="584" font-family="'Oracle Sans', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="normal" fill="#312D2A" text-anchor="middle" >Responses API</text>
-<rect x="700" y="562" width="131" height="34" rx="17" fill="#FFFFFF" stroke="#E4E1DD" stroke-width="1.5"/>
-<text x="766" y="584" font-family="'Oracle Sans', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="normal" fill="#312D2A" text-anchor="middle" >t2s preflight</text>
-<rect x="843" y="562" width="147" height="34" rx="17" fill="#FFFFFF" stroke="#E4E1DD" stroke-width="1.5"/>
-<text x="916" y="584" font-family="'Oracle Sans', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="normal" fill="#312D2A" text-anchor="middle" >Readable errors</text>
-<rect x="1002" y="562" width="90" height="34" rx="17" fill="#FFFFFF" stroke="#E4E1DD" stroke-width="1.5"/>
-<text x="1047" y="584" font-family="'Oracle Sans', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="normal" fill="#312D2A" text-anchor="middle" >uv · MIT</text>
+<rect x="100" y="562" width="188" height="34" rx="17" fill="#FFFFFF" stroke="#E4E1DD" stroke-width="1.5"/>
+<text x="194" y="584" font-family="'Oracle Sans', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="normal" fill="#312D2A" text-anchor="middle" >Oracle Database 23ai</text>
+<rect x="300" y="562" width="237" height="34" rx="17" fill="#FFFFFF" stroke="#E4E1DD" stroke-width="1.5"/>
+<text x="419" y="584" font-family="'Oracle Sans', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="normal" fill="#312D2A" text-anchor="middle" >OCI Generative AI · OpenAI</text>
+<rect x="550" y="562" width="131" height="34" rx="17" fill="#FFFFFF" stroke="#E4E1DD" stroke-width="1.5"/>
+<text x="615" y="584" font-family="'Oracle Sans', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="normal" fill="#312D2A" text-anchor="middle" >Responses API</text>
+<rect x="692" y="562" width="147" height="34" rx="17" fill="#FFFFFF" stroke="#E4E1DD" stroke-width="1.5"/>
+<text x="766" y="584" font-family="'Oracle Sans', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="normal" fill="#312D2A" text-anchor="middle" >t2sql preflight</text>
+<rect x="851" y="562" width="147" height="34" rx="17" fill="#FFFFFF" stroke="#E4E1DD" stroke-width="1.5"/>
+<text x="925" y="584" font-family="'Oracle Sans', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="normal" fill="#312D2A" text-anchor="middle" >Readable errors</text>
+<rect x="1010" y="562" width="90" height="34" rx="17" fill="#FFFFFF" stroke="#E4E1DD" stroke-width="1.5"/>
+<text x="1055" y="584" font-family="'Oracle Sans', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="normal" fill="#312D2A" text-anchor="middle" >uv · MIT</text>
 </svg>

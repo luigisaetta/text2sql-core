@@ -2,9 +2,9 @@
 Author: L. Saetta
 Date last modified: 2026-12-12
 License: MIT
-Description: Command line: t2s preflight | init-store | index | load-examples | schema | sql | eval
+Description: The t2sql command line: preflight, init-store, index, load-examples, schema, sql, eval.
 
-Only t2s eval executes generated SQL (the test battery, read-only user). Settings come from
+Only t2sql eval executes generated SQL (the test battery, read-only user). Settings come from
 config.toml, secrets from .env.
 """
 
@@ -43,7 +43,7 @@ def build_parser() -> argparse.ArgumentParser:
     Returns:
         The argument parser.
     """
-    parser = argparse.ArgumentParser(prog="t2s", description=DESCRIPTION)
+    parser = argparse.ArgumentParser(prog="t2sql", description=DESCRIPTION)
     parser.add_argument("-v", "--verbose", action="store_true")
     parser.add_argument(
         "--config",

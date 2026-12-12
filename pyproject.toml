@@ -21,7 +21,7 @@ dependencies = [
 dev = ["pytest>=8.0", "ruff>=0.6"]
 
 [project.scripts]
-t2s = "text2sql_core.cli:main"
+t2sql = "text2sql_core.cli:main"
 
 [build-system]
 requires = ["hatchling"]
