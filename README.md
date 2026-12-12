@@ -73,7 +73,7 @@ Real schemas have hundreds or thousands of tables: they don't fit in a prompt, a
 - DDL is rebuilt from the data dictionary (`ALL_TAB_COLUMNS`, comments, constraints) in a compact form, with column comments inline. It is not parsed out of `DBMS_METADATA` text.
 - Each table's *fingerprint* (DDL + hints) is stored, so re-runs only re-summarize what changed and remove dropped tables.
   A run with `--include` / `--exclude` (or without `--views`) updates only the tables it reads: the others stay in the index.
-- **Hints** (`--hints`) add business knowledge the dictionary lacks: code meanings, sample questions.
+- **Hints** (`--hints`) add business knowledge the dictionary lacks: code meanings, value conventions, sample questions. They are used twice: in the summary (so the search and the rerank find the table) and, as notes under the DDL, in the prompt of the SQL generation (so the model writing the query follows them). See [Hints](#hints).
 - **Logical relations** (`--relations`) declare joins that are not FK constraints. This is typical of data warehouses and essential for join-path completion.
 - **Sample rows** are off by default. With `--samples` a few truncated rows go to the LLM to improve summaries. They are never stored in the index and never put in SQL prompts.
 
@@ -85,7 +85,7 @@ Real schemas have hundreds or thousands of tables: they don't fit in a prompt, a
 - *Join-path completion*: if the selected tables are connected only through a table the search missed (e.g. `CUSTOMERS` … `ORDER_ITEMS` need `ORDERS`), the bridge tables are added using the FK graph.
 
 **Phase 2: generation**
-- The prompt contains only the selected tables plus the most similar few-shot examples (question → SQL) from `T2S_EXAMPLES`.
+- The prompt contains only the selected tables (their DDL with the column comments and the hint notes) plus the most similar few-shot examples (question → SQL) from `T2S_EXAMPLES`.
 - The SQL must pass a static read-only check and an `EXPLAIN PLAN` (names, types and privileges checked without running the query). On failure the error goes back to the model, up to `max_attempts` times. Details: [docs/errors-and-retries.md](docs/errors-and-retries.md).
 
 ## Models
@@ -198,6 +198,50 @@ Useful options of `t2sql index`: `--hints FILE`, `--relations FILE` (formats in
 [`examples/relations.json`](examples/relations.json), written for a fictitious sales
 schema), `--include` / `--exclude REGEX`, `--views`, `--samples`, `--force`. The format of
 the few-shot file is in [`examples/few_shot.json`](examples/few_shot.json).
+
+### Hints
+
+A hints file adds, for some tables, what the data dictionary does not say: the meaning of
+codes and flags, the exact values of a column (case included), the conventions of the data.
+These are the most common causes of a valid query with a wrong result: a filter on
+`'direct'` when the value is `'Direct'`, `FLAG IS NOT NULL` when the flag is 0 or 1, a
+missing value that is not NULL but a special row.
+
+```json
+{
+  "ORDERS": {
+    "description": "ORDER_STATUS: 'O' = open, 'S' = shipped, 'C' = cancelled. CHANNEL values: 'Web', 'Store' (case sensitive).",
+    "sample_questions": ["How many orders were cancelled last month?"]
+  },
+  "CUSTOMERS": {
+    "description": "IS_VIP is a flag: 1 = VIP customer, 0 = not VIP. COUNTRY_ID 0 means unknown country."
+  }
+}
+```
+
+```bash
+uv run t2sql index --hints hints.json
+```
+
+- The hints go into the summary of the table (search and rerank) and, under its DDL as
+  `-- Notes:` comments, into the prompt of the SQL generation:
+
+  ```text
+  CREATE TABLE ORDERS (
+    ...
+  );
+  -- Notes:
+  --   ORDER_STATUS: 'O' = open, 'S' = shipped, 'C' = cancelled. ...
+  --   - How many orders were cancelled last month?
+  ```
+
+- Only the tables whose hints change are indexed again (the hints are part of the
+  fingerprint): `--force` is not needed. Pass the same file at every `t2sql index`:
+  without it the tables are indexed again without their hints.
+- Keep them short and factual: they are added to the prompt each time the table is
+  selected. Column comments in the database (`COMMENT ON COLUMN`) reach the prompt in the
+  same way and need no file.
+- `t2sql schema "question"` shows the DDL with the notes, as the model sees it.
 
 `t2sql index` prints each step and, for the longest one (LLM summary and embedding of each
 table), a line per table with an estimate of the time left:
@@ -423,7 +467,7 @@ To compare settings (e.g. another model, no rerank), keep a copy of `config.toml
 `t2sql --config other.toml eval`: the banner shows the settings of the run.
 
 What improves accuracy most, roughly in order:
-1. good **comments** on tables and columns in the database (or in hints);
+1. good **comments** on tables and columns in the database, or **hints** with the meaning of codes and the exact values;
 2. **logical relations** where FK constraints are missing;
 3. a few dozen **few-shot examples** covering typical questions;
 4. an **evaluation set** (`t2sql eval`, see [SQL test battery](#sql-test-battery)) to measure changes.

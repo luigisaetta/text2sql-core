@@ -77,7 +77,7 @@ class InMemoryStore:
         """Store the table as OracleSchemaStore would."""
         self.upserts += 1
         self.rows[(owner, table.name)] = {
-            "ddl": table.compact_ddl(),
+            "ddl": table.prompt_ddl(),
             "summary": summary,
             "text": table.search_text(summary).upper(),
             "fks": list(table.foreign_keys),

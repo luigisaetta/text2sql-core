@@ -108,6 +108,21 @@ class TableInfo:
         lines.append(");")
         return "\n".join(lines)
 
+    def prompt_ddl(self) -> str:
+        """Render the DDL given to the SQL generation: the compact DDL and the hints.
+
+        The hints follow the DDL as SQL comments, so that the model writing the query sees
+        the conventions they describe (codes, values, flags), not only the summary.
+
+        Returns:
+            The compact DDL, followed by "-- Notes:" and the hint lines if there are hints.
+        """
+        ddl = self.compact_ddl()
+        if not self.hints or not self.hints.strip():
+            return ddl
+        notes = [f"--   {line.strip()}" for line in self.hints.splitlines() if line.strip()]
+        return "\n".join([ddl, "-- Notes:", *notes])
+
     def fingerprint(self) -> str:
         """Hash everything that influences the summary, to detect changed tables.
 

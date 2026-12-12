@@ -222,7 +222,7 @@ class OracleSchemaStore:
                 sql,
                 owner=owner,
                 name=table.name,
-                ddl=table.compact_ddl(),
+                ddl=table.prompt_ddl(),
                 summary=summary,
                 st=table.search_text(summary),
                 fk=foreign_keys,

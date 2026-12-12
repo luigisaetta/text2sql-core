@@ -2,7 +2,7 @@
 Author: L. Saetta
 Date last modified: 2026-12-12
 License: MIT
-Description: Tests for compact DDL rendering and table fingerprints.
+Description: Tests for compact DDL rendering, hint notes and table fingerprints.
 """
 
 from text2sql_core.models import Column, TableInfo
@@ -29,3 +29,14 @@ def test_fingerprint_changes_with_ddl_and_hints(sales_schema):
     fp = t.fingerprint()
     t.hints = "Customer master"
     assert t.fingerprint() != fp
+
+
+def test_prompt_ddl_adds_the_hints_as_notes():
+    """The hints follow the DDL as SQL comments; without hints the DDL is unchanged."""
+    t = TableInfo("T", [Column("FLAG", "NUMBER")])
+    assert t.prompt_ddl() == t.compact_ddl()
+    t.hints = "FLAG: 1 = yes, 0 = no.\n\n- How many rows have the flag?"
+    assert t.prompt_ddl() == (
+        t.compact_ddl()
+        + "\n-- Notes:\n--   FLAG: 1 = yes, 0 = no.\n--   - How many rows have the flag?"
+    )

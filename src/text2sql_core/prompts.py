@@ -42,6 +42,7 @@ Rules:
 - Use Oracle syntax: FETCH FIRST n ROWS ONLY (not LIMIT), TRUNC/EXTRACT for dates, NVL/COALESCE.
 - Qualify columns with table aliases when more than one table is used.
 - Prefer explicit JOIN ... ON using the foreign keys shown in the schema.
+- Follow the comments and the notes of the schema: they give the meaning of codes and values.
 - Do not end the query with a semicolon.
 Return the query in a single ```sql code block, followed by at most two sentences of explanation.
 

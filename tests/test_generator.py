@@ -102,3 +102,13 @@ def test_result_reports_the_tokens_of_the_request(sales_schema):
     assert result.usage.input_tokens == 200 and result.usage.output_tokens == 40
     # no scripted answer left: three failed attempts, counted apart from the first request
     assert gen.generate("list customer names").usage.calls == 3
+
+
+def test_hints_reach_the_generation_prompt(sales_schema):
+    """The hints of a selected table are in the prompt of the generation, under its DDL."""
+    sales_schema[0].hints = "COUNTRY holds ISO codes, e.g. 'IT' for Italy."
+    gen, llm, _ = _generator(sales_schema, ["```sql\nSELECT NAME FROM CUSTOMERS\n```"])
+    gen.generate("list customer names")
+    prompt = llm.calls[0][0]["content"]
+    assert "-- Notes:\n--   COUNTRY holds ISO codes, e.g. 'IT' for Italy." in prompt
+    assert "Follow the comments and the notes of the schema" in prompt
