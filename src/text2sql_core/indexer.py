@@ -15,8 +15,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .introspection import SchemaReader
-from .llm import Embedder, LLMClient
-from .models import ForeignKey, TableInfo
+from .llm import Embedder, LLMClient, track_usage
+from .models import ForeignKey, TableInfo, TokenUsage
 from .prompts import TABLE_SUMMARY_SYSTEM, TABLE_SUMMARY_USER
 from .store import SchemaStore
 
@@ -37,6 +37,8 @@ class IndexReport:
     unchanged: list[str] = field(default_factory=list)
     deleted: list[str] = field(default_factory=list)
     failed: dict[str, str] = field(default_factory=dict)
+    # LLM tokens of the table summaries
+    usage: TokenUsage = field(default_factory=TokenUsage)
 
     def __str__(self) -> str:
         """Summarize the report on one line.
@@ -183,7 +185,11 @@ class SchemaIndexer:
         )
 
         say(self._summary_step_title(len(to_index)))
-        self._index_tables(owner, to_index, report, say)
+        with track_usage() as usage:
+            self._index_tables(owner, to_index, report, say)
+        report.usage = usage
+        if usage.calls:
+            say(f"      LLM: {usage}")
 
         say("[4/4] Removing dropped tables ...")
         self.store.delete(owner, report.deleted)

@@ -34,6 +34,7 @@ from sqlglot import exp
 from .config import EvaluationConfig, safe_identifier
 from .generator import SQLGenerator
 from .indexer import Progress, format_duration
+from .models import TokenUsage
 from .sql_guard import check_read_only
 
 log = logging.getLogger(__name__)
@@ -134,6 +135,8 @@ class CaseOutcome:
     generated_sql: str | None = None
     elapsed_s: float = 0.0
     retrieval: RetrievalCheck | None = None
+    # LLM tokens used to generate the SQL of the case (rerank and attempts)
+    usage: TokenUsage = field(default_factory=TokenUsage)
 
 
 @dataclass
@@ -142,6 +145,18 @@ class EvaluationReport:
 
     outcomes: list[CaseOutcome] = field(default_factory=list)
     elapsed_s: float = 0.0
+
+    @property
+    def usage(self) -> TokenUsage:
+        """LLM tokens of all the cases.
+
+        Returns:
+            The total usage.
+        """
+        total = TokenUsage()
+        for outcome in self.outcomes:
+            total.add(outcome.usage)
+        return total
 
     @property
     def passed(self) -> int:
@@ -426,7 +441,7 @@ class SQLEvaluator:
             return CaseOutcome(case, False, f"the expected SQL fails: {_first_line(e)}")
 
         result = self.generator.generate(case.question)
-        outcome = CaseOutcome(case, False, "", result.sql)
+        outcome = CaseOutcome(case, False, "", result.sql, usage=result.usage)
         if not result.valid:
             outcome.reason = f"no valid SQL after {result.attempts} attempts: {result.error}"
         else:
@@ -485,9 +500,11 @@ class SQLEvaluator:
                 retrieval = ""
                 if outcome.retrieval:
                     retrieval = " · " + outcome.retrieval.describe(outcome.passed)
+                details = format_duration(outcome.elapsed_s)
+                if outcome.usage.calls:
+                    details += f", {outcome.usage.total_tokens / 1000:.1f}k tokens"
                 progress(
-                    f"{counter} {case.id:<{width}} {symbol} {outcome.reason}{retrieval} "
-                    f"({format_duration(outcome.elapsed_s)})"
+                    f"{counter} {case.id:<{width}} {symbol} {outcome.reason}{retrieval} ({details})"
                 )
         report.elapsed_s = time.perf_counter() - start
         return report

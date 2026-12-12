@@ -142,3 +142,15 @@ def test_format_duration():
     assert format_duration(12.4) == "12s"
     assert format_duration(185) == "3m 05s"
     assert format_duration(3720) == "1h 02m"
+
+
+def test_report_counts_the_tokens_of_the_summaries(sales_schema):
+    """One LLM call per indexed table; nothing when every table is unchanged."""
+    indexer = SchemaIndexer(
+        FakeReader(sales_schema), InMemoryStore(), ScriptedLLM(), BagOfWordsEmbedder()
+    )
+    lines = []
+    first = indexer.run(progress=lines.append)
+    assert first.usage.calls == 5 and first.usage.total_tokens == 600
+    assert any(line.strip().startswith("LLM: 5 LLM calls") for line in lines)
+    assert indexer.run().usage.calls == 0

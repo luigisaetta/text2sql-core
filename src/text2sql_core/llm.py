@@ -10,13 +10,63 @@ OpenAI Python SDK on OCI Generative AI or OpenAI:
 - embeddings: Embeddings API (client.embeddings.create), not covered by the Responses API.
 One SDK client, built by create_openai_client, serves both. Other API providers can be
 plugged in by implementing the two Protocols.
+
+Token usage: inside `with track_usage() as usage:` every Responses call adds its tokens to
+`usage`. The meter lives in a context variable, so concurrent requests (threads, asyncio
+tasks) sharing the same LLM object are counted apart.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any, Protocol
 
 from .config import ProviderSettings
+from .models import TokenUsage
+
+# the meter of the current request, if any (see track_usage)
+_CURRENT_USAGE: ContextVar[TokenUsage | None] = ContextVar("t2s_usage", default=None)
+
+
+@contextmanager
+def track_usage() -> Iterator[TokenUsage]:
+    """Count the LLM tokens used inside the block.
+
+    Meters can be nested: the tokens counted by an inner meter are added to the outer one
+    when the inner block ends.
+
+    Yields:
+        The usage, updated by every Responses call made in the block.
+    """
+    usage = TokenUsage()
+    outer = _CURRENT_USAGE.get()
+    token = _CURRENT_USAGE.set(usage)
+    try:
+        yield usage
+    finally:
+        _CURRENT_USAGE.reset(token)
+        if outer is not None:
+            outer.add(usage)
+
+
+def record_usage(response_usage: Any) -> None:
+    """Add the usage of one Responses call to the current meter (if there is one).
+
+    Args:
+        response_usage: The `usage` of a Responses API response; None is ignored.
+    """
+    meter = _CURRENT_USAGE.get()
+    if meter is None:
+        return
+    meter.calls += 1
+    if response_usage is None:
+        return
+    details = getattr(response_usage, "output_tokens_details", None)
+    meter.input_tokens += getattr(response_usage, "input_tokens", 0) or 0
+    meter.output_tokens += getattr(response_usage, "output_tokens", 0) or 0
+    meter.reasoning_tokens += getattr(details, "reasoning_tokens", 0) or 0
 
 
 class LLMClient(Protocol):
@@ -164,6 +214,7 @@ class OpenAIResponsesLLM:
         if self.temperature is not None:
             params["temperature"] = self.temperature
         response = self.client.responses.create(**params)
+        record_usage(getattr(response, "usage", None))
         return response.output_text or ""
 
 

@@ -217,6 +217,19 @@ result = components.generator.generate(question)  # SQL + validity + attempts + 
 
 The retriever can be used on its own, e.g. as a tool of an existing agent.
 
+**Tokens.** Every result carries the LLM tokens of its request (rerank and generation
+attempts, from the Responses API `usage`; embeddings are not counted):
+
+```python
+result = components.generator.generate(question)
+print(result.usage)  # 2 LLM calls, 3,120 in + 450 out (300 reasoning) = 3,570 tokens
+```
+
+`t2s sql` prints the same line on stderr (and `usage` in `--json`), `t2s index` after the
+summaries, `t2s eval` per case and in total. To count any other block of code:
+`with track_usage() as usage: ...` (in `text2sql_core.llm`). The meter is per request, so
+concurrent requests sharing the same components are counted apart.
+
 ## SQL test battery
 
 `t2s eval` measures how many questions get a correct SQL. A cases file lists questions with

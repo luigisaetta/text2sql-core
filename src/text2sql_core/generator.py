@@ -12,7 +12,7 @@ from __future__ import annotations
 import logging
 import time
 
-from .llm import LLMClient
+from .llm import LLMClient, track_usage
 from .models import GenerationResult, TableContext, render_schema
 from .prompts import SQL_EXAMPLES_HEADER, SQL_RETRY, SQL_SYSTEM
 from .retriever import SchemaRetriever
@@ -59,7 +59,23 @@ class SQLGenerator:
             extra_instructions: Appended to the prompt, e.g. business rules or today's date.
 
         Returns:
-            The result: SQL (if any), validity, attempts, tables used and last error.
+            The result: SQL (if any), validity, attempts, tables used, last error and the
+            LLM tokens of the request (rerank and generation attempts).
+        """
+        with track_usage() as usage:
+            result = self._generate(question, extra_instructions)
+        result.usage = usage
+        return result
+
+    def _generate(self, question: str, extra_instructions: str | None) -> GenerationResult:
+        """Retrieve the schema, then ask the LLM for the SQL until it is valid.
+
+        Args:
+            question: The user question.
+            extra_instructions: Appended to the prompt.
+
+        Returns:
+            The result, without the token usage.
         """
         start = time.perf_counter()
         embedding = self.retriever.embedder.embed([question])[0]

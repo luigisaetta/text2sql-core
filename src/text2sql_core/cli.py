@@ -17,6 +17,7 @@ import re
 import sys
 import textwrap
 import traceback
+from dataclasses import asdict
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -27,7 +28,7 @@ from .errors import explain_error
 from .evaluation import EvaluationReport, OracleQueryRunner, SQLEvaluator, load_cases
 from .factory import Components, build
 from .indexer import format_duration, load_hints, load_relations
-from .models import render_schema
+from .models import TokenUsage, render_schema
 from .preflight import run_preflight
 
 DESCRIPTION = (
@@ -245,11 +246,13 @@ def run_sql(components: Components, question: str, as_json: bool) -> int:
     """
     result = components.generator.generate(question)
     if as_json:
-        print(json.dumps(result.__dict__, indent=2, default=str))
+        print(json.dumps(asdict(result), indent=2, default=str))
     else:
         print(result.sql or "")
         if not result.valid:
             print(f"-- NOT VALID: {result.error}", file=sys.stderr)
+        # on stderr, so that stdout is only the SQL
+        print(f"-- {result.usage}", file=sys.stderr)
     return 0 if result.valid else 1
 
 
@@ -301,6 +304,7 @@ def run_eval(
             print(paint(rule(f"✘ {outcome.case.id}"), RED, color))
             print(f"  question:  {outcome.case.question}")
             print(f"  reason:    {outcome.reason}")
+            print(f"  tokens:    {outcome.usage}")
             print(_indent("expected:", outcome.case.sql))
             print(_indent("generated:", outcome.generated_sql or "(none)"))
     print()
@@ -365,12 +369,38 @@ def eval_summary(report: EvaluationReport, retrieval: RetrievalConfig) -> str:
         ("Accuracy", f"{round(100 * fraction)}%   {bar(fraction, 30)}"),
         ("Time", f"{format_duration(report.elapsed_s)} in total, {average} per case"),
     ]
+    rows.extend(_token_rows(report.usage, total))
     rows.extend(_retrieval_rows(report, retrieval))
     if failed:
         lines = textwrap.wrap(", ".join(failed), width=55)
         rows.append(("Failed", lines[0]))
         rows.extend(("", line) for line in lines[1:])
     return box("Summary", rows)
+
+
+def _token_rows(usage: TokenUsage, n_cases: int) -> list[tuple[str, str]]:
+    """Summarize the LLM tokens of a run.
+
+    Args:
+        usage: Total usage of the run.
+        n_cases: Number of cases.
+
+    Returns:
+        Rows for the summary box; none if no LLM call was counted.
+    """
+    if not usage.calls:
+        return []
+    per_case = usage.total_tokens // n_cases if n_cases else 0
+    return [
+        (
+            "Tokens",
+            f"{usage.input_tokens:,} in + {usage.output_tokens:,} out = {usage.total_tokens:,}",
+        ),
+        (
+            "",
+            f"{usage.calls} LLM calls, {usage.reasoning_tokens:,} reasoning, {per_case:,} per case",
+        ),
+    ]
 
 
 def _retrieval_rows(report: EvaluationReport, retrieval: RetrievalConfig) -> list[tuple[str, str]]:

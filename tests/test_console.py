@@ -18,6 +18,7 @@ from text2sql_core.config import (
 )
 from text2sql_core.console import bar, box, paint
 from text2sql_core.evaluation import CaseOutcome, EvaluationReport, SQLCase, check_retrieval
+from text2sql_core.models import TokenUsage
 
 
 def _report(results):
@@ -103,3 +104,13 @@ def test_eval_summary_advises_on_candidates_and_k_search():
     text = eval_summary(report, RetrievalConfig(k_search=1))
     assert "1 needed tables not in the 1 hits" in text
     assert "raise [retrieval] k_search" in text
+
+
+def test_eval_summary_reports_the_tokens():
+    """Total tokens and LLM calls of the run, and the average per case."""
+    report = _report([("a", True), ("b", True)])
+    report.outcomes[0].usage = TokenUsage(2, 3000, 500, 300)
+    report.outcomes[1].usage = TokenUsage(3, 1000, 100, 0)
+    text = eval_summary(report, RetrievalConfig())
+    assert "4,000 in + 600 out = 4,600" in text
+    assert "5 LLM calls, 300 reasoning, 2,300 per case" in text

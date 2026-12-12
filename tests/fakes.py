@@ -10,8 +10,15 @@ from __future__ import annotations
 import math
 import re
 import zlib
+from types import SimpleNamespace
 
+from text2sql_core.llm import record_usage
 from text2sql_core.models import Example, ForeignKey, IndexedTable, TableInfo
+
+# usage reported by every ScriptedLLM call, shaped like the Responses API one
+FAKE_USAGE = SimpleNamespace(
+    input_tokens=100, output_tokens=20, output_tokens_details=SimpleNamespace(reasoning_tokens=5)
+)
 
 
 class BagOfWordsEmbedder:
@@ -49,6 +56,7 @@ class ScriptedLLM:
     def complete(self, messages):
         """Record the messages and return the next queued answer."""
         self.calls.append(messages)
+        record_usage(FAKE_USAGE)
         return self.answers.pop(0) if self.answers else self.default
 
 

@@ -89,3 +89,16 @@ def test_few_shot_examples_in_prompt(sales_schema):
     )
     gen.generate("number of customers by country")
     assert "GROUP BY COUNTRY" in llm.calls[0][0]["content"]
+
+
+def test_result_reports_the_tokens_of_the_request(sales_schema):
+    """A retry costs one more LLM call; the usage of each request is its own."""
+    gen, _, _ = _generator(
+        sales_schema,
+        ["```sql\nSELECT WRONG_COL FROM CUSTOMERS\n```", "```sql\nSELECT NAME FROM CUSTOMERS\n```"],
+    )
+    result = gen.generate("list customer names")
+    assert result.usage.calls == 2  # no rerank in these tests: two attempts
+    assert result.usage.input_tokens == 200 and result.usage.output_tokens == 40
+    # no scripted answer left: three failed attempts, counted apart from the first request
+    assert gen.generate("list customer names").usage.calls == 3

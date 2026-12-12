@@ -162,6 +162,49 @@ class Example:
 
 
 @dataclass
+class TokenUsage:
+    """Tokens used by the LLM calls (Responses API) of a request or of a run."""
+
+    calls: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0  # reasoning tokens included
+    reasoning_tokens: int = 0
+
+    @property
+    def total_tokens(self) -> int:
+        """Input plus output tokens.
+
+        Returns:
+            The total.
+        """
+        return self.input_tokens + self.output_tokens
+
+    def add(self, other: TokenUsage) -> None:
+        """Add the tokens of another usage to this one (in place).
+
+        Args:
+            other: The usage to add.
+        """
+        self.calls += other.calls
+        self.input_tokens += other.input_tokens
+        self.output_tokens += other.output_tokens
+        self.reasoning_tokens += other.reasoning_tokens
+
+    def __str__(self) -> str:
+        """Describe the usage on one line.
+
+        Returns:
+            e.g. "2 LLM calls, 3,120 in + 450 out (300 reasoning) = 3,570 tokens".
+        """
+        calls = "1 LLM call" if self.calls == 1 else f"{self.calls} LLM calls"
+        reasoning = f" ({self.reasoning_tokens:,} reasoning)" if self.reasoning_tokens else ""
+        return (
+            f"{calls}, {self.input_tokens:,} in + {self.output_tokens:,} out{reasoning} "
+            f"= {self.total_tokens:,} tokens"
+        )
+
+
+@dataclass
 class GenerationResult:
     """Outcome of SQL generation for one question."""
 
@@ -172,6 +215,8 @@ class GenerationResult:
     tables: list[str]
     error: str | None = None
     elapsed_s: float = 0.0
+    # LLM tokens of the request: rerank and generation attempts
+    usage: TokenUsage = field(default_factory=TokenUsage)
 
 
 def render_schema(contexts: list[TableContext]) -> str:

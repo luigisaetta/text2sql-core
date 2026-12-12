@@ -6,6 +6,7 @@ Description: Tests for the Responses API LLM client and the embeddings client (f
 """
 
 import sys
+import threading
 from types import SimpleNamespace
 
 import httpx
@@ -15,7 +16,9 @@ from text2sql_core.llm import (
     OpenAICompatibleEmbedder,
     OpenAIResponsesLLM,
     create_openai_client,
+    record_usage,
     to_responses_input,
+    track_usage,
 )
 
 
@@ -30,7 +33,12 @@ class FakeResponses:
     def create(self, **kwargs):
         """Record the parameters and return a response-like object."""
         self.kwargs = kwargs
-        return SimpleNamespace(output_text=self.text)
+        usage = SimpleNamespace(
+            input_tokens=30,
+            output_tokens=12,
+            output_tokens_details=SimpleNamespace(reasoning_tokens=4),
+        )
+        return SimpleNamespace(output_text=self.text, usage=usage)
 
 
 class FakeEmbeddings:
@@ -153,3 +161,44 @@ def test_oci_principals_sign_the_requests(monkeypatch):
         ("OciResourcePrincipalAuth", {}),
         ("OciInstancePrincipalAuth", {}),
     ]
+
+
+def test_responses_usage_is_counted_inside_track_usage():
+    """Each call adds its tokens to the meter of the block; outside a block nothing breaks."""
+    llm = OpenAIResponsesLLM("m", SimpleNamespace(responses=FakeResponses()))
+    llm.complete(MESSAGES)  # no meter: just ignored
+    with track_usage() as usage:
+        llm.complete(MESSAGES)
+        llm.complete(MESSAGES)
+    assert (usage.calls, usage.input_tokens, usage.output_tokens) == (2, 60, 24)
+    assert usage.reasoning_tokens == 8 and usage.total_tokens == 84
+    assert str(usage) == "2 LLM calls, 60 in + 24 out (8 reasoning) = 84 tokens"
+
+
+def test_nested_meters_add_up_and_missing_usage_counts_the_call():
+    """An inner meter adds to the outer one; a response without usage counts only the call."""
+    with track_usage() as outer:
+        record_usage(SimpleNamespace(input_tokens=10, output_tokens=1))
+        with track_usage() as inner:
+            record_usage(None)
+    assert inner.calls == 1 and inner.total_tokens == 0
+    assert outer.calls == 2 and outer.total_tokens == 11
+
+
+def test_meters_of_concurrent_threads_are_separate():
+    """Two threads counting at the same time do not mix their tokens."""
+    results = {}
+
+    def work(name, calls):
+        """Count `calls` fake responses in this thread."""
+        with track_usage() as usage:
+            for _ in range(calls):
+                record_usage(SimpleNamespace(input_tokens=1, output_tokens=0))
+        results[name] = usage.calls
+
+    threads = [threading.Thread(target=work, args=(n, c)) for n, c in (("a", 3), ("b", 5))]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert results == {"a": 3, "b": 5}
