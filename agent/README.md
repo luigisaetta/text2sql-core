@@ -39,7 +39,8 @@ For each message the agent LLM chooses what is needed:
   (comma-separated names) it describes those. Only the index is read, never the data;
 - **`generate_sql`, then `execute_sql`** when the answer needs data: the question is first
   rewritten as a complete one if it is a follow-up ("and in 2000?"; the conversation of each
-  thread stays in memory), `execute_sql` gets the `query_id` that `generate_sql` returned,
+  thread stays in memory, in the Locus `MemoryCheckpointer`, which keeps only the last 2
+  checkpoints of a thread: each holds the whole conversation; it is lost at restart), `execute_sql` gets the `query_id` that `generate_sql` returned,
   and the answer comes from the first rows of the result.
 
 - **`make_chart`** when the user asks for a chart: see *Charts* below.

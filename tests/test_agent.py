@@ -15,7 +15,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 from locus.testing import FunctionModel, text, tool_call
-from text2sql_agent import charts, tools
+from text2sql_agent import charts, server, tools
 from text2sql_agent.model import agent_model_name, build_model
 from text2sql_agent.results import (
     QueryCache,
@@ -587,3 +587,33 @@ def test_donut_has_no_series():
     cache, query_id = executed()
     with pytest.raises(ValueError, match="no series"):
         charts.chart_payload(cache, query_id, "donut", "QUARTER", "REVENUE", "CHANNEL")
+
+
+def test_a_long_conversation_keeps_its_history_but_few_checkpoints(monkeypatch):
+    """Five turns on one thread: the model still sees every turn; two checkpoints are kept."""
+    monkeypatch.delenv(API_KEY_VARIABLE, raising=False)
+    created = []
+
+    class RecordingCheckpointer(server.MemoryCheckpointer):
+        """MemoryCheckpointer that records its instances."""
+
+        def __init__(self, *args, **kwargs):
+            """Create the checkpointer and keep it for the test."""
+            super().__init__(*args, **kwargs)
+            created.append(self)
+
+    monkeypatch.setattr(server, "MemoryCheckpointer", RecordingCheckpointer)
+    seen = []
+
+    def model(messages, tools_offered):
+        """Answer at once and record the user messages of the context."""
+        seen.append([m.content for m in messages if m.role == "user"])
+        return text("ok")
+
+    app = create_app(FakeText2SQL(ROWS), FunctionModel(model))
+    with TestClient(app) as client:
+        for turn in range(5):
+            stream_events(client, f"question {turn}")
+    assert seen[-1] == [f"question {turn}" for turn in range(5)]
+    stored = [len(thread) for thread in created[0]._storage.values()]
+    assert stored and max(stored) <= server.CHECKPOINTS_PER_THREAD

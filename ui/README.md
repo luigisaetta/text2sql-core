@@ -16,6 +16,6 @@ Start it with the agent server from the repository root: `scripts/start_agent_ui
 | `src/lib/stream.ts` | reads the server-sent events and updates a turn |
 | `src/lib/progress.ts` | the progress messages of the steps |
 | `src/components/` | activity panel, steps, SQL block, conversation turn, result table, chart, answer, tokens |
-| `src/lib/samples.ts` | the example questions of the empty conversation (SH sample schema) |
+| `src/lib/samples.ts` | the example questions of the empty conversation (about the schema, valid for any schema) |
 
 Checks: `npx tsc --noEmit` and `npm run lint`.

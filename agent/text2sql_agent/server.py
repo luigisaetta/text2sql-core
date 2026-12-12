@@ -34,6 +34,9 @@ from .tools import build_tools
 from .usage import UsageHook
 
 API_KEY_VARIABLE = "LOCUS_SERVER_API_KEY"
+# Every checkpoint holds the whole conversation: keeping them all makes the memory of a
+# thread grow with the square of its length. The agent needs only the last one.
+CHECKPOINTS_PER_THREAD = 2
 
 
 def create_app(t2sql: Text2SQL | None = None, model: Any = None) -> FastAPI:
@@ -59,7 +62,7 @@ def create_app(t2sql: Text2SQL | None = None, model: Any = None) -> FastAPI:
         system_prompt=AGENT_SYSTEM,
         max_iterations=settings.agent.max_iterations,
         # follow-up questions: the conversation of each thread_id stays in memory
-        checkpointer=MemoryCheckpointer(),
+        checkpointer=MemoryCheckpointer(max_checkpoints_per_thread=CHECKPOINTS_PER_THREAD),
         # the tokens of each model call, as a model_usage event for the UI
         hooks=[UsageHook()],
         reflexion=False,
