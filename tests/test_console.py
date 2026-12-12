@@ -60,6 +60,7 @@ def test_eval_banner_names_cases_schema_and_models():
     assert "Cases        20 " in text and "Only ids     sales " in text and "cases.json" in text
     assert "my-llm (oci, eu-frankfurt-1)" in text and "my-embed" in text
     assert "k_search 15, candidates 12, rerank to 6 tables" in text
+    assert "References   up to 4 tables referenced by the candidates" in text
     assert "secret" not in text
 
 

@@ -59,7 +59,8 @@ Real schemas have hundreds or thousands of tables: they don't fit in a prompt, a
                               │                               ┌── vector search (summaries)
                               ▼                               ├── (optional, off) keyword search (Oracle Text)
                     T2S_SCHEMA_INDEX (23ai)  ◄────────────────┤   RRF fusion ─► candidates
-                    T2S_EXAMPLES (few-shot)                   ├── LLM rerank (JSON, validated)
+                    T2S_EXAMPLES (few-shot)                   ├── + tables referenced by the candidates (FK)
+                                                              ├── LLM rerank (JSON, validated)
                                                               └── join-path completion via FK graph
                                                                           │
                                                                           ▼
@@ -79,6 +80,7 @@ Real schemas have hundreds or thousands of tables: they don't fit in a prompt, a
 **Phase 2: retrieval**
 - *Vector search* on the table summaries catches the semantics ("revenue" ≈ `AMOUNT`). This is the default and the only search used unless keyword search is enabled.
 - *Keyword search* (optional, **disabled by default**, `[retrieval] text_search = true` to enable): Oracle Text on table/column names, comments and summaries, to catch exact names and codes. Its results are merged with the vector ones using Reciprocal Rank Fusion.
+- *Referenced tables* (`[retrieval] expand_references`, **enabled by default**): the tables referenced by the foreign keys of the candidates are added to the candidates, up to `max_expanded` (default 4). A question often names a lookup or dimension table only through a value ("customers living in Italy", "cancelled orders"): its words match the fact tables, and the table with the countries or the statuses ranks too low to be a candidate. Only the referenced tables (the "parents") are added, never the tables that reference a candidate, which can be many; the best ranked candidates are expanded first. The rerank then keeps them only if the question needs them, so the prompt of the generation does not grow. See [Referenced tables](#referenced-tables) below.
 - *Rerank*: the LLM picks the minimal set of tables and answers in JSON. Names are checked against the candidates. If the answer is unusable, the search ranking is used. See [Models](#models) for how it works.
 - *Join-path completion*: if the selected tables are connected only through a table the search missed (e.g. `CUSTOMERS` … `ORDER_ITEMS` need `ORDERS`), the bridge tables are added using the FK graph.
 
@@ -371,11 +373,36 @@ The queries are executed with the read-only data DB user, after `check_read_only
 |---|---|---|
 | `k_search` | 15 | hits read from each search |
 | `text_search` | false | optional keyword search (Oracle Text) |
-| `candidates` | 12 | tables shown to the reranker |
+| `candidates` | 12 | tables shown to the reranker, from the search |
+| `expand_references` | true | add the tables referenced by the candidates' foreign keys |
+| `max_expanded` | 4 | at most this many tables added by `expand_references` |
 | `max_tables` | 6 | tables selected |
 | `rerank` | true | LLM rerank on/off |
 | `join_paths`, `max_hops` | true, 2 | bridge-table completion |
 | `max_total_tables` | 10 | hard cap including bridges |
+
+### Referenced tables
+
+The vector search compares the whole question with the summary of each table. When the
+question names a table only through one of its values, the similarity is weak and the
+table can fall out of the candidates: the generation then has the foreign key column
+(e.g. `COUNTRY_ID`) but not the names, and the model either says it cannot filter or makes
+up the filter (an id from memory, a list of names it guesses). The join-path completion
+cannot help, because it adds only the bridge tables between two selected tables, and a
+lookup table is a leaf of the FK graph.
+
+`expand_references` adds these tables before the rerank. What it costs:
+
+- **Rerank prompt:** one line per added table (its summary), about 100 to 150 tokens each,
+  so at most `max_expanded` lines more. The other LLM calls do not change.
+- **Generation prompt:** unchanged in size: the rerank still selects at most `max_tables`.
+- **Growth is bounded:** only referenced tables are added (a lookup table rarely references
+  others), starting from the best candidates, and never more than `max_expanded`.
+
+Turn it off (`expand_references = false`) to measure the search alone. Without the rerank
+(`rerank = false`) the added tables come after the search candidates, so they reach the
+prompt only if there is room within `max_tables`. Logical relations (`--relations`) count
+as foreign keys: declare them where the constraints are missing.
 
 `[generation]`: `n_examples` (3) few-shot examples in the prompt, `max_attempts` (3) generation attempts.
 
@@ -420,7 +447,7 @@ src/text2sql_core/
   introspection.py  data dictionary -> TableInfo (compact DDL, PK/FK, comments)
   indexer.py        incremental indexing: summaries + embeddings
   store.py          23ai index: VECTOR search, optional Oracle Text, few-shot examples
-  retriever.py      vector (+ optional keyword) search, rerank, join-path completion
+  retriever.py      vector (+ optional keyword) search, referenced tables, rerank, join paths
   generator.py      prompt, self-correction loop
   sql_guard.py      read-only check, EXPLAIN PLAN validation
   llm.py            LLM (Responses API) and embedding (Embeddings API) clients

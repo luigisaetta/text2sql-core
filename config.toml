@@ -52,6 +52,11 @@ text_search = false
 # Tables passed to the reranker.
 candidates = 12
 
+# Add to the candidates the tables referenced by their foreign keys (lookup and dimension
+# tables a question names only by a value, e.g. a country or a status), up to max_expanded.
+expand_references = true
+max_expanded = 4
+
 # LLM rerank of the candidates (same model as [llm]); false = use the search ranking.
 rerank = true
 # Tables chosen by the rerank (or taken from the search ranking).

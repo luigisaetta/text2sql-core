@@ -374,12 +374,27 @@ def eval_banner(settings: Settings, path: Path, n_cases: int, only: str | None) 
         ("LLM", f"{settings.llm.model} ({provider})"),
         ("Embeddings", settings.embeddings.model),
         ("Retrieval", search),
+        ("References", _references_text(retrieval)),
         ("Compare", f"results of expected vs generated SQL, {config.decimals} decimals"),
         ("Limits", f"{config.max_rows} rows and {config.timeout_s}s per query"),
     ]
     if only:
         rows.insert(1, ("Only ids", only))
     return box("text2sql-core · SQL test battery", rows)
+
+
+def _references_text(retrieval: RetrievalConfig) -> str:
+    """Describe the expansion of the candidates with the referenced tables.
+
+    Args:
+        retrieval: The [retrieval] settings.
+
+    Returns:
+        e.g. "up to 4 tables referenced by the candidates", or "off".
+    """
+    if not retrieval.expand_references:
+        return "off"
+    return f"up to {retrieval.max_expanded} tables referenced by the candidates"
 
 
 def eval_summary(report: EvaluationReport, retrieval: RetrievalConfig) -> str:

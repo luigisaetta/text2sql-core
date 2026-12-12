@@ -7,9 +7,13 @@ Description: Select the portion of the schema relevant to a question.
 Steps:
 1. search: vector similarity on the table summaries; optionally (text_search=True, off
    by default) also keyword search with Oracle Text, merged with Reciprocal Rank Fusion;
-2. rerank (optional): the LLM picks the needed tables among the candidates and answers
+   the first hits are the candidates;
+2. references (expand_references, on by default): the tables referenced by the foreign
+   keys of the candidates are added to them, up to max_expanded. A question often names a
+   lookup table only by a value ("in Italy", "shipped orders"), so the search misses it;
+3. rerank (optional): the LLM picks the needed tables among the candidates and answers
    in JSON; names are validated, and the search ranking is used if the answer is unusable;
-3. join paths: tables needed to connect the selected ones through foreign keys
+4. join paths: tables needed to connect the selected ones through foreign keys
    (bridge tables) are added even if the search missed them.
 """
 
@@ -125,6 +129,36 @@ def complete_join_paths(
     return result
 
 
+def expand_with_references(
+    candidates: list[str], tables: dict[str, IndexedTable], max_added: int
+) -> list[str]:
+    """Find the tables referenced by the foreign keys of the candidates, not candidates yet.
+
+    Only the referenced tables (the "parents": lookup and dimension tables) are added, never
+    the tables that reference a candidate, which can be many. The best ranked candidates
+    are expanded first.
+
+    Args:
+        candidates: The candidate tables, best first.
+        tables: The candidate tables loaded from the index (with their foreign keys).
+        max_added: Maximum number of tables to add.
+
+    Returns:
+        The tables to add, in order of discovery.
+    """
+    added: list[str] = []
+    for name in candidates:
+        table = tables.get(name)
+        if table is None:
+            continue
+        for referenced in sorted({fk.to_table for fk in table.foreign_keys}):
+            if len(added) >= max_added:
+                return added
+            if referenced not in candidates and referenced not in added:
+                added.append(referenced)
+    return added
+
+
 def parse_rerank(answer: str, candidates: list[str]) -> list[str]:
     """Read the {"tables": [...]} answer of the reranker, keeping only known candidates.
 
@@ -202,6 +236,8 @@ class SchemaRetriever:
         scores = dict(ranking)
         candidates = [name for name, _ in ranking[: self.config.candidates]]
         tables = self.store.get_tables(self.owner, candidates)
+        if self.config.expand_references:
+            candidates = self._add_references(candidates, tables)
         log.info("Candidates: %s", candidates)
 
         selected, reason = self._select(question, candidates, tables)
@@ -230,6 +266,26 @@ class SchemaRetriever:
             )
         log.info("Selected tables: %s", [(c.name, c.reason) for c in contexts])
         return contexts
+
+    def _add_references(self, candidates: list[str], tables: dict[str, IndexedTable]) -> list[str]:
+        """Add to the candidates the tables their foreign keys reference.
+
+        See expand_with_references; the added tables are loaded from the index.
+
+        Args:
+            candidates: The candidate tables, best first.
+            tables: The candidate tables loaded from the index; updated with the added ones.
+
+        Returns:
+            The candidates followed by the added tables that are in the index.
+        """
+        names = expand_with_references(candidates, tables, self.config.max_expanded)
+        if not names:
+            return candidates
+        tables.update(self.store.get_tables(self.owner, names))
+        added = [name for name in names if name in tables]
+        log.info("Referenced tables added to the candidates: %s", added)
+        return candidates + added
 
     def fk_graph(self) -> dict[str, set[str]]:
         """Return the FK graph of the indexed tables, loaded once and then cached.

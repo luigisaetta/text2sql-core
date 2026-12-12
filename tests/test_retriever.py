@@ -2,7 +2,7 @@
 Author: L. Saetta
 Date last modified: 2026-12-12
 License: MIT
-Description: Tests for schema retrieval, rank fusion, rerank and join-path completion.
+Description: Tests for schema retrieval, rank fusion, references, rerank and join paths.
 """
 
 from text2sql_core.indexer import SchemaIndexer
@@ -11,6 +11,7 @@ from text2sql_core.retriever import (
     SchemaRetriever,
     build_graph,
     complete_join_paths,
+    expand_with_references,
     parse_rerank,
     reciprocal_rank_fusion,
     shortest_path,
@@ -152,3 +153,42 @@ def test_text_search_used_when_enabled(sales_schema):
     )
     retriever.retrieve("employees salary")
     assert store.text_calls == 1
+
+
+def test_expand_with_references_adds_only_referenced_tables(sales_schema):
+    """Referenced tables are added, best candidates first, within the cap; children never."""
+    store = _indexed_store(sales_schema)
+    tables = store.get_tables("SALES", ["ORDER_ITEMS", "ORDERS", "CUSTOMERS", "PRODUCTS"])
+
+    assert expand_with_references(["ORDER_ITEMS"], tables, 4) == ["ORDERS", "PRODUCTS"]
+    assert expand_with_references(["ORDER_ITEMS"], tables, 1) == ["ORDERS"]
+    assert expand_with_references(["ORDER_ITEMS", "PRODUCTS"], tables, 4) == ["ORDERS"]
+    # CUSTOMERS references nothing: the ORDERS that reference it are not added
+    assert expand_with_references(["CUSTOMERS"], tables, 4) == []
+    assert expand_with_references(["ORDER_ITEMS"], tables, 0) == []
+
+
+def _order_lines_retriever(store, llm, expand):
+    """A retriever with a single candidate, so that only the expansion can add tables."""
+    config = RetrievalConfig(k_search=1, candidates=1, join_paths=False, expand_references=expand)
+    return SchemaRetriever(store, BagOfWordsEmbedder(), "SALES", llm, config)
+
+
+def test_referenced_table_reaches_the_rerank(sales_schema):
+    """A table the search missed, referenced by a candidate, can be chosen by the rerank."""
+    store = _indexed_store(sales_schema)
+    llm = ScriptedLLM(['{"tables": ["ORDER_ITEMS", "PRODUCTS"]}'])
+    contexts = _order_lines_retriever(store, llm, expand=True).retrieve("order lines amount")
+
+    rerank_prompt = llm.calls[0][1]["content"]
+    assert "- ORDER_ITEMS:" in rerank_prompt and "- PRODUCTS:" in rerank_prompt
+    assert {c.name: c.reason for c in contexts} == {"ORDER_ITEMS": "rerank", "PRODUCTS": "rerank"}
+
+
+def test_without_expansion_only_the_search_candidates_reach_the_rerank(sales_schema):
+    """With expand_references off the referenced tables are not candidates."""
+    store = _indexed_store(sales_schema)
+    llm = ScriptedLLM(['{"tables": ["ORDER_ITEMS", "PRODUCTS"]}'])
+    contexts = _order_lines_retriever(store, llm, expand=False).retrieve("order lines amount")
+
+    assert [c.name for c in contexts] == ["ORDER_ITEMS"]
