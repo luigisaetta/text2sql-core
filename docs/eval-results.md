@@ -105,10 +105,3 @@ The other 24 cases pass with both models.
   without its columns in the prompt.
 - **Cost and time.** gpt-6.1-sol uses a third fewer tokens (72k vs 107k), almost all the
   difference in the reasoning (1.3k vs 18k), but it is about 20% slower per case.
-
-### Suggested next runs
-
-1. The same two models with `k_search = 15`, to separate the generation from the retrieval.
-2. A hints file with the SH conventions (promotion 999, `affinity_card`, channel classes),
-   to measure how much the hints fix the data-value failures.
-3. The English cases (`examples/sql_cases_sh.json`), to see the effect of the language.
