@@ -2,6 +2,8 @@
 
 Four LLMs on OCI Generative AI, two runs each, on the same 30 cases. The data comes from the
 reports of `t2sql eval --report` (`eval-reports/<model>_ita_k8_r<N>.json`).
+The effect of `expand_references`, added afterwards, is in
+[eval-expansion-2026-12-12.md](eval-expansion-2026-12-12.md).
 
 ## In short
 
