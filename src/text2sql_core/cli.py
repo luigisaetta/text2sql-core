@@ -26,7 +26,7 @@ from .config import RetrievalConfig, Settings, config_path, read_environment
 from .console import GREEN, RED, bar, box, paint, rule, use_color
 from .errors import explain_error
 from .evaluation import EvaluationReport, OracleQueryRunner, SQLEvaluator, load_cases
-from .factory import Components, build
+from .factory import Text2SQL, build
 from .indexer import format_duration, load_hints, load_relations
 from .models import TokenUsage, render_schema
 from .preflight import run_preflight
@@ -138,7 +138,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def run_command(args: argparse.Namespace, settings: Settings) -> int:
-    """Build the components and run a command that needs them.
+    """Build the Text2SQL and run a command that needs them.
 
     Args:
         args: The parsed command line.
@@ -147,31 +147,30 @@ def run_command(args: argparse.Namespace, settings: Settings) -> int:
     Returns:
         The exit code of the command.
     """
-    components = build(settings)
+    t2sql = build(settings)
     try:
         if args.command == "init-store":
-            components.store.init_store()
+            t2sql.store.init_store()
             print("Store ready.")
             return 0
         if args.command == "index":
-            return run_index(components, settings.schema_owner, args)
+            return run_index(t2sql, args)
         if args.command == "load-examples":
-            return run_load_examples(components, settings.schema_owner, args.file)
+            return run_load_examples(t2sql, settings.schema_owner, args.file)
         if args.command == "schema":
-            return run_schema(components, args.question)
+            return run_schema(t2sql, args.question)
         if args.command == "eval":
-            return run_eval(components, settings, args.file, args.only)
-        return run_sql(components, args.question, args.json)
+            return run_eval(t2sql, settings, args.file, args.only)
+        return run_sql(t2sql, args.question, args.json)
     finally:
-        components.close()
+        t2sql.close()
 
 
-def run_index(components: Components, owner: str, args: argparse.Namespace) -> int:
-    """Index (or refresh) the data schema and print the report.
+def run_index(t2sql: Text2SQL, args: argparse.Namespace) -> int:
+    """Index (or refresh) the data schema ([index] schema_owner) and print the report.
 
     Args:
-        components: The components.
-        owner: Schema owner.
+        t2sql: The Text2SQL (pools, store, models).
         args: Parsed options of the index command.
 
     Returns:
@@ -179,9 +178,18 @@ def run_index(components: Components, owner: str, args: argparse.Namespace) -> i
     """
     hints = load_hints(args.hints) if args.hints else None
     relations = load_relations(args.relations) if args.relations else None
-    indexer = components.indexer(owner, args.include, args.exclude, args.views, args.samples)
+    owner = t2sql.settings.schema_owner
     print(f"Indexing schema {owner}: phase 1, run it again whenever the schema changes.")
-    report = indexer.run(hints, relations, force=args.force, progress=_print_now)
+    report = t2sql.index(
+        args.include,
+        args.exclude,
+        args.views,
+        args.samples,
+        hints,
+        relations,
+        force=args.force,
+        progress=_print_now,
+    )
     for name, error in report.failed.items():
         print(f"  FAILED {name}: {error}", file=sys.stderr)
     return 0
@@ -196,11 +204,11 @@ def _print_now(line: str) -> None:
     print(line, flush=True)
 
 
-def run_load_examples(components: Components, owner: str, path: Path) -> int:
+def run_load_examples(t2sql: Text2SQL, owner: str, path: Path) -> int:
     """Load few-shot examples from a JSON file.
 
     Args:
-        components: The components.
+        t2sql: The Text2SQL (pools, store, models).
         owner: Schema owner.
         path: JSON file: [{"question": "...", "sql": "..."}].
 
@@ -208,24 +216,24 @@ def run_load_examples(components: Components, owner: str, path: Path) -> int:
         The exit code.
     """
     items = json.loads(path.read_text(encoding="utf-8"))
-    vectors = components.embedder.embed([item["question"] for item in items])
+    vectors = t2sql.embedder.embed([item["question"] for item in items])
     for item, vector in zip(items, vectors, strict=True):
-        components.store.add_example(owner, item["question"], item["sql"], vector)
+        t2sql.store.add_example(owner, item["question"], item["sql"], vector)
     print(f"Loaded {len(items)} examples.")
     return 0
 
 
-def run_schema(components: Components, question: str) -> int:
+def run_schema(t2sql: Text2SQL, question: str) -> int:
     """Print the tables selected for a question, and their DDL.
 
     Args:
-        components: The components.
+        t2sql: The Text2SQL (pools, store, models).
         question: The user question.
 
     Returns:
         The exit code.
     """
-    contexts = components.retriever.retrieve(question)
+    contexts = t2sql.retriever.retrieve(question)
     for context in contexts:
         print(f"-- {context.name} ({context.reason}, score={context.score:.4f})")
     print()
@@ -233,18 +241,18 @@ def run_schema(components: Components, question: str) -> int:
     return 0
 
 
-def run_sql(components: Components, question: str, as_json: bool) -> int:
+def run_sql(t2sql: Text2SQL, question: str, as_json: bool) -> int:
     """Generate the SQL for a question and print it (it is not executed).
 
     Args:
-        components: The components.
+        t2sql: The Text2SQL (pools, store, models).
         question: The user question.
         as_json: Print the full result as JSON.
 
     Returns:
         0 if the SQL is valid, 1 otherwise.
     """
-    result = components.generator.generate(question)
+    result = t2sql.generator.generate(question)
     if as_json:
         print(json.dumps(asdict(result), indent=2, default=str))
     else:
@@ -256,13 +264,11 @@ def run_sql(components: Components, question: str, as_json: bool) -> int:
     return 0 if result.valid else 1
 
 
-def run_eval(
-    components: Components, settings: Settings, path: Path | None, only: str | None
-) -> int:
+def run_eval(t2sql: Text2SQL, settings: Settings, path: Path | None, only: str | None) -> int:
     """Run the SQL test battery: a banner, one line per case, the failures and a summary.
 
     Args:
-        components: The components.
+        t2sql: The Text2SQL (pools, store, models).
         settings: The settings ([evaluation] and the schema owner).
         path: The cases file, or None for the one in config.toml.
         only: Regex on the case ids, or None for all the cases.
@@ -287,12 +293,12 @@ def run_eval(
 
     color = use_color(sys.stdout)
     config = settings.evaluation
-    runner = OracleQueryRunner(components.data_pool, config.max_rows, config.timeout_s)
+    runner = OracleQueryRunner(t2sql.data_pool, config.max_rows, config.timeout_s)
     evaluator = SQLEvaluator(
-        components.generator,
+        t2sql.generator,
         runner.run,
         config,
-        search=components.retriever.search,
+        search=t2sql.retriever.search,
         owner=settings.schema_owner,
     )
     print(eval_banner(settings, path, len(cases), only))

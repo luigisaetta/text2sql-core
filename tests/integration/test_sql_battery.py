@@ -37,17 +37,17 @@ def evaluator():
         settings = Settings.load()
     except (OSError, ValueError) as e:
         pytest.skip(f"configuration not usable: {e}")
-    components = build(settings)
+    t2sql = build(settings)
     config = settings.evaluation
-    runner = OracleQueryRunner(components.data_pool, config.max_rows, config.timeout_s)
+    runner = OracleQueryRunner(t2sql.data_pool, config.max_rows, config.timeout_s)
     yield SQLEvaluator(
-        components.generator,
+        t2sql.generator,
         runner.run,
         config,
-        search=components.retriever.search,
+        search=t2sql.retriever.search,
         owner=settings.schema_owner,
     )
-    components.close()
+    t2sql.close()
 
 
 @pytest.mark.parametrize("case", _cases(), ids=lambda case: case.id)

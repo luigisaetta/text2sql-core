@@ -2,8 +2,10 @@
 Author: L. Saetta
 Date last modified: 2026-12-12
 License: MIT
-Description: Tests that build() wires the components correctly (no DB, no network).
+Description: Tests of Text2SQL: build() wiring, from_config, delegation, closing (no DB).
 """
+
+import os
 
 from text2sql_core import factory
 from text2sql_core.config import (
@@ -47,31 +49,107 @@ def _settings(store_user="reader", text_search=False):
 
 
 def test_build_wiring(monkeypatch):
-    """Components share clients and pools and get their settings."""
+    """The parts share clients and pools and get their settings."""
     monkeypatch.setattr(factory, "create_pool", FakePool)
-    components = factory.build(_settings())
+    settings = _settings()
+    t2sql = factory.build(settings)
 
-    assert components.store_pool is components.data_pool
-    assert components.retriever.config.max_tables == 4
-    assert components.retriever.config.text_search is False
-    assert components.retriever.embedder is components.embedder
-    assert components.generator.llm is components.llm
-    assert components.generator.store is components.store
-    assert components.generator.n_examples == 2
-    assert components.generator.max_attempts == 5
-    assert components.embedder.batch_size == 8
-    assert components.store.text_search_enabled is False
-    assert components.generator.validator.pool is components.data_pool
+    assert t2sql.settings is settings
 
-    components.close()
-    assert components.data_pool.closed
+    assert t2sql.store_pool is t2sql.data_pool
+    assert t2sql.retriever.config.max_tables == 4
+    assert t2sql.retriever.config.text_search is False
+    assert t2sql.retriever.embedder is t2sql.embedder
+    assert t2sql.generator.llm is t2sql.llm
+    assert t2sql.generator.store is t2sql.store
+    assert t2sql.generator.n_examples == 2
+    assert t2sql.generator.max_attempts == 5
+    assert t2sql.embedder.batch_size == 8
+    assert t2sql.store.text_search_enabled is False
+    assert t2sql.generator.validator.pool is t2sql.data_pool
+
+    t2sql.close()
+    assert t2sql.data_pool.closed
 
 
 def test_separate_store_user_gets_its_own_pool(monkeypatch):
     """A different store user means a second pool, closed too."""
     monkeypatch.setattr(factory, "create_pool", FakePool)
-    components = factory.build(_settings(store_user="store", text_search=True))
-    assert components.store_pool is not components.data_pool
-    assert components.store.text_search_enabled is True
-    components.close()
-    assert components.data_pool.closed and components.store_pool.closed
+    t2sql = factory.build(_settings(store_user="store", text_search=True))
+    assert t2sql.store_pool is not t2sql.data_pool
+    assert t2sql.store.text_search_enabled is True
+    t2sql.close()
+    assert t2sql.data_pool.closed and t2sql.store_pool.closed
+
+
+class Recorder:
+    """Stand-in that records the arguments of each call and returns a fixed value."""
+
+    def __init__(self, value="done"):
+        """Start with no calls."""
+        self.value = value
+        self.calls = []
+
+    def __call__(self, *args, **kwargs):
+        """Record a call."""
+        self.calls.append((args, kwargs))
+        return self.value
+
+
+def test_from_config_loads_env_and_settings(monkeypatch, tmp_path):
+    """from_config reads .env without overriding, then loads the settings and builds."""
+    env_file = tmp_path / ".env"
+    env_file.write_text("T2S_TEST_FACADE=from-file\n")
+    # setenv first, so pytest removes the variable that load_dotenv sets at the end
+    monkeypatch.setenv("T2S_TEST_FACADE", "")
+    monkeypatch.delenv("T2S_TEST_FACADE")
+    settings = _settings()
+    load = Recorder(settings)
+    monkeypatch.setattr(factory.Settings, "load", load)
+    monkeypatch.setattr(factory, "create_pool", FakePool)
+
+    t2sql = factory.Text2SQL.from_config("my.toml", env_file=env_file)
+
+    assert load.calls == [(("my.toml",), {})]
+    assert t2sql.settings is settings
+    assert os.environ["T2S_TEST_FACADE"] == "from-file"
+
+
+def test_with_block_closes_the_pools(monkeypatch):
+    """Leaving the with block closes both pools, also after an error."""
+    monkeypatch.setattr(factory, "create_pool", FakePool)
+    try:
+        with factory.build(_settings(store_user="store")) as t2sql:
+            raise RuntimeError("boom")
+    except RuntimeError:
+        pass
+    assert t2sql.data_pool.closed and t2sql.store_pool.closed
+
+
+def test_retrieve_and_generate_delegate(monkeypatch):
+    """retrieve() and generate() call the retriever and the generator."""
+    monkeypatch.setattr(factory, "create_pool", FakePool)
+    t2sql = factory.build(_settings())
+    t2sql.retriever.retrieve = Recorder(["SALES"])
+    t2sql.generator.generate = Recorder("result")
+
+    assert t2sql.retrieve("q") == ["SALES"]
+    assert t2sql.generate("q", "rule") == "result"
+    assert t2sql.generator.generate.calls == [(("q", "rule"), {})]
+
+
+def test_index_uses_the_configured_owner(monkeypatch):
+    """index() reads [index] schema_owner with the filters and runs the indexer."""
+    monkeypatch.setattr(factory, "create_pool", FakePool)
+    reader = Recorder("reader")
+    indexer = Recorder()
+    indexer.run = Recorder("report")
+    monkeypatch.setattr(factory, "SchemaReader", reader)
+    monkeypatch.setattr(factory, "SchemaIndexer", lambda *args: indexer)
+    t2sql = factory.build(_settings())
+
+    report = t2sql.index(include="^S", force=True, progress=print)
+
+    assert report == "report"
+    assert reader.calls == [((t2sql.data_pool, "SALES", "^S", None, False), {})]
+    assert indexer.run.calls == [((None, None), {"force": True, "progress": print})]

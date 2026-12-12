@@ -2,31 +2,45 @@
 Author: L. Saetta
 Date last modified: 2026-12-12
 License: MIT
-Description: Wire the components from Settings. Applications can also build them by hand.
+Description: Text2SQL, the entry point of the library: retrieve the schema, generate SQL, index.
+
+    with Text2SQL.from_config() as t2sql:
+        result = t2sql.generate("total amount sold by country in 2001")
+
+build(settings) wires the same object from Settings made in code. The parts (pools, store,
+models, retriever, generator) stay available as attributes for advanced uses.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import oracledb
+from dotenv import load_dotenv
 
 from .config import EmbeddingSettings, LLMSettings, Settings
 from .db import create_pool
 from .generator import SQLGenerator
-from .indexer import SchemaIndexer
+from .indexer import IndexReport, Progress, SchemaIndexer
 from .introspection import SchemaReader
 from .llm import OpenAICompatibleEmbedder, OpenAIResponsesLLM, create_openai_client
+from .models import ForeignKey, GenerationResult, TableContext
 from .retriever import SchemaRetriever
 from .sql_guard import SQLValidator
 from .store import OracleSchemaStore
 
 
 @dataclass
-class Components:
-    """All the ready-to-use components, sharing the same pools and clients."""
+class Text2SQL:
+    """Retrieve the relevant schema, generate validated SQL and index the schema.
 
+    The SQL is never executed. Use it in a `with` block, or call close(), to release the
+    connection pools.
+    """
+
+    settings: Settings
     data_pool: oracledb.ConnectionPool
     store_pool: oracledb.ConnectionPool
     store: OracleSchemaStore
@@ -34,6 +48,80 @@ class Components:
     embedder: OpenAICompatibleEmbedder
     retriever: SchemaRetriever
     generator: SQLGenerator
+
+    @classmethod
+    def from_config(
+        cls, config: str | Path | None = None, env_file: str | Path | None = None
+    ) -> Text2SQL:
+        """Load .env and config.toml, then create the pools, the clients and the parts.
+
+        Args:
+            config: The TOML file; default: $T2S_CONFIG, or config.toml in the current
+                directory.
+            env_file: The .env file with DB connections and secrets; default: .env in
+                the current directory. Variables already set are not overwritten.
+
+        Returns:
+            The ready Text2SQL.
+
+        Raises:
+            FileNotFoundError: If the configuration file does not exist.
+            ValueError: If a setting is missing, unknown or invalid.
+        """
+        load_dotenv(env_file or Path.cwd() / ".env")
+        return build(Settings.load(config))
+
+    def retrieve(self, question: str) -> list[TableContext]:
+        """Find the tables needed to answer a question (phase 2, no SQL generated).
+
+        Args:
+            question: The question in natural language.
+
+        Returns:
+            The selected tables with DDL and summary, most relevant first.
+        """
+        return self.retriever.retrieve(question)
+
+    def generate(self, question: str, extra_instructions: str | None = None) -> GenerationResult:
+        """Generate and validate the SQL for a question (phase 2); the SQL is not executed.
+
+        Args:
+            question: The question in natural language.
+            extra_instructions: Appended to the prompt, e.g. business rules.
+
+        Returns:
+            SQL, validity, attempts, tables, last error, time and LLM tokens.
+        """
+        return self.generator.generate(question, extra_instructions)
+
+    def index(
+        self,
+        include: str | None = None,
+        exclude: str | None = None,
+        views: bool = False,
+        samples: bool = False,
+        hints: dict[str, str] | None = None,
+        relations: list[ForeignKey] | None = None,
+        force: bool = False,
+        progress: Progress | None = None,
+    ) -> IndexReport:
+        """Index (or refresh) the schema of [index] schema_owner (phase 1).
+
+        Args:
+            include: Regex: only tables whose name matches are indexed.
+            exclude: Regex: tables whose name matches are skipped.
+            views: Index views too.
+            samples: Send a few sample rows to the LLM to improve the summaries.
+            hints: Table name -> business hints (see indexer.load_hints).
+            relations: Logical relations (see indexer.load_relations).
+            force: Re-index every table, even if unchanged.
+            progress: Receives a line per step and per table, e.g. print.
+
+        Returns:
+            What the run did, with its LLM tokens.
+        """
+        indexer = self.indexer(self.settings.schema_owner, include, exclude, views, samples)
+        return indexer.run(hints, relations, force=force, progress=progress)
 
     def indexer(
         self,
@@ -43,7 +131,7 @@ class Components:
         include_views: bool = False,
         use_samples: bool = False,
     ) -> SchemaIndexer:
-        """Create an indexer for a schema.
+        """Create an indexer for a schema (index() uses it on [index] schema_owner).
 
         Args:
             owner: Schema owner.
@@ -63,6 +151,22 @@ class Components:
         self.data_pool.close()
         if self.store_pool is not self.data_pool:
             self.store_pool.close()
+
+    def __enter__(self) -> Text2SQL:
+        """Use the object in a `with` block.
+
+        Returns:
+            The object itself.
+        """
+        return self
+
+    def __exit__(self, *exc_info: object) -> None:
+        """Close the pools at the end of the `with` block.
+
+        Args:
+            exc_info: The exception of the block, if any (not handled here).
+        """
+        self.close()
 
 
 def make_llm(llm: LLMSettings, client: Any) -> OpenAIResponsesLLM:
@@ -100,14 +204,14 @@ def make_embedder(embeddings: EmbeddingSettings, client: Any) -> OpenAICompatibl
     )
 
 
-def build(settings: Settings) -> Components:
-    """Create all the components from the settings.
+def build(settings: Settings) -> Text2SQL:
+    """Create a Text2SQL from settings (e.g. loaded and then adjusted in code).
 
     Args:
         settings: The settings (see Settings.load).
 
     Returns:
-        The components. Call close() when done.
+        The Text2SQL; use it in a `with` block or call close() when done.
     """
     data_pool = create_pool(settings.data_db)
     if settings.store_db == settings.data_db:
@@ -130,4 +234,4 @@ def build(settings: Settings) -> Components:
         n_examples=settings.generation.n_examples,
         max_attempts=settings.generation.max_attempts,
     )
-    return Components(data_pool, store_pool, store, llm, embedder, retriever, generator)
+    return Text2SQL(settings, data_pool, store_pool, store, llm, embedder, retriever, generator)

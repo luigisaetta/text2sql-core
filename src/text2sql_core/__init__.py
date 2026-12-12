@@ -9,6 +9,7 @@ for Oracle Database 23ai.
 """
 
 from .config import RetrievalConfig, Settings
+from .factory import Text2SQL, build
 from .generator import SQLGenerator
 from .indexer import IndexReport, SchemaIndexer, load_hints, load_relations
 from .introspection import SchemaReader
@@ -31,7 +32,9 @@ __all__ = [
     "Settings",
     "TableContext",
     "TableInfo",
+    "Text2SQL",
     "UnsafeSQLError",
+    "build",
     "check_read_only",
     "load_hints",
     "load_relations",

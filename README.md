@@ -225,18 +225,30 @@ uv run t2sql sql    "total amount sold by country in 2001" --json  # the full re
 
 (The questions are for the Oracle SH sample schema, which has sales from 1998 to 2001.)
 
-**As a library.** In an application only phase 2 runs; phase 1 stays a separate job (CLI
-or `components.indexer()`). A complete example is
+**As a library.** The entry point is `Text2SQL`. In an application only phase 2 runs;
+phase 1 stays a separate job (the CLI, or `t2sql.index()`). A complete example is
 [`examples/use_as_library.py`](examples/use_as_library.py):
 
 ```python
-load_dotenv()  # DB connections and secrets from .env
-settings = Settings.load()  # config.toml + environment
-components = build(settings)  # pools, clients, retriever, generator
-contexts = components.retriever.retrieve(question)  # just the relevant schema
-result = components.generator.generate(question)  # validated SQL, never executed
-components.close()
+from text2sql_core import Text2SQL
+
+with Text2SQL.from_config() as t2sql:  # .env + config.toml: pools and model clients
+    tables = t2sql.retrieve(question)  # just the relevant schema
+    result = t2sql.generate(question)  # validated SQL, never executed
 ```
+
+The pools are closed at the end of the `with` block (or call `t2sql.close()`). Create the
+object once and share it: it is meant to live as long as the application. To adjust the
+settings in code, load them and pass them to `build`:
+
+```python
+settings = Settings.load()  # after load_dotenv()
+settings = replace(settings, retrieval=replace(settings.retrieval, max_tables=5))
+t2sql = build(settings)
+```
+
+The parts stay available for advanced uses: `t2sql.retriever`, `t2sql.generator`,
+`t2sql.store`, `t2sql.llm`, `t2sql.embedder`, `t2sql.data_pool`, `t2sql.settings`.
 
 `result` is a `GenerationResult`: `sql`, `valid`, `attempts`, `tables` (the tables given
 to the LLM), `error` (the last validation error, if not valid), `elapsed_s` and `usage`.
@@ -248,14 +260,14 @@ Every result carries the LLM tokens of its request (rerank and generation
 attempts, from the Responses API `usage`; embeddings are not counted):
 
 ```python
-result = components.generator.generate(question)
+result = t2sql.generate(question)
 print(result.usage)  # 2 LLM calls, 3,120 in + 450 out (300 reasoning) = 3,570 tokens
 ```
 
 `t2sql sql` prints the same line on stderr (and `usage` in `--json`), `t2sql index` after the
 summaries, `t2sql eval` per case and in total. To count any other block of code:
 `with track_usage() as usage: ...` (in `text2sql_core.llm`). The meter is per request, so
-concurrent requests sharing the same components are counted apart.
+concurrent requests sharing the same `Text2SQL` are counted apart.
 
 ## SQL test battery
 
@@ -403,7 +415,8 @@ src/text2sql_core/
   evaluation.py     SQL test battery: executes expected and generated SQL, compares results
   console.py        boxes, bar and colors of the console output
   errors.py         database, model and OCI errors -> one message with a hint
-  cli.py, factory.py, config.py, db.py
+  factory.py        Text2SQL, the entry point: from_config, retrieve, generate, index
+  cli.py, config.py, db.py
 tests/              unit tests with in-memory fakes (no DB needed)
 tests/integration/  the SQL test battery as pytest tests (DB and models needed)
 examples/           SH test battery (English, Italian), file formats, library example
