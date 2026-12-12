@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { ActivityPanel } from "@/components/ActivityPanel";
 import { Database, Send, Stop } from "@/components/icons";
 import { TurnCard } from "@/components/TurnCard";
 import { SAMPLE_QUESTIONS } from "@/lib/samples";
@@ -90,40 +91,31 @@ export default function Home() {
 
   return (
     <div className="flex h-screen bg-slate-50 text-slate-900">
-      <aside className="hidden w-72 shrink-0 flex-col border-r border-slate-200 bg-white md:flex">
-        <div className="flex items-center gap-2.5 border-b border-slate-100 px-5 py-4">
+      <aside className="hidden w-[340px] shrink-0 lg:w-[400px] flex-col border-r border-slate-200 bg-slate-100/70 md:flex">
+        <div className="flex items-center gap-2.5 border-b border-slate-200 bg-white px-5 py-4">
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
             <Database />
           </span>
-          <div>
+          <div className="min-w-0">
             <p className="text-sm font-semibold">text2sql agent</p>
-            <p className="text-xs text-slate-400">Ask your data in plain words</p>
+            {offline ? (
+              <p className="text-xs text-rose-600">Agent server not reachable</p>
+            ) : (
+              info && (
+                <p className="truncate text-xs text-slate-400" title={`Agent ${info.agent_model} · SQL ${info.sql_model}`}>
+                  <span className="font-mono text-slate-600">{info.schema_owner}</span> · {info.agent_model}
+                </p>
+              )
+            )}
           </div>
         </div>
-        <div className="space-y-1.5 px-5 py-4 text-xs text-slate-500">
-          {offline && <p className="rounded-md bg-rose-50 px-2 py-1 text-rose-600">Agent server not reachable</p>}
-          {info && (
-            <>
-              <p><span className="text-slate-400">Schema</span> <span className="font-mono text-slate-700">{info.schema_owner}</span></p>
-              <p><span className="text-slate-400">Agent</span> <span className="font-mono text-slate-700">{info.agent_model}</span></p>
-              <p><span className="text-slate-400">SQL</span> <span className="font-mono text-slate-700">{info.sql_model}</span></p>
-            </>
-          )}
+        <p className="px-5 pt-4 pb-2 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+          Activity and SQL
+        </p>
+        <div className="flex-1 overflow-y-auto px-3 pb-3">
+          <ActivityPanel turns={turns} />
         </div>
-        <div className="flex-1 overflow-y-auto px-3">
-          <p className="px-2 pb-2 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">Try</p>
-          {SAMPLE_QUESTIONS.map((question) => (
-            <button
-              key={question}
-              onClick={() => ask(question)}
-              disabled={busy}
-              className="mb-1 w-full rounded-lg px-2 py-2 text-left text-[13px] text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"
-            >
-              {question}
-            </button>
-          ))}
-        </div>
-        <div className="space-y-3 border-t border-slate-100 px-5 py-4">
+        <div className="space-y-3 border-t border-slate-200 bg-white px-5 py-4">
           <div className="text-xs text-slate-500">
             <p className="mb-1 font-semibold text-slate-600">Session tokens</p>
             <p>{(session.input + session.output).toLocaleString()} total · {session.calls} LLM calls</p>
@@ -142,15 +134,27 @@ export default function Home() {
         <div className="flex-1 overflow-y-auto">
           <div className="mx-auto max-w-4xl space-y-8 px-4 py-8 sm:px-8">
             {turns.length === 0 && (
-              <div className="pt-24 text-center">
+              <div className="pt-20 text-center">
                 <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-600 text-white shadow-md">
                   <Database className="h-6 w-6" />
                 </span>
                 <h1 className="text-2xl font-semibold tracking-tight">What do you want to know?</h1>
                 <p className="mt-2 text-sm text-slate-500">
-                  The agent writes the SQL, runs it with a read-only user and explains the result.
-                  Follow-up questions keep the context.
+                  Ask about the data, or about which data there is. The agent reads the schema, writes
+                  the SQL, runs it with a read-only user and explains the result.
                 </p>
+                <div className="mx-auto mt-8 flex max-w-2xl flex-wrap justify-center gap-2">
+                  {SAMPLE_QUESTIONS.map((question) => (
+                    <button
+                      key={question}
+                      onClick={() => ask(question)}
+                      disabled={busy}
+                      className="rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-[13px] text-slate-600 shadow-sm hover:border-indigo-300 hover:text-indigo-700 disabled:opacity-50"
+                    >
+                      {question}
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
             {turns.map((turn) => (

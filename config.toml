@@ -95,4 +95,4 @@ rows_to_model = 30
 # Maximum time of each query, in seconds.
 timeout_s = 60
 # Model turns of the agent for one question.
-max_iterations = 6
+max_iterations = 8

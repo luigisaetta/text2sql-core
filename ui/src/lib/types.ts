@@ -54,15 +54,33 @@ export interface Query {
 
 export const NO_QUERY: Query = { sqlStep: { status: "pending" }, execStep: { status: "pending" } };
 
+/** A look at the schema index (describe_tables): no data is read. */
+export interface DescribeStep {
+  status: StepStatus;
+  topic?: string; // what the agent asked about
+  requested?: string; // table names the agent asked for, comma-separated
+  scope?: string; // all | topic | names
+  tables?: string[]; // the tables described
+  missing?: string[];
+  error?: string;
+}
+
+/** One action of the agent, in order: generate and execute point at turn.queries. */
+export type Step =
+  | { kind: "describe"; describe: DescribeStep }
+  | { kind: "generate"; query: number }
+  | { kind: "execute"; query: number };
+
 export interface Turn {
   id: string;
   question: string;
-  queries: Query[]; // in order; the last one is the one the answer is based on
+  queries: Query[]; // in order of generation
+  steps: Step[]; // every action of the agent, in order (shown in the activity panel)
   answer: string;
   answering: boolean;
   finished: boolean;
   error?: string;
-  sqlTokens: Tokens; // text2sql-core: rerank and SQL generation
+  sqlTokens: Tokens; // text2sql-core: schema retrieval, rerank and SQL generation
   agentTokens: Tokens; // the agent LLM
   startedAt: number;
   elapsedMs?: number;
@@ -80,6 +98,7 @@ export function newTurn(question: string): Turn {
     id: crypto.randomUUID(),
     question,
     queries: [],
+    steps: [],
     answer: "",
     answering: false,
     finished: false,

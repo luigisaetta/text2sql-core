@@ -2,6 +2,7 @@
 import {
   addTokens,
   currentQuery,
+  type DescribeStep,
   type Query,
   type Rows,
   type StepStatus,
@@ -70,21 +71,58 @@ function updateQuery(turn: Turn, change: (query: Query) => Query): Turn {
   return { ...turn, queries };
 }
 
+/** Replace the last describe step of the turn with the result of change. */
+function updateDescribe(turn: Turn, change: (step: DescribeStep) => DescribeStep): Turn {
+  const index = turn.steps.findLastIndex((step) => step.kind === "describe");
+  if (index < 0) return turn;
+  const steps = [...turn.steps];
+  const step = steps[index];
+  if (step.kind === "describe") steps[index] = { kind: "describe", describe: change(step.describe) };
+  return { ...turn, steps };
+}
+
+/** The tokens text2sql-core reports in a tool result. */
+function toolTokens(result: Record<string, unknown> | null): Tokens {
+  const usage = (result?.usage ?? {}) as Record<string, unknown>;
+  return {
+    input: num(usage.input_tokens),
+    output: num(usage.output_tokens),
+    reasoning: num(usage.reasoning_tokens),
+    calls: num(usage.calls),
+  };
+}
+
 /** Apply one event of the stream to the turn; returns the new turn. */
 export function applyEvent(turn: Turn, event: AgentEvent): Turn {
   switch (event.type) {
     case "tool_start": {
       const args = (event.arguments ?? {}) as Record<string, unknown>;
+      if (event.tool === "describe_tables") {
+        const describe: DescribeStep = {
+          status: "running",
+          topic: String(args.topic ?? "") || undefined,
+          requested: String(args.tables ?? "") || undefined,
+        };
+        return { ...turn, steps: [...turn.steps, { kind: "describe", describe }] };
+      }
       if (event.tool === "generate_sql") {
-        // a new query: the earlier ones stay in the turn, shown as replaced
+        // a new query: the earlier ones stay in the turn
         const query: Query = {
           sqlStep: { status: "running", question: String(args.question ?? "") },
           execStep: { status: "pending" },
         };
-        return { ...turn, queries: [...turn.queries, query], answer: "" };
+        const index = turn.queries.length;
+        return {
+          ...turn,
+          queries: [...turn.queries, query],
+          steps: [...turn.steps, { kind: "generate", query: index }],
+          answer: "",
+        };
       }
       if (event.tool === "execute_sql") {
-        return updateQuery(turn, (query) => ({ ...query, execStep: { status: "running" } }));
+        const updated = updateQuery(turn, (query) => ({ ...query, execStep: { status: "running" } }));
+        const index = turn.queries.length - 1;
+        return { ...updated, steps: [...updated.steps, { kind: "execute", query: index }] };
       }
       return turn;
     }
@@ -124,14 +162,20 @@ export function attachRows(turn: Turn, queryId: string, rows: Rows): Turn {
 function applyToolResult(turn: Turn, event: AgentEvent): Turn {
   const error = event.error ? String(event.error) : undefined;
   const result = parseResult(event.result);
+  if (event.tool === "describe_tables") {
+    const tables = (result?.tables ?? []) as { name: string }[];
+    const updated = updateDescribe(turn, (step) => ({
+      ...step,
+      status: error ? "failed" : "done",
+      error,
+      scope: (result?.scope as string) ?? undefined,
+      tables: tables.map((table) => table.name),
+      missing: (result?.missing as string[]) ?? [],
+    }));
+    return { ...updated, sqlTokens: addTokens(turn.sqlTokens, toolTokens(result)) };
+  }
   if (event.tool === "generate_sql") {
-    const usage = (result?.usage ?? {}) as Record<string, unknown>;
-    const tokens: Tokens = {
-      input: num(usage.input_tokens),
-      output: num(usage.output_tokens),
-      reasoning: num(usage.reasoning_tokens),
-      calls: num(usage.calls),
-    };
+    const tokens = toolTokens(result);
     const valid = !error && result?.valid === true;
     const updated = updateQuery(turn, (query) => ({
       sqlStep: {
@@ -172,9 +216,15 @@ function finish(turn: Turn): Turn {
     sqlStep: { ...query.sqlStep, status: close(query.sqlStep.status) },
     execStep: { ...query.execStep, status: close(query.execStep.status) },
   }));
+  const steps = turn.steps.map((step) =>
+    step.kind === "describe"
+      ? { ...step, describe: { ...step.describe, status: close(step.describe.status) } }
+      : step,
+  );
   return {
     ...turn,
     queries,
+    steps,
     finished: true,
     answering: false,
     elapsedMs: Date.now() - turn.startedAt,

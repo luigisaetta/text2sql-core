@@ -1,97 +1,68 @@
 "use client";
-import { currentQuery, type Query, type Turn } from "@/lib/types";
+import { currentActivity } from "@/lib/progress";
+import type { Query, Turn } from "@/lib/types";
 import { Answer } from "./Answer";
+import { Spinner } from "./icons";
 import { ResultTable } from "./ResultTable";
-import { SqlBlock } from "./SqlBlock";
-import { StepRow } from "./StepRow";
 import { TokenBar } from "./TokenBar";
 
-function sqlDetail(turn: Turn, query: Query) {
-  const step = query.sqlStep;
-  const rewritten = turn.queries.length > 1;
-  if (step.status === "running") {
-    if (rewritten) return <>The agent is writing a new query after reading the result of the previous one.</>;
-    if (step.question && step.question !== turn.question) return <>Question: “{step.question}”</>;
-    return null;
-  }
-  if (step.status === "done") {
-    return (
-      <span className="flex flex-wrap items-center gap-1.5">
-        {step.tables?.map((table) => (
-          <span key={table} className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-600">{table}</span>
-        ))}
-        <span>
-          · {step.attempts} {step.attempts === 1 ? "attempt" : "attempts"} · {step.elapsedS?.toFixed(1)} s
-        </span>
-      </span>
-    );
-  }
-  if (step.status === "failed") return <span className="text-rose-600">{step.error ?? "no valid SQL"}</span>;
-  return null;
+function rowsLabel(query: Query) {
+  const count = query.execStep.rowCount ?? query.rows?.rows.length ?? 0;
+  return `${count.toLocaleString()} ${count === 1 ? "row" : "rows"}`;
 }
 
-function execDetail(query: Query) {
-  const step = query.execStep;
-  if (step.status === "done") {
-    return (
-      <>
-        {step.rowCount?.toLocaleString()} {step.rowCount === 1 ? "row" : "rows"}
-        {step.truncated && " (cut at the row limit)"} · {step.elapsedS?.toFixed(2)} s
-      </>
-    );
-  }
-  if (step.status === "failed") return <span className="text-rose-600">{step.error}</span>;
-  return null;
-}
-
-/** A query the agent replaced with a new one: collapsed, with its SQL and its rows. */
-function ReplacedQuery({ query, index }: { query: Query; index: number }) {
-  const rows = query.execStep.rowCount;
+/** The rows of an earlier query of the turn: collapsed, with the question it answered. */
+function EarlierResult({ query, index }: { query: Query; index: number }) {
   return (
     <details className="group rounded-xl border border-dashed border-slate-300 bg-slate-50/60 px-3 py-2">
       <summary className="cursor-pointer list-none text-xs text-slate-500 select-none">
         <span className="mr-1 inline-block transition group-open:rotate-90">▸</span>
-        Query {index}, replaced by the agent
-        {rows !== undefined && <> · {rows.toLocaleString()} {rows === 1 ? "row" : "rows"}</>}
-        {query.sqlStep.status === "failed" && <> · not valid</>}
+        Query {index}
+        {query.sqlStep.question && <> · “{query.sqlStep.question}”</>} · {rowsLabel(query)}
       </summary>
-      <div className="mt-2 space-y-2">
-        {query.sqlStep.sql && <SqlBlock sql={query.sqlStep.sql} />}
-        {query.rows && <ResultTable data={query.rows} />}
-      </div>
+      <div className="mt-2">{query.rows && <ResultTable data={query.rows} />}</div>
     </details>
   );
 }
 
-/** One question and everything the agent did for it. */
+/** One exchange of the conversation: the question, the answer and the data behind it. */
 export function TurnCard({ turn }: { turn: Turn }) {
-  const query = currentQuery(turn);
-  const replaced = turn.queries.slice(0, -1);
-  const number = turn.queries.length > 1 ? ` (query ${turn.queries.length})` : "";
-  const answerStatus = turn.finished ? (turn.error ? "failed" : "done") : turn.answering ? "running" : "pending";
+  const withRows = turn.queries
+    .map((query, i) => ({ query, index: i + 1 }))
+    .filter(({ query }) => query.rows);
+  const last = withRows.at(-1);
+  const earlier = withRows.slice(0, -1);
   return (
-    <article className="space-y-4">
+    <article className="space-y-3">
       <div className="flex justify-end">
-        <p className="max-w-[80%] rounded-2xl rounded-br-md bg-indigo-600 px-4 py-2.5 text-[15px] text-white shadow-sm">
+        <p className="max-w-[80%] rounded-2xl rounded-br-md bg-indigo-600 px-4 py-2.5 text-[15px] whitespace-pre-wrap text-white shadow-sm">
           {turn.question}
         </p>
       </div>
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <StepRow index={1} title={`Generate the SQL${number}`} status={query.sqlStep.status} detail={sqlDetail(turn, query)} />
-        <StepRow index={2} title={`Execute the query${number}`} status={query.execStep.status} detail={execDetail(query)} />
-        <StepRow index={3} title="Answer" status={answerStatus} last />
-        <div className="space-y-3 pl-10">
-          {replaced.map((old, i) => (
-            <ReplacedQuery key={i} query={old} index={i + 1} />
-          ))}
-          {query.sqlStep.sql && <SqlBlock sql={query.sqlStep.sql} />}
-          {query.rows && <ResultTable data={query.rows} />}
-          {turn.answer && <Answer text={turn.answer} streaming={!turn.finished} />}
-          {turn.error && (
-            <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700 ring-1 ring-rose-200">{turn.error}</p>
-          )}
-          <TokenBar sql={turn.sqlTokens} agent={turn.agentTokens} elapsedMs={turn.elapsedMs} />
-        </div>
+      <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        {!turn.finished && !turn.answer && (
+          <p className="flex items-center gap-2 text-sm text-indigo-600">
+            <Spinner /> {currentActivity(turn)}
+          </p>
+        )}
+        {turn.answer && <Answer text={turn.answer} streaming={!turn.finished} />}
+        {turn.error && (
+          <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700 ring-1 ring-rose-200">{turn.error}</p>
+        )}
+        {earlier.map(({ query, index }) => (
+          <EarlierResult key={index} query={query} index={index} />
+        ))}
+        {last?.query.rows && (
+          <div className="space-y-1.5">
+            {withRows.length > 1 && (
+              <p className="text-xs text-slate-500">
+                Query {last.index} · {rowsLabel(last.query)}
+              </p>
+            )}
+            <ResultTable data={last.query.rows} />
+          </div>
+        )}
+        {turn.finished && <TokenBar sql={turn.sqlTokens} agent={turn.agentTokens} elapsedMs={turn.elapsedMs} />}
       </div>
     </article>
   );

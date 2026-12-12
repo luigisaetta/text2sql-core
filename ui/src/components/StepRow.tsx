@@ -18,7 +18,7 @@ function Badge({ status, index }: { status: StepStatus; index: number }) {
   );
 }
 
-/** One step of the progress of a turn: number or state icon, title and details. */
+/** One step of the progress of a turn: number or state icon, title (it says the state) and details. */
 export function StepRow({
   index,
   title,
@@ -39,8 +39,6 @@ export function StepRow({
       <div className="min-w-0 flex-1 pb-4">
         <p className={`text-sm font-medium ${status === "skipped" || status === "pending" ? "text-slate-400" : "text-slate-800"}`}>
           {title}
-          {status === "running" && <span className="ml-2 text-xs font-normal text-indigo-500">in progress…</span>}
-          {status === "skipped" && <span className="ml-2 text-xs font-normal">skipped</span>}
         </p>
         {detail && <div className="mt-1 text-xs text-slate-500">{detail}</div>}
       </div>

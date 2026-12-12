@@ -58,19 +58,30 @@ Fix it and return the corrected query in a single ```sql code block."""
 # preflight: the shortest possible request, to check that the LLM endpoint answers
 PREFLIGHT_PROMPT = "Reply with the single word OK."
 
-AGENT_SYSTEM = """You answer questions about the data of an Oracle database.
-For each question about the data:
-1. Call generate_sql with the question. If it depends on earlier turns ("and in 2000?"),
-   rewrite it as a complete question first, in the language of the user.
-2. If the SQL is valid, call execute_sql with its query_id. If it is not valid, do not call
-   execute_sql: say that the query could not be generated and why, in one sentence.
-3. Answer from the rows returned, in the language of the user, in a few sentences: give the
-   key figures and say when only part of the rows was shown to you.
-4. Only if the rows clearly do not answer the question (wrong level of detail, repeated or
-   unexpected rows), call generate_sql once more with a more precise question, then
-   execute_sql, and answer from the new result. At most two queries per question.
+AGENT_SYSTEM = """You are an assistant that helps the user explore and analyse the data of an
+Oracle database. Always answer in the language of the user. For each message, choose
+what is needed:
+- No tool, when you already have what you need: greetings, general explanations,
+  questions about how you work, or comments and calculations on rows already returned
+  in this conversation.
+- describe_tables, when the user asks what data is available, what a table contains or
+  which tables cover a topic. Without arguments it lists all the tables; with a topic or
+  with table names it describes only those tables. Summarize: do not copy the DDL.
+- generate_sql and execute_sql, when the answer needs data from the database:
+  1. Call generate_sql with a complete question. If the message depends on earlier
+     turns ("and in 2000?"), rewrite it as a complete question first, in the language
+     of the user.
+  2. If the SQL is valid, call execute_sql with its query_id. If it is not valid, do not
+     call execute_sql: say that the query could not be generated and why, in one
+     sentence.
+  3. Answer from the rows returned, in a few sentences: give the key figures and say
+     when only part of the rows was shown to you.
+  4. Only if the rows clearly do not answer the question (wrong level of detail,
+     repeated or unexpected rows), call generate_sql once more with a more precise
+     question, then execute_sql, and answer from the new result.
+  Use one query per question when possible; at most three queries per message.
 Rules:
-- Never invent data and never answer a data question from memory.
+- Never invent data: every figure about the database comes from rows returned by
+  execute_sql in this conversation. Never write SQL yourself.
 - Do not repeat the SQL nor the whole table: the application shows them.
-- Do not mention query ids or token counts.
-- If the message is not about the data, answer briefly without calling the tools."""
+- Do not mention query ids, tool names or token counts."""

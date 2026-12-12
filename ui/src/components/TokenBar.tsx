@@ -12,12 +12,12 @@ function Part({ label, tokens }: { label: string; tokens: Tokens }) {
   );
 }
 
-/** Token usage of a turn: the SQL generation (text2sql-core) and the agent LLM. */
+/** Token usage of a turn: text2sql-core (schema and SQL) and the agent LLM. */
 export function TokenBar({ sql, agent, elapsedMs }: { sql: Tokens; agent: Tokens; elapsedMs?: number }) {
   const total = sql.input + sql.output + agent.input + agent.output;
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-slate-400">
-      <Part label="SQL generation" tokens={sql} />
+      <Part label="text2sql" tokens={sql} />
       <Part label="Agent" tokens={agent} />
       <span className="whitespace-nowrap">
         <span className="font-medium text-slate-600">Total</span> {k(total)} tokens

@@ -1,7 +1,8 @@
 # SQL agent and web UI
 
-An agent that answers questions on the data: it **generates the SQL** with text2sql-core,
-**executes it** with the read-only user and **answers** from the rows. It is built with the
+A conversational agent for the data of the schema: it **describes the tables**, **generates
+the SQL** with text2sql-core, **executes it** with the read-only user and **answers** from the
+rows, or answers directly when no tool is needed. It is built with the
 [Locus SDK](https://locusagents.ai/) (`Agent` + `AgentServer`) and has a Next.js web UI in
 [`ui/`](../ui). It is an application on top of the library, not part of it.
 
@@ -22,27 +23,32 @@ browser ──► Next.js (ui/)  /api/stream, /api/info, /api/queries/[id]   (ad
            AgentServer (agent/, Locus)  POST /stream, GET /info, GET /queries/{id}
               │
               ├─ agent LLM (OCI Generative AI, Responses API)
+              ├─ tool describe_tables ──► schema index (all tables, a topic, or named tables)
               ├─ tool generate_sql ──► Text2SQL.generate  (retrieval, rerank, generation, EXPLAIN PLAN)
               └─ tool execute_sql  ──► read-only data DB user (check_read_only, row limit, timeout)
 ```
 
-For each question the agent:
+For each message the agent LLM chooses what is needed:
 
-1. calls **`generate_sql`** with the question (a follow-up such as "and in 2000?" is first
-   rewritten as a complete question: the conversation of each thread stays in memory);
-2. if the SQL is valid, calls **`execute_sql`** with the `query_id` that `generate_sql`
-   returned;
-3. answers in the language of the question, from the first rows of the result.
+- **no tool** for greetings, general explanations, or comments and calculations on rows
+  already returned in the conversation ("what share of the total is each channel?");
+- **`describe_tables`** when the user asks which data there is or what a table contains:
+  without arguments it lists all the indexed tables with their summary; with a `topic` it
+  describes the tables the schema retrieval of text2sql-core finds for it; with `tables`
+  (comma-separated names) it describes those. Only the index is read, never the data;
+- **`generate_sql`, then `execute_sql`** when the answer needs data: the question is first
+  rewritten as a complete one if it is a follow-up ("and in 2000?"; the conversation of each
+  thread stays in memory), `execute_sql` gets the `query_id` that `generate_sql` returned,
+  and the answer comes from the first rows of the result.
 
 If the rows clearly do not answer the question (for example a tie that repeats rows for
-every month), the agent may write **one more query**, never more than two per question. The
-UI then shows the steps of the new query and keeps the first one, collapsed, as
-"replaced by the agent", with its SQL and its rows.
+every month), the agent may write one more query; at most three queries per message. The
+conversation shows the rows of the last query, the earlier ones collapsed.
 
 | File | Role |
 |---|---|
 | `text2sql_agent/server.py` | builds the agent and the `AgentServer`; adds `GET /info` and `GET /queries/{id}` |
-| `text2sql_agent/tools.py` | the two tools |
+| `text2sql_agent/tools.py` | the three tools |
 | `text2sql_agent/results.py` | read-only execution, JSON values, the bounded cache of the queries |
 | `text2sql_agent/model.py` | the Locus model from `[provider]` and `[agent]` |
 | `text2sql_agent/usage.py` | a hook that streams the tokens of each agent model call |
@@ -56,14 +62,18 @@ The agent prompt is `AGENT_SYSTEM` in `src/text2sql_core/prompts.py`, with the o
 The UI calls `POST /stream` with `{"prompt", "thread_id"}` and reads server-sent events
 (`data: {json}` frames, then `data: [DONE]`):
 
+The UI shows the progress and the SQL in the **activity panel** on the left, and the
+conversation (answers and result tables) in the centre.
+
 | Event | When | Shown as |
 |---|---|---|
-| `tool_start` `generate_sql` | the SQL generation starts | step 1 in progress, with the question as the agent rewrote it; a second one starts a new query |
+| `tool_start` / `tool_complete` `describe_tables` | the agent reads the schema index | "Looking at the schema", then the tables described |
+| `tool_start` `generate_sql` | the SQL generation starts | "Generating the SQL", with the question as the agent rewrote it; a second one starts a new query |
 | `tool_complete` `generate_sql` | SQL ready (or not valid) | the SQL, the tables, attempts, time, the tokens of text2sql-core |
-| `tool_start` `execute_sql` | the query starts | step 2 in progress |
+| `tool_start` `execute_sql` | the query starts | "Running the query" |
 | `tool_complete` `execute_sql` | rows fetched | number of rows; the UI reads all of them from `GET /queries/{id}` |
 | `custom` `model_usage` | after every call of the agent LLM | the agent tokens |
-| `done` | the answer is ready | the answer (Markdown: paragraphs, lists, bold) |
+| `done` | the answer is ready | the answer (Markdown: paragraphs, headings, lists, tables, bold, code) |
 | `error` | the run failed | an error box |
 
 Token streaming of the answer is off (`stream_tokens=False`): in Locus 6.9 the streamed OCI
@@ -72,12 +82,12 @@ are streamed anyway, because they are events of the run.
 
 ## Tokens
 
-Every turn shows two counts, and the sidebar their sum for the session:
+Every turn shows two counts, and the activity panel their sum for the session:
 
-- **SQL generation**: the LLM calls of text2sql-core (rerank and generation attempts), with
-  the reasoning tokens, from `GenerationResult.usage`, in the `generate_sql` result;
-- **Agent**: the calls of the agent LLM (usually three per question: before each tool and
-  for the answer), from the `model_usage` events.
+- **text2sql**: the LLM calls of text2sql-core (rerank and generation attempts), with the
+  reasoning tokens, in the `usage` of the `describe_tables` and `generate_sql` results;
+- **Agent**: the calls of the agent LLM (one before each tool and one for the answer), from
+  the `model_usage` events.
 
 ## Settings
 
@@ -89,7 +99,7 @@ Section `[agent]` of `config.toml` (the library ignores it):
 | `max_rows` | 500 | rows fetched for the UI; the others are not read and the table says it |
 | `rows_to_model` | 30 | rows of the result sent to the agent LLM (tokens) |
 | `timeout_s` | 60 | maximum time of a query |
-| `max_iterations` | 6 | model turns of the agent for one question |
+| `max_iterations` | 8 | model turns of the agent for one message (one per tool call, plus the answer) |
 
 Environment, set by the start script: `AGENT_PORT` (8000), `UI_PORT` (3000),
 `LOCUS_SERVER_API_KEY` (a new random key at each start, unless already set) and
@@ -108,7 +118,8 @@ Only **OCI Generative AI** is supported for the agent LLM (`OCIResponsesModel`, 
   *Security*): row-level security belongs in the database.
 - Both servers listen on **127.0.0.1** only. Every route of the agent server but `/health`
   needs the bearer key; the key stays on the Next.js server, never in the browser.
-- Questions, the SQL and the first rows of each result are sent to the agent LLM.
+- Questions, the SQL, the first rows of each result and the described tables (summary and
+  DDL) are sent to the agent LLM.
 
 ## Run the parts alone
 

@@ -22,7 +22,7 @@ from text2sql_agent.server import API_KEY_VARIABLE, create_app
 from text2sql_agent.usage import USAGE_EVENT, usage_fields
 
 from text2sql_core.config import AgentConfig, ProviderSettings, check_known_keys
-from text2sql_core.models import GenerationResult, TokenUsage
+from text2sql_core.models import GenerationResult, IndexedTable, TableContext, TokenUsage
 from text2sql_core.sql_guard import UnsafeSQLError
 
 SQL = "SELECT country, SUM(amount) FROM sh.sales GROUP BY country"
@@ -92,18 +92,43 @@ class FakePool:
         return self.connection
 
 
+INDEX = {
+    "SALES": IndexedTable("SALES", "CREATE TABLE SALES (AMOUNT NUMBER)", "Sales facts."),
+    "CUSTOMERS": IndexedTable("CUSTOMERS", "CREATE TABLE CUSTOMERS (ID NUMBER)", "Customers."),
+    "TIMES": IndexedTable("TIMES", "CREATE TABLE TIMES (DAY DATE)", "Calendar."),
+}
+
+
+class FakeIndex:
+    """Schema index of three tables."""
+
+    def get_fingerprints(self, owner):
+        """Return the indexed names."""
+        return {name: "fp" for name in INDEX}
+
+    def get_tables(self, owner, names):
+        """Return the indexed tables with the given names."""
+        return {name: INDEX[name] for name in names if name in INDEX}
+
+
 class FakeText2SQL:
     """Text2SQL that always generates the same query."""
 
     def __init__(self, rows, valid=True, agent=None):
-        """Set the rows of the fake DB and the settings."""
+        """Set the rows of the fake DB, the schema index and the settings."""
         self.data_pool = FakePool(rows)
+        self.store = FakeIndex()
         self.valid = valid
         self.settings = SimpleNamespace(
             agent=agent or AgentConfig(rows_to_model=2),
             llm=SimpleNamespace(model="openai.sql-model", max_output_tokens=100),
             schema_owner="SH",
         )
+
+    def retrieve(self, question):
+        """Return the SALES table for any question."""
+        table = INDEX["SALES"]
+        return [TableContext(table.name, table.ddl, table.summary)]
 
     def generate(self, question):
         """Return a fixed generation result."""
@@ -338,3 +363,66 @@ def test_a_rewritten_query_keeps_both_results(monkeypatch):
         for query_id in executed:
             assert client.get(f"/queries/{query_id}").json()["rows"]
         assert events[-1]["message"] == "Done."
+
+
+def test_describe_lists_all_the_tables_without_ddl():
+    """Without arguments, every indexed table is listed by name with its summary."""
+    payload = tools.describe_payload(FakeText2SQL(ROWS))
+    assert payload["scope"] == "all"
+    assert payload["tables"] == [
+        {"name": "CUSTOMERS", "summary": "Customers."},
+        {"name": "SALES", "summary": "Sales facts."},
+        {"name": "TIMES", "summary": "Calendar."},
+    ]
+
+
+def test_describe_a_large_schema_gives_names_only(monkeypatch):
+    """Above MAX_SUMMARIES tables, the list has no summaries."""
+    monkeypatch.setattr(tools, "MAX_SUMMARIES", 2)
+    payload = tools.describe_payload(FakeText2SQL(ROWS))
+    assert [t["summary"] for t in payload["tables"]] == ["", "", ""]
+
+
+def test_describe_named_tables_normalizes_the_names():
+    """Names may have the schema prefix or lower case; unknown ones are reported."""
+    payload = tools.describe_payload(FakeText2SQL(ROWS), tables=["sh.sales", "Orders"])
+    assert payload["scope"] == "names"
+    assert [t["name"] for t in payload["tables"]] == ["SALES"]
+    assert payload["tables"][0]["ddl"].startswith("CREATE TABLE SALES")
+    assert payload["missing"] == ["ORDERS"]
+
+
+def test_describe_a_topic_uses_the_schema_retrieval():
+    """With a topic, the tables come from the retrieval, with their DDL."""
+    payload = tools.describe_payload(FakeText2SQL(ROWS), topic="revenue")
+    assert payload["scope"] == "topic"
+    assert payload["tables"][0]["name"] == "SALES"
+    assert "ddl" in payload["tables"][0]
+
+
+def describing_agent(messages, tools_offered):
+    """List the tables, describe two of them, then answer without any query."""
+    tool_messages = [m for m in messages if m.role == "tool"]
+    if not tool_messages:
+        return tool_call("describe_tables")
+    if len(tool_messages) == 1:
+        return tool_call("describe_tables", tables="sales, times")
+    return text("There are three tables.")
+
+
+def test_describe_tables_through_the_agent_runs_no_query(monkeypatch):
+    """The agent lists all the tables (no arguments) or named ones; no SQL reaches the DB."""
+    monkeypatch.delenv(API_KEY_VARIABLE, raising=False)
+    t2sql = FakeText2SQL(ROWS)
+    app = create_app(t2sql, FunctionModel(describing_agent))
+    with TestClient(app) as client:
+        events = stream_events(client, "What data do you have?")
+        listed, named = [
+            json.loads(e["result"])
+            for e in events
+            if e["type"] == "tool_complete" and e["tool"] == "describe_tables"
+        ]
+        assert len(listed["tables"]) == 3
+        assert [t["name"] for t in named["tables"]] == ["SALES", "TIMES"]
+        assert events[-1]["message"] == "There are three tables."
+        assert t2sql.data_pool.acquired == 0

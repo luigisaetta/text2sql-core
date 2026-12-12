@@ -10,10 +10,11 @@ Start it with the agent server from the repository root: `scripts/start_agent_ui
 
 | Path | Role |
 |---|---|
-| `src/app/page.tsx` | the page: conversation, sidebar, input |
+| `src/app/page.tsx` | the page: activity panel (progress and SQL) on the left, conversation and input in the centre |
 | `src/app/api/*` | route handlers that forward to the agent server, adding the bearer key |
 | `src/lib/stream.ts` | reads the server-sent events and updates a turn |
-| `src/components/` | steps, SQL block, result table, answer, tokens |
-| `src/lib/samples.ts` | the example questions of the sidebar (SH sample schema) |
+| `src/lib/progress.ts` | the progress messages of the steps |
+| `src/components/` | activity panel, steps, SQL block, conversation turn, result table, answer, tokens |
+| `src/lib/samples.ts` | the example questions of the empty conversation (SH sample schema) |
 
 Checks: `npx tsc --noEmit` and `npm run lint`.

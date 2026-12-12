@@ -188,7 +188,7 @@ class AgentConfig:
     max_rows: int = 500  # rows fetched for the UI; more are cut
     rows_to_model: int = 30  # rows of the result sent to the agent LLM
     timeout_s: int = 60  # maximum time of each query
-    max_iterations: int = 6  # model turns of the agent for one question
+    max_iterations: int = 8  # model turns of the agent for one question
 
 
 # sections and keys accepted in config.toml

@@ -1,6 +1,8 @@
-// Example questions shown in the sidebar: they fit the Oracle SH (Sales History) sample
+// Example questions shown on the empty conversation: they fit the Oracle SH (Sales History) sample
 // schema used by the test battery. Change them for another schema.
 export const SAMPLE_QUESTIONS = [
+  "Which data can I analyse?",
+  "Quali tabelle descrivono le promozioni?",
   "Total amount sold by country in 2001",
   "Top 5 products by revenue in 2000",
   "Quanto abbiamo venduto per canale nel 2001?",

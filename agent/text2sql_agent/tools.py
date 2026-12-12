@@ -2,11 +2,11 @@
 Author: L. Saetta
 Date last modified: 2026-12-12
 License: MIT
-Description: The two tools of the agent: generate_sql (text2sql-core) and execute_sql.
+Description: The tools of the agent: describe_tables, generate_sql and execute_sql.
 
 The results are what the agent LLM reads and what the UI receives in the tool_complete
 events: execute_sql sends only the first rows to the LLM; the UI reads all of them
-from GET /queries/{query_id}.
+from GET /queries/{query_id}. describe_tables reads only the schema index: no data.
 """
 
 from __future__ import annotations
@@ -18,9 +18,14 @@ from locus.tools import tool
 
 from text2sql_core import Text2SQL
 from text2sql_core.config import AgentConfig
+from text2sql_core.llm import track_usage
 from text2sql_core.models import GenerationResult, TokenUsage
 
 from .results import QueryCache, StoredQuery, run_read_only
+
+# Above this number, the list of all the tables has the names only (no summaries),
+# so that a large schema does not fill the context of the agent LLM.
+MAX_SUMMARIES = 100
 
 
 def usage_as_dict(usage: TokenUsage) -> dict[str, int]:
@@ -103,8 +108,83 @@ def execute_payload(
     }
 
 
+def table_name(name: str) -> str:
+    """Normalize a table name given by the LLM: no schema prefix, upper case.
+
+    Args:
+        name: A name such as "sales", "SH.SALES" or "Sales ".
+
+    Returns:
+        The name as stored in the index, e.g. "SALES".
+    """
+    return name.strip().split(".")[-1].upper()
+
+
+def describe_payload(t2sql: Text2SQL, topic: str = "", tables: list[str] | None = None) -> dict:
+    """Describe the indexed tables: all of them, those of a topic or those named.
+
+    Args:
+        t2sql: The ready Text2SQL (schema index and retriever).
+        topic: What the user wants to know, e.g. "customers and their income"; the
+            tables are found by the schema retrieval of text2sql-core.
+        tables: Table names to describe; they win over topic.
+
+    Returns:
+        schema_owner, scope (all, topic or names), the tables (name and summary; the
+        DDL too for a topic or names), the names not found and the tokens used.
+    """
+    owner = t2sql.settings.schema_owner
+    with track_usage() as usage:
+        if tables:
+            scope = "names"
+            names = [table_name(name) for name in tables]
+            found = t2sql.store.get_tables(owner, names)
+            described = [
+                {"name": name, "summary": found[name].summary, "ddl": found[name].ddl}
+                for name in names
+                if name in found
+            ]
+            missing = [name for name in names if name not in found]
+        elif topic.strip():
+            scope = "topic"
+            described = [
+                {"name": table.name, "summary": table.summary, "ddl": table.ddl}
+                for table in t2sql.retrieve(topic)
+            ]
+            missing = []
+        else:
+            scope = "all"
+            described = all_tables(t2sql, owner)
+            missing = []
+    return {
+        "schema_owner": owner,
+        "scope": scope,
+        "tables": described,
+        "missing": missing,
+        "usage": usage_as_dict(usage),
+    }
+
+
+def all_tables(t2sql: Text2SQL, owner: str) -> list[dict[str, str]]:
+    """List every indexed table, with its summary unless the schema is large.
+
+    Args:
+        t2sql: The ready Text2SQL.
+        owner: The schema owner.
+
+    Returns:
+        One {"name", "summary"} per table, sorted by name (summary empty above
+        MAX_SUMMARIES tables).
+    """
+    names = sorted(t2sql.store.get_fingerprints(owner))
+    if len(names) > MAX_SUMMARIES:
+        return [{"name": name, "summary": ""} for name in names]
+    found = t2sql.store.get_tables(owner, names)
+    return [{"name": name, "summary": found[name].summary} for name in names if name in found]
+
+
 def build_tools(t2sql: Text2SQL, cache: QueryCache, config: AgentConfig) -> list:
-    """Create the two tools of the agent, bound to the text2sql-core parts.
+    """Create the tools of the agent, bound to the text2sql-core parts.
 
     Args:
         t2sql: The ready Text2SQL (index, models, data DB pool).
@@ -112,8 +192,26 @@ def build_tools(t2sql: Text2SQL, cache: QueryCache, config: AgentConfig) -> list
         config: The [agent] settings.
 
     Returns:
-        [generate_sql, execute_sql] as Locus tools.
+        [describe_tables, generate_sql, execute_sql] as Locus tools.
     """
+
+    @tool(read_only=True)
+    def describe_tables(topic: str = "", tables: str = "") -> dict:
+        """Describe the tables of the database: all of them, those of a topic, or named ones.
+
+        Use it to say what data is available or what a table contains. It reads the
+        schema only, never the data. Without arguments it lists all the tables.
+
+        Args:
+            topic: What the user asks about, e.g. "promotions and their costs".
+            tables: Comma-separated table names, e.g. "SALES, TIMES"; win over topic.
+
+        Returns:
+            The tables with their summary (and DDL for a topic or names), the names
+            not found.
+        """
+        names = [name for name in tables.split(",") if name.strip()]
+        return describe_payload(t2sql, topic, names)
 
     @tool(read_only=True)
     def generate_sql(question: str) -> dict:
@@ -139,4 +237,4 @@ def build_tools(t2sql: Text2SQL, cache: QueryCache, config: AgentConfig) -> list
         """
         return execute_payload(query_id, t2sql, cache, config)
 
-    return [generate_sql, execute_sql]
+    return [describe_tables, generate_sql, execute_sql]
