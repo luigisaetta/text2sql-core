@@ -1,5 +1,7 @@
 # text2sql-core
 
+![text2sql-core: index the schema, generate validated SQL, measure the accuracy](images/text2sql-core-overview.svg)
+
 Core building blocks for a custom **Text-to-SQL** solution on **Oracle Database 23ai**:
 given a question in natural language, find the part of the schema needed to answer it and
 generate validated Oracle SQL.
