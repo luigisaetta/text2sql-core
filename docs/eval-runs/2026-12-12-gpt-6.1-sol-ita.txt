@@ -1,0 +1,67 @@
+t2sql eval, 2026-12-12
+LLM: openai.gpt-6.1-sol (index rebuilt with it, rerank, generation); embeddings: openai.text-embedding-3-large
+Cases: examples/sql_cases_sh_ita.json
+Settings: k_search 8, candidates 8, rerank true, max_tables 6, max_attempts 3; no few-shot examples
+
+[1/30]  count_customers                ✔ same result (1 row) · search: CUSTOMERS #1 of 8 hits · prompt 1/1 (4.3s, 1.9k tokens)
+[2/30]  channel_names                  ✔ same result (5 rows) · search: CHANNELS #1 of 8 hits · prompt 1/1 (3.5s, 1.6k tokens)
+[3/30]  customers_by_gender            ✔ same result (2 rows) · search: CUSTOMERS #1 of 8 hits · prompt 1/1 (3.9s, 1.9k tokens)
+[4/30]  products_by_category           ✔ same result (5 rows) · search: PRODUCTS #1 of 8 hits · prompt 1/1 (8.1s, 1.9k tokens)
+[5/30]  countries_by_region            ✔ same result (6 rows) · search: COUNTRIES #1 of 8 hits · prompt 1/1 (3.8s, 1.7k tokens)
+[6/30]  sales_by_year                  ✔ same result (4 rows) · search: SALES #1, TIMES #6 of 8 hits · prompt 1/2 (TIMES not needed by this answer) (4.7s, 1.8k tokens)
+[7/30]  sales_by_country_2001          ✔ same result (15 rows) · search: COUNTRIES #2, CUSTOMERS #1, SALES #3 of 8 hits · prompt 3/3 (4.7s, 2.4k tokens)
+[8/30]  quantity_by_channel_2001       ✔ same result (3 rows) · search: CHANNELS #1, SALES #2 of 8 hits · prompt 2/2 (4.6s, 2.0k tokens)
+[9/30]  sales_by_promo_category_2000   ✔ same result (2 rows) · search: PROMOTIONS #1, SALES #4 of 8 hits · prompt 2/2 (4.5s, 2.1k tokens)
+[10/30] monthly_sales_q4_2001          ✔ same result (3 rows) · search: SALES #1, TIMES #2 of 8 hits · prompt 2/2 (5.0s, 2.7k tokens)
+[11/30] best_month_2000                ✔ same result (1 row) · search: SALES #1, TIMES #5 of 8 hits · prompt 2/2 (4.4s, 2.7k tokens)
+[12/30] top5_products_2000             ✔ same result (5 rows) · search: PRODUCTS #1, SALES #2 of 8 hits · prompt 2/2 (5.4s, 2.2k tokens)
+[13/30] top10_customers_2001           ✔ same result (10 rows) · search: SALES #2 of 8 hits · prompt 1/1 (4.4s, 1.9k tokens)
+[14/30] weekend_sales_2001             ✔ same result (1 row) · search: SALES #1, TIMES #6 of 8 hits · prompt 2/2 (5.6s, 2.8k tokens)
+[15/30] avg_credit_limit_by_income     ✔ same result (12 rows) · search: CUSTOMERS #1 of 8 hits · prompt 1/1 (3.9s, 2.0k tokens)
+[16/30] affinity_card_by_education     ✔ same result (13 rows) · search: SUPPLEMENTARY_DEMOGRAPHICS #1 of 8 hits · prompt 1/1 (3.9s, 1.7k tokens)
+[17/30] countries_without_customers    ✔ same result (4 rows) · search: COUNTRIES #1, CUSTOMERS #2 of 8 hits · prompt 2/2 (3.9s, 2.1k tokens)
+[18/30] category_sales_2000_vs_2001    ✔ same result (5 rows) · search: PRODUCTS #1, SALES #2, TIMES not found of 8 hits · prompt 2/3 (TIMES not needed by this answer) (5.6s, 2.3k tokens)
+[19/30] channel_share_2001             ✔ same result (3 rows) · search: CHANNELS #1, SALES #2 of 8 hits · prompt 2/2 (6.7s, 2.0k tokens)
+[20/30] customers_in_2000_and_2001     ✔ same result (1 row) · search: SALES #3 of 8 hits · prompt 1/1 (4.7s, 1.8k tokens)
+[21/30] hard_europe_online_by_category_2001 ✔ same result (5 rows) · search: CHANNELS #7, COUNTRIES #8, CUSTOMERS #3, PRODUCTS #1, SALES #6 of 8 hits · prompt 5/5 (7.3s, 3.0k tokens)
+[22/30] hard_promo_vs_no_promo_by_region_2001 ✘ no column of the generated result has the values of SUM(CASEWHENPR.PROMO_CATEGORY<>'NOPROMOTION'THENS.AMOUNT_SOLDELSE0END) · search: COUNTRIES #6, CUSTOMERS #4, PROMOTIONS #1, SALES #2 of 8 hits · prompt 4/4 (9.5s, 3.0k tokens)
+[23/30] hard_photo_western_europe_h2_2001 ✔ same result (6 rows) · search: CHANNELS #4, COUNTRIES #8, CUSTOMERS #6, PRODUCTS #2, SALES #3, TIMES not found of 8 hits · prompt 5/6 (TIMES not needed by this answer) (11s, 3.2k tokens)
+[24/30] hard_top_subcategory_per_region_2001 ✔ same result (5 rows) · search: COUNTRIES #2, CUSTOMERS #4, PRODUCTS #1, SALES #6 of 8 hits · prompt 4/4 (9.7s, 3.0k tokens)
+[25/30] hard_young_italian_women_photo ✘ expected 1 row, got 11 · search: COUNTRIES not found, CUSTOMERS #4, PRODUCTS #1, SALES #6 of 8 hits · prompt 3/4 (missing COUNTRIES) (20s, 4.8k tokens)
+[26/30] hard_q1_growth_by_channel      ✔ same result (3 rows) · search: CHANNELS #1, SALES #3, TIMES #5 of 8 hits · prompt 3/3 (11s, 3.1k tokens)
+[27/30] hard_affinity_card_spend_2000  ✔ same result (3 rows) · search: PRODUCTS #3, SALES #6, SUPPLEMENTARY_DEMOGRAPHICS #1 of 8 hits · prompt 3/3 (5.0s, 2.4k tokens)
+[28/30] hard_top3_german_cities_electronics_2000 ✔ same result (3 rows) · search: COUNTRIES #4, CUSTOMERS #3, PRODUCTS #5, SALES #7 of 8 hits · prompt 4/4 (8.2s, 2.9k tokens)
+[29/30] hard_direct_share_by_region_2001 ✔ same result (5 rows) · search: CHANNELS #1, COUNTRIES #4, CUSTOMERS #2, SALES #3 of 8 hits · prompt 4/4 (6.1s, 2.6k tokens)
+[30/30] hard_americas_never_online     ✔ same result (1 row) · search: CHANNELS #4, COUNTRIES #6, CUSTOMERS #1, SALES #2 of 8 hits · prompt 4/4 (7.1s, 2.7k tokens)
+
+Generated SQL of the failed cases
+
+hard_promo_vs_no_promo_by_region_2001 (2 LLM calls, 2,960 tokens)
+    SELECT co.country_region AS regione,
+           SUM(CASE WHEN p.promo_id IS NOT NULL AND UPPER(TRIM(p.promo_name)) <> 'NO PROMOTION'
+                    THEN s.amount_sold ELSE 0 END) AS fatturato_con_promozione,
+           SUM(CASE WHEN p.promo_id IS NULL OR UPPER(TRIM(p.promo_name)) = 'NO PROMOTION'
+                    THEN s.amount_sold ELSE 0 END) AS fatturato_senza_promozione
+    FROM SH.SALES s
+    JOIN SH.CUSTOMERS c ON c.cust_id = s.cust_id
+    JOIN SH.COUNTRIES co ON co.country_id = c.country_id
+    LEFT JOIN SH.PROMOTIONS p ON p.promo_id = s.promo_id
+    WHERE s.time_id >= DATE '2001-01-01' AND s.time_id < DATE '2002-01-01'
+    GROUP BY co.country_region ORDER BY co.country_region
+
+hard_young_italian_women_photo (expected 1 row, got 11; 3 LLM calls, 4,812 tokens)
+    -- Il paese non è identificabile per nome nello schema fornito.
+    -- Questa query restituisce il totale per COUNTRY_ID, senza parametri bind.
+    SELECT c.country_id, SUM(s.amount_sold) AS totale_speso
+    FROM SH.SALES s
+    JOIN SH.PRODUCTS p ON p.prod_id = s.prod_id
+    JOIN SH.CUSTOMERS c ON c.cust_id = s.cust_id
+    WHERE p.prod_category = 'Photo' AND c.cust_gender = 'F' AND c.cust_year_of_birth > 1980
+    GROUP BY c.country_id ORDER BY c.country_id
+
+Summary
+  Result     28 passed, 2 failed (30 cases), accuracy 93%
+  Time       3m 10s in total, 6.3s per case
+  Tokens     66,369 in + 5,686 out = 72,055; 61 LLM calls, 1,254 reasoning, 2,401 per case
+  Prompt     70/74 needed tables reached the generation
+  Search     3 needed tables not in the 8 hits
