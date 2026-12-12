@@ -1,0 +1,29 @@
+{
+  "SALES": {
+    "description": "One row per sale. Revenue is AMOUNT_SOLD, quantity is QUANTITY_SOLD. TIME_ID is the day of the sale (DATE), from 1998-01-01 to 2001-12-31. Every sale has a PROMO_ID: PROMO_ID 999 means the sale had no promotion (it is not NULL)."
+  },
+  "PROMOTIONS": {
+    "description": "PROMO_ID 999 is the row for 'no promotion': PROMO_CATEGORY = 'NO PROMOTION', PROMO_NAME = 'NO PROMOTION #'. A sale with a promotion has PROMO_ID <> 999; there is no sale without a PROMO_ID, so no outer join is needed. PROMO_CATEGORY values: 'TV', 'newspaper', 'internet', 'post', 'magazine', 'flyer', 'radio', 'ad news', 'NO PROMOTION'."
+  },
+  "CHANNELS": {
+    "description": "CHANNEL_DESC values: 'Direct Sales', 'Tele Sales', 'Catalog', 'Internet', 'Partners'. CHANNEL_CLASS groups them: 'Direct' (Direct Sales, Tele Sales), 'Indirect' (Catalog, Internet), 'Others' (Partners). Values are case sensitive."
+  },
+  "PRODUCTS": {
+    "description": "PROD_CATEGORY values (in English, whatever the language of the question): 'Photo', 'Peripherals and Accessories', 'Hardware', 'Electronics', 'Software/Other'."
+  },
+  "CUSTOMERS": {
+    "description": "CUST_GENDER is 'M' or 'F'. CUST_INCOME_LEVEL values look like 'A: Below 30,000' ... 'L: 300,000 and above', NULL when unknown. The country of a customer is COUNTRY_ID, joined to COUNTRIES: CUST_CITY and CUST_STATE_PROVINCE are synthetic and do not identify the country."
+  },
+  "COUNTRIES": {
+    "description": "COUNTRY_NAME is in English (e.g. 'Italy', 'Germany', 'United States of America'). COUNTRY_REGION values: 'Europe', 'Americas', 'Asia', 'Oceania', 'Africa', 'Middle East'. COUNTRY_SUBREGION values: 'Western Europe', 'Eastern Europe', 'Northern America', 'Southern America', 'Asia', 'Australia', 'Africa', 'Middle East'. Filter countries by name, region or subregion, never by a hard-coded COUNTRY_ID."
+  },
+  "TIMES": {
+    "description": "One row per day: TIME_ID (DATE) joins SALES.TIME_ID. CALENDAR_MONTH_DESC has the format 'YYYY-MM' (e.g. '2001-10'); CALENDAR_QUARTER_DESC has the format 'YYYY-0Q' (e.g. '2001-04' for the fourth quarter of 2001), not 'YYYY-Q4'. CALENDAR_QUARTER_NUMBER is 1 to 4. DAY_NAME is 'Monday' ... 'Sunday'; DAY_NUMBER_IN_WEEK is 1 (Monday) to 7 (Sunday)."
+  },
+  "SUPPLEMENTARY_DEMOGRAPHICS": {
+    "description": "Demographic data for 4,500 customers only, one row per CUST_ID. AFFINITY_CARD is a flag: 1 = the customer holds the card, 0 = no card (never NULL). The product columns (BULK_PACK_DISKETTES, FLAT_PANEL_MONITOR, HOME_THEATER_PACKAGE, BOOKKEEPING_APPLICATION, PRINTER_SUPPLIES, Y_BOX_GAMES, OS_DOC_SET_KANJI) are 0/1 flags too."
+  },
+  "COSTS": {
+    "description": "Unit cost and unit price per product, day, promotion and channel. Revenue and quantities sold are in SALES: COSTS is needed only for costs, prices or margins."
+  }
+}

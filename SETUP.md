@@ -239,7 +239,8 @@ and pass it: `uv run t2sql eval my_cases.json`. Add `--report` to save the run a
 are in the README, section *SQL test battery*.
 
 `examples/hints.json`, `relations.json` and `few_shot.json` show the file formats, on a
-fictitious sales schema: write your own for the real schema. Indexing calls the LLM once
+fictitious sales schema: write your own for the real schema (a complete example for the SH
+sample schema is `examples/hints_sh.json`, see `docs/hints-sh.md`). Indexing calls the LLM once
 per table, so on large schemas start with `--include` on a subset: a filtered run updates
 only the tables it reads and leaves the others in the index.
 
