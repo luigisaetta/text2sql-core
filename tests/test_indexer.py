@@ -24,6 +24,10 @@ class FakeReader:
         """Return the tables."""
         return self.tables
 
+    def existing_names(self):
+        """Return the names of the tables: the schema is just these tables."""
+        return {table.name for table in self.tables}
+
     def read_samples(self, table):
         """Return a tiny fixed sample."""
         return [("A",), (1,)]
@@ -154,3 +158,25 @@ def test_report_counts_the_tokens_of_the_summaries(sales_schema):
     assert first.usage.calls == 5 and first.usage.total_tokens == 600
     assert any(line.strip().startswith("LLM: 5 LLM calls") for line in lines)
     assert indexer.run().usage.calls == 0
+
+
+def test_filtered_run_keeps_the_tables_it_did_not_read(sales_schema):
+    """A run that reads only some tables (e.g. --include) removes none of the others."""
+    store = InMemoryStore()
+    reader = FakeReader(sales_schema)
+    indexer = SchemaIndexer(reader, store, ScriptedLLM(), BagOfWordsEmbedder())
+    indexer.run()
+
+    class FilteredReader(FakeReader):
+        """Reads one table, while the schema still has all of them."""
+
+        def existing_names(self):
+            """Every table of the schema exists."""
+            return {table.name for table in sales_schema}
+
+    filtered = SchemaIndexer(
+        FilteredReader(sales_schema[:1]), store, ScriptedLLM(), BagOfWordsEmbedder()
+    )
+    report = filtered.run(force=True)
+    assert report.deleted == [] and report.indexed == [sales_schema[0].name]
+    assert len(store.get_fingerprints("SALES")) == len(sales_schema)

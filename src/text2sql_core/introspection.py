@@ -157,6 +157,19 @@ class SchemaReader:
         log.info("Read %d tables from schema %s", len(tables), self.owner)
         return tables
 
+    def existing_names(self) -> set[str]:
+        """List every table and view of the schema, ignoring the include/exclude filters.
+
+        The indexer removes from the index only the tables that are no longer here, so a
+        filtered run (e.g. --include) does not drop the tables it did not read.
+
+        Returns:
+            The names of all the tables and views of the owner.
+        """
+        with self.pool.acquire() as conn, conn.cursor() as cur:
+            cur.execute(_OBJECTS_SQL, owner=self.owner, include_views=1)
+            return {name for name, _ in cur}
+
     def read_samples(self, table: TableInfo, n_rows: int = 3, max_chars: int = 40) -> list[tuple]:
         """Read a few rows of a table, used only to improve its summary.
 

@@ -148,7 +148,7 @@ class SchemaIndexer:
         force: bool = False,
         progress: Progress | None = None,
     ) -> IndexReport:
-        """Index the schema: only new or changed tables; dropped tables are removed.
+        """Index the schema: only new or changed tables; tables dropped from it are removed.
 
         Args:
             hints: Table name -> business hints.
@@ -177,8 +177,8 @@ class SchemaIndexer:
                 report.unchanged.append(table.name)
             else:
                 to_index.append(table)
-        current = {t.name for t in tables}
-        report.deleted = sorted(set(stored) - current)
+        # only tables gone from the schema: those skipped by the filters stay indexed
+        report.deleted = sorted(set(stored) - self.reader.existing_names())
         say(
             f"      {len(to_index)} to index, {len(report.unchanged)} unchanged, "
             f"{len(report.deleted)} to remove"

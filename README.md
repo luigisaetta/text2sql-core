@@ -65,6 +65,7 @@ Real schemas have hundreds or thousands of tables: they don't fit in a prompt, a
 **Phase 1: indexing**
 - DDL is rebuilt from the data dictionary (`ALL_TAB_COLUMNS`, comments, constraints) in a compact form, with column comments inline. It is not parsed out of `DBMS_METADATA` text.
 - Each table's *fingerprint* (DDL + hints) is stored, so re-runs only re-summarize what changed and remove dropped tables.
+  A run with `--include` / `--exclude` (or without `--views`) updates only the tables it reads: the others stay in the index.
 - **Hints** (`--hints`) add business knowledge the dictionary lacks: code meanings, sample questions.
 - **Logical relations** (`--relations`) declare joins that are not FK constraints. This is typical of data warehouses and essential for join-path completion.
 - **Sample rows** are off by default. With `--samples` a few truncated rows go to the LLM to improve summaries. They are never stored in the index and never put in SQL prompts.
