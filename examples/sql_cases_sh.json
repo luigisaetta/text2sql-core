@@ -73,7 +73,7 @@
     },
     {
       "id": "weekend_sales_2001",
-      "question": "What was the total amount sold on Saturdays and Sundays in 2001?",
+      "question": "What was the total amount sold on weekends (Saturdays and Sundays together) in 2001? Return a single total.",
       "sql": "SELECT SUM(s.amount_sold) FROM SH.SALES s JOIN SH.TIMES t ON t.time_id = s.time_id WHERE t.calendar_year = 2001 AND t.day_name IN ('Saturday', 'Sunday')"
     },
     {

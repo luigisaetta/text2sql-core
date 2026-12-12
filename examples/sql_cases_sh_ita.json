@@ -73,7 +73,7 @@
     },
     {
       "id": "weekend_sales_2001",
-      "question": "Qual è stato l'importo totale venduto di sabato e di domenica nel 2001?",
+      "question": "Qual è stato l'importo totale venduto nei fine settimana (sabati e domeniche insieme) del 2001? Restituisci un unico totale.",
       "sql": "SELECT SUM(s.amount_sold) FROM SH.SALES s JOIN SH.TIMES t ON t.time_id = s.time_id WHERE t.calendar_year = 2001 AND t.day_name IN ('Saturday', 'Sunday')"
     },
     {
