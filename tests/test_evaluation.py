@@ -2,7 +2,7 @@
 Author: L. Saetta
 Date last modified: 2026-12-12
 License: MIT
-Description: Tests of the SQL test battery: cases file, result comparison and evaluator.
+Description: Tests of the SQL test battery: cases file, comparison, evaluator, report.
 """
 
 import datetime
@@ -12,16 +12,26 @@ from pathlib import Path
 
 import pytest
 
-from text2sql_core.config import EvaluationConfig
+from text2sql_core.config import (
+    DBSettings,
+    EmbeddingSettings,
+    EvaluationConfig,
+    LLMSettings,
+    ProviderSettings,
+    Settings,
+)
 from text2sql_core.evaluation import (
     QueryResult,
     SQLCase,
     SQLEvaluator,
     check_retrieval,
     compare_results,
+    default_report_path,
     load_cases,
     normalize_value,
+    report_as_dict,
     tables_in_sql,
+    write_report,
 )
 from text2sql_core.models import GenerationResult
 
@@ -211,3 +221,64 @@ def test_evaluator_measures_the_retrieval_without_changing_the_outcome():
     assert outcome.retrieval.ranks == {"T": 2}
     assert "✔ same result (2 rows) · search: T #2 of 2 hits · prompt 0/1" in lines[0]
     assert "(T not needed by this answer)" in lines[0]
+
+
+def _report_settings():
+    """Settings with secrets and connection details that must not reach a report."""
+    db = DBSettings("reader", "db-secret", "mydb_high", wallet_dir="/private/wallet")
+    return Settings(
+        data_db=db,
+        store_db=db,
+        schema_owner="SH",
+        provider=ProviderSettings("oci", region="eu-frankfurt-1", compartment_id="ocid1.secret"),
+        llm=LLMSettings(model="openai.gpt-x/test"),
+        embeddings=EmbeddingSettings(model="emb"),
+    )
+
+
+def test_report_has_settings_summary_and_cases_without_secrets(tmp_path):
+    """The report keeps models, totals and each case, but no password, DSN or compartment."""
+    generator = FakeGenerator({"q1": "SELECT N AS X FROM T", "q2": None})
+    evaluator = SQLEvaluator(
+        generator,
+        _fake_database,
+        EvaluationConfig(),
+        search=lambda question: [("T", 0.9)],
+        owner="SH",
+    )
+    cases = [SQLCase("same", "q1", "SELECT N FROM T"), SQLCase("invalid", "q2", "SELECT N FROM T")]
+    report = evaluator.run(cases)
+
+    data = report_as_dict(report, _report_settings(), Path("cases.json"), "sa")
+    target = tmp_path / "reports" / "run.json"
+    write_report(target, data)
+    text = target.read_text(encoding="utf-8")
+
+    for secret in ("db-secret", "mydb_high", "/private/wallet", "ocid1.secret", "reader"):
+        assert secret not in text
+    saved = json.loads(text)
+    assert saved["settings"]["llm"]["model"] == "openai.gpt-x/test"
+    assert saved["settings"]["provider"] == {
+        "name": "oci",
+        "auth": "user_principal",
+        "region": "eu-frankfurt-1",
+    }
+    assert saved["only"] == "sa" and saved["schema_owner"] == "SH"
+    summary = saved["summary"]
+    assert (summary["cases"], summary["passed"], summary["failed"]) == (2, 1, 1)
+    assert summary["accuracy_pct"] == 50.0 and summary["failed_ids"] == ["invalid"]
+    assert summary["needed_tables"] == 2 and summary["needed_not_in_search"] == 0
+    first = saved["cases"][0]
+    assert first["passed"] and first["attempts"] == 1
+    assert first["generated_sql"] == "SELECT N AS X FROM T"
+    assert first["retrieval"]["ranks"] == {"T": 1}
+    assert saved["cases"][1]["reason"].startswith("no valid SQL")
+
+
+def test_default_report_path_names_time_model_and_cases():
+    """The default name has the time, the model (made safe for a file name) and the cases."""
+    path = default_report_path(_report_settings(), Path("examples/sql_cases_sh_ita.json"))
+    assert path.parent == Path("eval-reports")
+    assert path.name.endswith("-openai.gpt-x-test-sql_cases_sh_ita.json")
+    stamp = path.name[:15]
+    datetime.datetime.strptime(stamp, "%Y%m%d-%H%M%S")

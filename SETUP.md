@@ -234,7 +234,8 @@ The questions above are for the Oracle SH sample schema (sales from 1998 to 2001
 The battery reads `[evaluation] cases_file` (default `examples/sql_cases_sh.json`, written
 for the Oracle SH sample schema: set `[index] schema_owner = "SH"`; the same cases in
 Italian are in `examples/sql_cases_sh_ita.json`). For another schema, write a cases file
-and pass it: `uv run t2sql eval my_cases.json`. The file format and how results are compared
+and pass it: `uv run t2sql eval my_cases.json`. Add `--report` to save the run as JSON in
+`eval-reports/` (not committed). The file format, how results are compared and the report
 are in the README, section *SQL test battery*.
 
 `examples/hints.json`, `relations.json` and `few_shot.json` show the file formats, on a

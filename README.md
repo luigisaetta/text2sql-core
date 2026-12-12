@@ -306,8 +306,19 @@ compared.
 ```bash
 uv run t2sql eval                                # cases file of [evaluation] cases_file
 uv run t2sql eval my_cases.json --only 'sales'   # another file, only the ids matching a regex
+uv run t2sql eval --report                       # also save the run as JSON in eval-reports/
 uv run pytest -m integration                     # the same battery as pytest tests
 ```
+
+**Reports.** `--report` saves the run as JSON, to compare runs (models, settings) later:
+the settings that change the results (provider, models, `[retrieval]`, `[generation]`,
+`[evaluation]`), the summary (accuracy, time, tokens, retrieval totals, failed ids) and
+every case (question, outcome, reason, expected and generated SQL, attempts, tables in the
+prompt, search ranks, tokens). Without a file name it is
+`eval-reports/<time>-<model>-<cases file>.json`; `--report run.json` chooses the file.
+No DB connection, compartment or secret is written. `eval-reports/` is in `.gitignore`:
+the reports may contain the questions and the queries of a real schema, so commit
+only the ones on public sample schemas, such as SH.
 
 **Retrieval.** The battery also measures the retrieval, without changing the outcome of a
 case. The tables of the expected SQL (found with sqlglot) are the *needed* ones. Each line

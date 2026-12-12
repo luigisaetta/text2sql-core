@@ -25,7 +25,15 @@ from dotenv import load_dotenv
 from .config import RetrievalConfig, Settings, config_path, read_environment
 from .console import GREEN, RED, bar, box, paint, rule, use_color
 from .errors import explain_error
-from .evaluation import EvaluationReport, OracleQueryRunner, SQLEvaluator, load_cases
+from .evaluation import (
+    EvaluationReport,
+    OracleQueryRunner,
+    SQLEvaluator,
+    default_report_path,
+    load_cases,
+    report_as_dict,
+    write_report,
+)
 from .factory import Text2SQL, build
 from .indexer import format_duration, load_hints, load_relations
 from .models import TokenUsage, render_schema
@@ -91,6 +99,13 @@ def build_parser() -> argparse.ArgumentParser:
         "file", nargs="?", type=Path, help="cases file (default: [evaluation] cases_file)"
     )
     evaluate.add_argument("--only", help="regex: run only the cases whose id matches")
+    evaluate.add_argument(
+        "--report",
+        nargs="?",
+        const="",
+        metavar="FILE",
+        help="save the run as JSON (default name: eval-reports/<time>-<model>-<cases>.json)",
+    )
     return parser
 
 
@@ -160,7 +175,7 @@ def run_command(args: argparse.Namespace, settings: Settings) -> int:
         if args.command == "schema":
             return run_schema(t2sql, args.question)
         if args.command == "eval":
-            return run_eval(t2sql, settings, args.file, args.only)
+            return run_eval(t2sql, settings, args.file, args.only, args.report)
         return run_sql(t2sql, args.question, args.json)
     finally:
         t2sql.close()
@@ -264,7 +279,13 @@ def run_sql(t2sql: Text2SQL, question: str, as_json: bool) -> int:
     return 0 if result.valid else 1
 
 
-def run_eval(t2sql: Text2SQL, settings: Settings, path: Path | None, only: str | None) -> int:
+def run_eval(
+    t2sql: Text2SQL,
+    settings: Settings,
+    path: Path | None,
+    only: str | None,
+    report_file: str | None = None,
+) -> int:
     """Run the SQL test battery: a banner, one line per case, the failures and a summary.
 
     Args:
@@ -272,6 +293,7 @@ def run_eval(t2sql: Text2SQL, settings: Settings, path: Path | None, only: str |
         settings: The settings ([evaluation] and the schema owner).
         path: The cases file, or None for the one in config.toml.
         only: Regex on the case ids, or None for all the cases.
+        report_file: Where to save the JSON report: None = not saved, "" = default name.
 
     Returns:
         0 if every case passed, 1 otherwise, 2 if the cases file is not usable.
@@ -316,6 +338,10 @@ def run_eval(t2sql: Text2SQL, settings: Settings, path: Path | None, only: str |
     print()
     print(eval_summary(report, settings.retrieval))
     print(paint(_verdict(report), GREEN if _all_passed(report) else RED, color))
+    if report_file is not None:
+        target = Path(report_file) if report_file else default_report_path(settings, path)
+        write_report(target, report_as_dict(report, settings, path, only))
+        print(f"Report saved to {target}")
     return 0 if _all_passed(report) else 1
 
 

@@ -13,6 +13,9 @@ This is the only place where generated SQL is executed.
 The retrieval is measured too, without affecting the outcome: the tables of the expected
 SQL are the needed ones; the battery reports where they rank in the search (before the
 rerank) and whether they reached the prompt of the generation.
+
+A run can be saved as a JSON report (t2sql eval --report): settings, summary and every case,
+to compare runs. No connection details or secrets are written.
 """
 
 from __future__ import annotations
@@ -20,10 +23,11 @@ from __future__ import annotations
 import datetime
 import json
 import logging
+import re
 import time
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from decimal import Decimal
 from pathlib import Path
 
@@ -31,7 +35,8 @@ import oracledb
 import sqlglot
 from sqlglot import exp
 
-from .config import EvaluationConfig, safe_identifier
+from . import __version__
+from .config import EvaluationConfig, Settings, safe_identifier
 from .generator import SQLGenerator
 from .indexer import Progress, format_duration
 from .models import TokenUsage
@@ -137,6 +142,9 @@ class CaseOutcome:
     retrieval: RetrievalCheck | None = None
     # LLM tokens used to generate the SQL of the case (rerank and attempts)
     usage: TokenUsage = field(default_factory=TokenUsage)
+    # generation attempts (0: not generated) and the tables given to the LLM
+    attempts: int = 0
+    prompt_tables: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -441,7 +449,15 @@ class SQLEvaluator:
             return CaseOutcome(case, False, f"the expected SQL fails: {_first_line(e)}")
 
         result = self.generator.generate(case.question)
-        outcome = CaseOutcome(case, False, "", result.sql, usage=result.usage)
+        outcome = CaseOutcome(
+            case,
+            False,
+            "",
+            result.sql,
+            usage=result.usage,
+            attempts=result.attempts,
+            prompt_tables=result.tables,
+        )
         if not result.valid:
             outcome.reason = f"no valid SQL after {result.attempts} attempts: {result.error}"
         else:
@@ -508,6 +524,143 @@ class SQLEvaluator:
                 )
         report.elapsed_s = time.perf_counter() - start
         return report
+
+
+REPORTS_DIR = Path("eval-reports")
+
+
+def report_as_dict(
+    report: EvaluationReport, settings: Settings, cases_file: Path, only: str | None
+) -> dict:
+    """Describe a run as plain data, to be saved as JSON.
+
+    Only models and tuning parameters are written: no DB connections, no OCI compartment,
+    no secrets.
+
+    Args:
+        report: The outcomes of the run.
+        settings: The settings of the run.
+        cases_file: The cases file.
+        only: The id filter, or None.
+
+    Returns:
+        created, version, cases_file, only, schema_owner, settings, summary and cases.
+    """
+    return {
+        "created": datetime.datetime.now().isoformat(timespec="seconds"),
+        "version": __version__,
+        "cases_file": str(cases_file),
+        "only": only,
+        "schema_owner": settings.schema_owner,
+        "settings": _settings_as_dict(settings),
+        "summary": _summary_as_dict(report),
+        "cases": [_outcome_as_dict(outcome) for outcome in report.outcomes],
+    }
+
+
+def _settings_as_dict(settings: Settings) -> dict:
+    """Keep the settings that change the results: provider, models, tuning.
+
+    Args:
+        settings: The settings.
+
+    Returns:
+        provider, llm, embeddings, retrieval, generation and evaluation.
+    """
+    provider = settings.provider
+    return {
+        "provider": {"name": provider.name, "auth": provider.auth, "region": provider.region},
+        "llm": asdict(settings.llm),
+        "embeddings": asdict(settings.embeddings),
+        "retrieval": asdict(settings.retrieval),
+        "generation": asdict(settings.generation),
+        "evaluation": asdict(settings.evaluation),
+    }
+
+
+def _summary_as_dict(report: EvaluationReport) -> dict:
+    """Totals of the run, as in the summary box.
+
+    Args:
+        report: The outcomes of the run.
+
+    Returns:
+        cases, passed, failed, accuracy, time, tokens, retrieval totals and failed ids.
+    """
+    total = len(report.outcomes)
+    checks = [outcome.retrieval for outcome in report.outcomes if outcome.retrieval]
+    return {
+        "cases": total,
+        "passed": report.passed,
+        "failed": total - report.passed,
+        "accuracy_pct": round(100 * report.passed / total, 1) if total else 0.0,
+        "elapsed_s": round(report.elapsed_s, 1),
+        "usage": asdict(report.usage),
+        "needed_tables": sum(len(check.needed) for check in checks),
+        "needed_in_prompt": sum(len(check.in_prompt) for check in checks),
+        "needed_not_in_search": sum(len(check.not_found) for check in checks),
+        "failed_ids": [outcome.case.id for outcome in report.outcomes if not outcome.passed],
+    }
+
+
+def _outcome_as_dict(outcome: CaseOutcome) -> dict:
+    """Describe one case of the run.
+
+    Args:
+        outcome: The outcome of the case.
+
+    Returns:
+        The case, its outcome, the generated SQL, tokens and retrieval.
+    """
+    retrieval = None
+    if outcome.retrieval:
+        check = outcome.retrieval
+        retrieval = {
+            "needed": check.needed,
+            "ranks": check.ranks,
+            "in_prompt": check.in_prompt,
+            "hits": check.hits,
+        }
+    return {
+        "id": outcome.case.id,
+        "question": outcome.case.question,
+        "passed": outcome.passed,
+        "reason": outcome.reason,
+        "expected_sql": outcome.case.sql,
+        "generated_sql": outcome.generated_sql,
+        "attempts": outcome.attempts,
+        "prompt_tables": outcome.prompt_tables,
+        "elapsed_s": round(outcome.elapsed_s, 1),
+        "usage": asdict(outcome.usage),
+        "retrieval": retrieval,
+    }
+
+
+def default_report_path(settings: Settings, cases_file: Path) -> Path:
+    """Name a report after the time, the LLM and the cases file.
+
+    Args:
+        settings: The settings (the LLM model).
+        cases_file: The cases file.
+
+    Returns:
+        e.g. eval-reports/20261212-153000-openai.gpt-6.1-sol-sql_cases_sh_ita.json
+    """
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    model = re.sub(r"[^A-Za-z0-9._-]", "-", settings.llm.model)
+    return REPORTS_DIR / f"{stamp}-{model}-{cases_file.stem}.json"
+
+
+def write_report(path: Path, data: dict) -> None:
+    """Write a report as JSON, creating its directory.
+
+    Args:
+        path: The file.
+        data: The report (see report_as_dict).
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(data, indent=2, ensure_ascii=False, default=str)
+    path.write_text(text + "\n", encoding="utf-8")
 
 
 def _rows(count: int) -> str:

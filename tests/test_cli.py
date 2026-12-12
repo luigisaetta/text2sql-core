@@ -75,3 +75,11 @@ def test_runtime_error_is_one_message_without_traceback(tmp_path, capsys, monkey
     assert "Database error: ORA-01017: invalid credential" in error
     assert "hint: wrong user or password" in error
     assert "Traceback" not in error and "-v" in error
+
+
+def test_eval_report_option():
+    """--report alone asks for the default name; with a value it is the file."""
+    parser = cli.build_parser()
+    assert parser.parse_args(["eval"]).report is None
+    assert parser.parse_args(["eval", "--report"]).report == ""
+    assert parser.parse_args(["eval", "--report", "run.json"]).report == "run.json"

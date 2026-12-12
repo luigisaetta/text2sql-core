@@ -9,6 +9,9 @@ wallets/
 cwallet.sso
 ewallet.p12
 
+# reports of t2sql eval --report (may contain questions and SQL of real schemas)
+eval-reports/
+
 # python
 __pycache__/
 *.py[cod]
