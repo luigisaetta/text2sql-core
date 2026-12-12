@@ -218,22 +218,22 @@ def check_files(report: Report, config_file: Path, env_file: Path) -> dict | Non
     """
     report.section("Files")
     if env_file.is_file():
-        report.add(PASS, ".env found", str(env_file))
+        report.add(PASS, ".env file", str(env_file))
     else:
-        report.add(WARN, ".env found", "not found: the values must come from the environment")
+        report.add(WARN, ".env file", "not found: the values must come from the environment")
 
     if not config_file.is_file():
-        report.add(FAIL, "configuration file found", f"{config_file} does not exist")
+        report.add(FAIL, "configuration file", f"{config_file} does not exist")
         return None
-    report.add(PASS, "configuration file found", str(config_file))
+    report.add(PASS, "configuration file", str(config_file))
 
     try:
         with config_file.open("rb") as file:
             data = tomllib.load(file)
     except tomllib.TOMLDecodeError as e:
-        report.add(FAIL, "configuration file is valid TOML", str(e))
+        report.add(FAIL, "TOML syntax", str(e))
         return None
-    report.add(PASS, "configuration file is valid TOML")
+    report.add(PASS, "TOML syntax", "valid")
     return data
 
 
@@ -247,20 +247,20 @@ def check_config(report: Report, data: dict) -> None:
     report.section("config.toml")
     try:
         check_known_keys(data)
-        report.add(PASS, "no unknown sections or keys")
+        report.add(PASS, "sections and keys", "all known")
     except ValueError as e:
-        report.add(FAIL, "no unknown sections or keys", str(e))
+        report.add(FAIL, "sections and keys", str(e))
 
     llm = data.get("llm", {})
     embeddings = data.get("embeddings", {})
-    _check_set(report, "[llm] model is set", llm.get("model"), "add the id of the LLM")
+    _check_set(report, "[llm] model", llm.get("model"), "add the id of the LLM")
     if _text(llm.get("base_url")):
-        report.add(PASS, "[llm] base_url is set", _text(llm.get("base_url")))
+        report.add(PASS, "[llm] base_url", _text(llm.get("base_url")))
     else:
-        report.add(WARN, "[llm] base_url is set", "empty: the default OpenAI endpoint is used")
+        report.add(WARN, "[llm] base_url", "empty: the default OpenAI endpoint is used")
     _check_set(
         report,
-        "[embeddings] model is set",
+        "[embeddings] model",
         embeddings.get("model"),
         "add the id of the embedding model",
     )
@@ -288,19 +288,19 @@ def check_environment(report: Report, environment: dict[str, str | None]) -> Non
     else:
         report.add(
             WARN,
-            "separate store user",
-            "T2S_STORE_DB_USER is empty: the index goes to the data DB user, "
-            "which should be read-only",
+            "T2S_STORE_DB_USER",
+            "empty: the index goes to the data DB user, which should be read-only",
         )
 
     _check_set(
         report,
-        "T2S_LLM_API_KEY is set",
+        "T2S_LLM_API_KEY",
         environment.get("T2S_LLM_API_KEY"),
         "add the key of the [llm] endpoint",
+        secret=True,
     )
     if environment.get("T2S_EMBED_API_KEY"):
-        report.add(PASS, "T2S_EMBED_API_KEY is set")
+        report.add(PASS, "T2S_EMBED_API_KEY", "set")
     else:
         report.add(PASS, "T2S_EMBED_API_KEY", "empty: T2S_LLM_API_KEY is used")
 
@@ -319,7 +319,7 @@ def check_settings(
         The settings, or None if they cannot be built.
     """
     report.section("Settings")
-    name = "settings can be loaded"
+    name = "settings (config.toml + .env)"
     if data is None:
         report.add(FAIL, name, "the configuration file is missing or invalid")
         return None
@@ -328,7 +328,7 @@ def check_settings(
     except (TypeError, ValueError) as e:
         report.add(FAIL, name, str(e))
         return None
-    report.add(PASS, name, f"schema owner {settings.schema_owner}")
+    report.add(PASS, name, f"loaded, schema owner {settings.schema_owner}")
     return settings
 
 
@@ -342,31 +342,36 @@ def _check_db_variables(report: Report, environment: dict[str, str | None], pref
     """
     for suffix in ("USER", "PASSWORD", "DSN"):
         variable = prefix + suffix
-        _check_set(report, f"{variable} is set", environment.get(variable), "add it to .env")
+        secret = suffix == "PASSWORD"
+        _check_set(report, variable, environment.get(variable), "add it to .env", secret)
 
     wallet_dir = environment.get(prefix + "WALLET_DIR")
     if not wallet_dir:
         return
-    name = f"{prefix}WALLET_DIR contains tnsnames.ora"
+    name = f"{prefix}WALLET_DIR"
     if (Path(wallet_dir) / "tnsnames.ora").is_file():
-        report.add(PASS, name, wallet_dir)
+        report.add(PASS, name, f"{wallet_dir} (tnsnames.ora found)")
     else:
-        report.add(FAIL, name, f"{wallet_dir}: not a wallet directory")
+        report.add(FAIL, name, f"{wallet_dir}: no tnsnames.ora, not a wallet directory")
 
 
-def _check_set(report: Report, name: str, value: object, hint: str) -> None:
+def _check_set(report: Report, name: str, value: object, hint: str, secret: bool = False) -> None:
     """Check that a value is not empty.
 
     Args:
         report: The report.
-        name: What is checked.
-        value: The value (never printed: it may be a secret).
+        name: The setting checked.
+        value: The value.
         hint: How to fix it when empty.
+        secret: Never print the value, only "set".
     """
-    if _text(value):
-        report.add(PASS, name)
+    text = _text(value)
+    if not text:
+        report.add(FAIL, name, f"missing: {hint}")
+    elif secret:
+        report.add(PASS, name, "set")
     else:
-        report.add(FAIL, name, hint)
+        report.add(PASS, name, text)
 
 
 def _check_identifier(report: Report, name: str, value: str) -> None:
@@ -435,11 +440,11 @@ def check_data_db(report: Report, connection: oracledb.Connection, settings: Set
             owner=owner,
         )
         (count,) = cursor.fetchone()
-    name = f"data DB: tables of {owner} are visible"
+    name = f"data DB: tables of {owner}"
     if count:
-        report.add(PASS, name, f"{count} tables and views")
+        report.add(PASS, name, f"{count} tables and views visible")
     else:
-        report.add(FAIL, name, "none: check [index] schema_owner and the grants")
+        report.add(FAIL, name, "none visible: check [index] schema_owner and the grants")
     check_read_only(report, connection, settings)
 
 
@@ -451,7 +456,7 @@ def check_read_only(report: Report, connection: oracledb.Connection, settings: S
         connection: A connection of the data DB user.
         settings: The settings.
     """
-    name = "data DB: user is read-only"
+    name = "data DB: read-only user"
     if settings.data_db.user.upper() == settings.schema_owner:
         report.add(WARN, name, "the user owns the data schema: use a separate read-only user")
         return
@@ -469,9 +474,9 @@ def check_read_only(report: Report, connection: oracledb.Connection, settings: S
 
     extra = sorted(system) + sorted(objects)
     if extra:
-        report.add(WARN, name, f"it also has: {', '.join(extra)}")
+        report.add(WARN, name, f"it can also: {', '.join(extra)}")
     else:
-        report.add(PASS, name)
+        report.add(PASS, name, "no write privileges granted directly")
 
 
 def check_store_db(
@@ -488,7 +493,7 @@ def check_store_db(
         The size of the embeddings already in the index, or None if there are none.
     """
     major = int(connection.version.split(".")[0])
-    name = "store DB: version 23ai or later (VECTOR type)"
+    name = "store DB: version (23ai or later, VECTOR type)"
     report.add(PASS if major >= 23 else FAIL, name, f"Oracle {connection.version}")
 
     index_table, examples_table = store_table_names(settings.table_prefix)
@@ -508,9 +513,11 @@ def check_store_db(
     if settings.retrieval.text_search:
         name = "store DB: CTXAPP role (text_search = true)"
         if "CTXAPP" in roles:
-            report.add(PASS, name)
+            report.add(PASS, name, "granted")
         else:
-            report.add(FAIL, name, "GRANT CTXAPP to the store user, or set text_search = false")
+            report.add(
+                FAIL, name, "missing: GRANT CTXAPP to the store user, or text_search = false"
+            )
 
     dimension = None
     if index_table in existing:
@@ -531,10 +538,10 @@ def _check_store_tables(
         needed: All the index tables.
         privileges: System privileges of the store user.
     """
-    name = "store DB: index tables exist"
+    name = "store DB: index tables"
     missing = [table for table in needed if table not in existing]
     if not missing:
-        report.add(PASS, name, ", ".join(needed))
+        report.add(PASS, name, f"{', '.join(needed)} found")
     elif "CREATE TABLE" in privileges:
         report.add(WARN, name, f"missing {', '.join(missing)}: run t2s init-store")
     else:
@@ -562,7 +569,7 @@ def _check_index_content(
             owner=owner,
         )
         count, dimension = cursor.fetchone()
-    name = f"store DB: schema {owner} is indexed"
+    name = f"store DB: index of {owner}"
     if count:
         report.add(PASS, name, f"{count} tables, embeddings of size {dimension}")
         return dimension
@@ -640,16 +647,16 @@ def check_models(
     llm = llm or make_llm(settings)
     embedder = embedder or make_embedder(settings)
 
-    name = f"LLM {settings.llm.model} answers (Responses API)"
+    name = f"LLM {settings.llm.model} (Responses API)"
     _safely(report, name, _check_llm, llm, name)
 
-    name = f"embedding model {settings.embeddings.model} answers (Embeddings API)"
+    name = f"embedding model {settings.embeddings.model} (Embeddings API)"
     dimension = _safely(report, name, _check_embedder, embedder, name)
 
     if dimension is not None and index_dimension is not None:
-        name = "embedding size matches the index"
+        name = "embedding size vs index"
         if dimension == index_dimension:
-            report.add(PASS, name, str(dimension))
+            report.add(PASS, name, f"both {dimension}")
         else:
             report.add(
                 FAIL,
@@ -669,7 +676,7 @@ def _check_llm(report: Report, llm: LLMClient, name: str) -> None:
     """
     answer = llm.complete([{"role": "user", "content": PREFLIGHT_PROMPT}])
     if answer.strip():
-        report.add(PASS, name, f"answer: {_one_line(answer)[:40]}")
+        report.add(PASS, name, f"answers: {_one_line(answer)[:40]}")
     else:
         report.add(FAIL, name, "empty answer")
 
@@ -689,7 +696,7 @@ def _check_embedder(report: Report, embedder: Embedder, name: str) -> int | None
     if not vectors or not vectors[0]:
         report.add(FAIL, name, "empty answer")
         return None
-    report.add(PASS, name, f"vectors of size {len(vectors[0])}")
+    report.add(PASS, name, f"answers, vectors of size {len(vectors[0])}")
     return len(vectors[0])
 
 

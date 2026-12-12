@@ -36,6 +36,6 @@ def test_preflight_offline_reports_every_problem(tmp_path, capsys, monkeypatch):
     monkeypatch.chdir(tmp_path)
     assert main(["--config", str(config), "preflight", "--offline"]) == 1
     output = capsys.readouterr().out
-    assert "✔ [llm] model is set" in output
-    assert "✘ [embeddings] model is set" in output
-    assert "✘ T2S_DATA_DB_USER is set" in output
+    assert "✔ [llm] model: m" in output
+    assert "✘ [embeddings] model: missing" in output
+    assert "✘ T2S_DATA_DB_USER: missing" in output

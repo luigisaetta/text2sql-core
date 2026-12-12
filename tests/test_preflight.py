@@ -215,8 +215,8 @@ def test_missing_configuration_file_fails(tmp_path):
         tmp_path / "none.toml", tmp_path / ".env", _environment(), out, offline=True
     )
     assert code == 1
-    assert "✘ configuration file found" in out.getvalue()
-    assert "✘ settings can be loaded" in out.getvalue()
+    assert "✘ configuration file" in out.getvalue()
+    assert "✘ settings (config.toml + .env)" in out.getvalue()
 
 
 def test_invalid_toml_fails(tmp_path):
@@ -225,7 +225,7 @@ def test_invalid_toml_fails(tmp_path):
     path.write_text("[llm\nmodel = ", encoding="utf-8")
     report = Report(io.StringIO())
     assert preflight.check_files(report, path, tmp_path / ".env") is None
-    assert _statuses(report)["configuration file is valid TOML"] == FAIL
+    assert _statuses(report)["TOML syntax"] == FAIL
 
 
 def test_each_missing_value_has_its_own_line():
@@ -233,10 +233,10 @@ def test_each_missing_value_has_its_own_line():
     report = Report(io.StringIO())
     preflight.check_config(report, {"llm": {"modle": "x"}, "index": {"table_prefix": "T2S-"}})
     statuses = _statuses(report)
-    assert statuses["no unknown sections or keys"] == FAIL
-    assert statuses["[llm] model is set"] == FAIL
-    assert statuses["[llm] base_url is set"] == WARN
-    assert statuses["[embeddings] model is set"] == FAIL
+    assert statuses["sections and keys"] == FAIL
+    assert statuses["[llm] model"] == FAIL
+    assert statuses["[llm] base_url"] == WARN
+    assert statuses["[embeddings] model"] == FAIL
     assert statuses["[index] table_prefix"] == FAIL
 
 
@@ -251,11 +251,14 @@ def test_environment_checks_each_variable(tmp_path):
     )
     preflight.check_environment(report, environment)
     statuses = _statuses(report)
-    assert statuses["T2S_DATA_DB_USER is set"] == PASS
-    assert statuses["T2S_DATA_DB_PASSWORD is set"] == FAIL
-    assert statuses["T2S_DATA_DB_WALLET_DIR contains tnsnames.ora"] == FAIL
-    assert statuses["separate store user"] == WARN
-    assert statuses["T2S_LLM_API_KEY is set"] == FAIL
+    assert statuses["T2S_DATA_DB_USER"] == PASS
+    assert statuses["T2S_DATA_DB_PASSWORD"] == FAIL
+    assert statuses["T2S_DATA_DB_WALLET_DIR"] == FAIL
+    assert statuses["T2S_STORE_DB_USER"] == WARN
+    assert statuses["T2S_LLM_API_KEY"] == FAIL
+    details = {result.name: result.detail for result in report.results}
+    assert details["T2S_DATA_DB_USER"] == "reader"
+    assert details["T2S_DATA_DB_PASSWORD"] == "missing: add it to .env"
 
 
 def test_wallet_directory_with_tnsnames_passes(tmp_path):
@@ -263,7 +266,10 @@ def test_wallet_directory_with_tnsnames_passes(tmp_path):
     (tmp_path / "tnsnames.ora").write_text("", encoding="utf-8")
     report = Report(io.StringIO())
     preflight.check_environment(report, _environment(T2S_DATA_DB_WALLET_DIR=str(tmp_path)))
-    assert _statuses(report)["T2S_DATA_DB_WALLET_DIR contains tnsnames.ora"] == PASS
+    assert _statuses(report)["T2S_DATA_DB_WALLET_DIR"] == PASS
+    details = {result.name: result.detail for result in report.results}
+    assert details["T2S_DATA_DB_PASSWORD"] == "set"
+    assert details["T2S_STORE_DB_PASSWORD"] == "set"
 
 
 def test_databases_all_good():
@@ -284,7 +290,7 @@ def test_data_user_with_write_privileges_is_a_warning():
     )
     connect_to = _connector(answers, _store_answers())
     preflight.check_databases(report, _settings(), connect_to)
-    result = next(r for r in report.results if r.name == "data DB: user is read-only")
+    result = next(r for r in report.results if r.name == "data DB: read-only user")
     assert result.status == WARN
     assert "CREATE TABLE" in result.detail
     assert "INSERT on objects" in result.detail
@@ -297,8 +303,8 @@ def test_empty_schema_and_missing_index_tables():
     dimension = preflight.check_databases(report, _settings(), connect_to)
     statuses = _statuses(report)
     assert dimension is None
-    assert statuses["data DB: tables of SALES are visible"] == FAIL
-    assert statuses["store DB: index tables exist"] == WARN
+    assert statuses["data DB: tables of SALES"] == FAIL
+    assert statuses["store DB: index tables"] == WARN
     assert "init-store" in report.results[-1].detail
 
 
@@ -313,7 +319,7 @@ def test_old_database_version_and_missing_ctxapp_fail():
 
     preflight.check_databases(report, _settings(text_search=True), connect_to)
     statuses = _statuses(report)
-    assert statuses["store DB: version 23ai or later (VECTOR type)"] == FAIL
+    assert statuses["store DB: version (23ai or later, VECTOR type)"] == FAIL
     assert statuses["store DB: CTXAPP role (text_search = true)"] == FAIL
 
 
@@ -336,7 +342,7 @@ def test_models_answer_and_dimension_matches():
     embedder = BagOfWordsEmbedder()
     preflight.check_models(report, _settings(), embedder.dim, ScriptedLLM(default="OK"), embedder)
     assert report.count(FAIL) == 0
-    assert _statuses(report)["embedding size matches the index"] == PASS
+    assert _statuses(report)["embedding size vs index"] == PASS
 
 
 def test_dimension_mismatch_fails():
@@ -356,6 +362,6 @@ def test_model_error_is_a_failed_line_without_the_key():
     report = Report(out, secrets=["llm-secret"])
     preflight.check_models(report, _settings(), None, FailingLLM(), BagOfWordsEmbedder())
     statuses = _statuses(report)
-    assert statuses["LLM my-llm answers (Responses API)"] == FAIL
-    assert statuses["embedding model my-embed answers (Embeddings API)"] == PASS
+    assert statuses["LLM my-llm (Responses API)"] == FAIL
+    assert statuses["embedding model my-embed (Embeddings API)"] == PASS
     assert "llm-secret" not in out.getvalue()
