@@ -16,12 +16,14 @@ import logging
 import re
 import sys
 import textwrap
+import traceback
 from pathlib import Path
 
 from dotenv import load_dotenv
 
 from .config import RetrievalConfig, Settings, config_path, read_environment
 from .console import GREEN, RED, bar, box, paint, rule, use_color
+from .errors import explain_error
 from .evaluation import EvaluationReport, OracleQueryRunner, SQLEvaluator, load_cases
 from .factory import Components, build
 from .indexer import format_duration, load_hints, load_relations
@@ -98,8 +100,9 @@ def main(argv: list[str] | None = None) -> int:
         argv: Arguments (None = sys.argv).
 
     Returns:
-        The exit code: 0 on success, 1 if the generated SQL is not valid or a
-        preflight check failed, 2 if the configuration is missing or invalid.
+        The exit code: 0 on success, 1 if the generated SQL is not valid, a preflight
+        check or an eval case failed, 2 if the configuration is missing or invalid,
+        3 if the database or a model raised an error, 130 if interrupted.
     """
     args = build_parser().parse_args(argv)
     logging.basicConfig(
@@ -119,6 +122,30 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError) as e:
         print(f"Configuration error: {e}", file=sys.stderr)
         return 2
+    try:
+        return run_command(args, settings)
+    except KeyboardInterrupt:
+        print("\nInterrupted.", file=sys.stderr)
+        return 130
+    except Exception as e:  # one clear message instead of a traceback
+        print(explain_error(e), file=sys.stderr)
+        if args.verbose:
+            traceback.print_exc()
+        else:
+            print("  (run with -v to see the full traceback)", file=sys.stderr)
+        return 3
+
+
+def run_command(args: argparse.Namespace, settings: Settings) -> int:
+    """Build the components and run a command that needs them.
+
+    Args:
+        args: The parsed command line.
+        settings: The loaded settings.
+
+    Returns:
+        The exit code of the command.
+    """
     components = build(settings)
     try:
         if args.command == "init-store":

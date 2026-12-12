@@ -342,6 +342,7 @@ src/text2sql_core/
   preflight.py      checks configuration, databases and models, one line each
   evaluation.py     SQL test battery: executes expected and generated SQL, compares results
   console.py        boxes, bar and colors of the console output
+  errors.py         database, model and OCI errors -> one message with a hint
   cli.py, factory.py, config.py, db.py
 tests/              unit tests with in-memory fakes (no DB needed)
 tests/integration/  the SQL test battery as pytest tests (DB and models needed)

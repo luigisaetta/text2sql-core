@@ -5,6 +5,11 @@ License: MIT
 Description: Tests for the command line error handling (no DB, no LLM).
 """
 
+from types import SimpleNamespace
+
+import oracledb
+
+from text2sql_core import cli
 from text2sql_core.cli import main
 from text2sql_core.config import ENV_VARIABLES
 
@@ -39,3 +44,34 @@ def test_preflight_offline_reports_every_problem(tmp_path, capsys, monkeypatch):
     assert "✔ [llm] model: m" in output
     assert "✘ [embeddings] model: missing" in output
     assert "✘ T2S_DATA_DB_USER: missing" in output
+
+
+def test_runtime_error_is_one_message_without_traceback(tmp_path, capsys, monkeypatch):
+    """A database error while running a command gives exit code 3 and a hint, no traceback."""
+    config = tmp_path / "config.toml"
+    config.write_text(
+        '[provider]\nname = "openai"\nauth = "api_key"\n'
+        '[llm]\nmodel = "m"\n[embeddings]\nmodel = "e"\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    for name, value in (
+        ("T2S_DATA_DB_USER", "reader"),
+        ("T2S_DATA_DB_PASSWORD", "secret"),
+        ("T2S_DATA_DB_DSN", "db_high"),
+        ("T2S_API_KEY", "key"),
+    ):
+        monkeypatch.setenv(name, value)
+    monkeypatch.delenv("T2S_STORE_DB_USER", raising=False)
+
+    def failing_build(settings):
+        """Fail as a wrong password does."""
+        detail = SimpleNamespace(full_code="ORA-01017", message="ORA-01017: invalid credential")
+        raise oracledb.DatabaseError(detail)
+
+    monkeypatch.setattr(cli, "build", failing_build)
+    assert main(["--config", str(config), "init-store"]) == 3
+    error = capsys.readouterr().err
+    assert "Database error: ORA-01017: invalid credential" in error
+    assert "hint: wrong user or password" in error
+    assert "Traceback" not in error and "-v" in error

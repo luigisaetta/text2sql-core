@@ -247,6 +247,19 @@ subset.
 
 ## Troubleshooting
 
+A database or model error stops the command with a one-line message and, for the known
+causes, a hint on what to check:
+
+```text
+Database error: ORA-01017: invalid credential or not authorized; logon denied
+  hint: wrong user or password in .env, or the account is locked: run `t2s preflight`
+  (run with -v to see the full traceback)
+```
+
+Run the same command with `-v` (e.g. `uv run t2s -v index`) to see the full traceback and
+the log. Exit codes: 0 success; 1 invalid SQL, a failed preflight check or a failed eval
+case; 2 configuration missing or invalid; 3 database or model error; 130 interrupted.
+
 | Symptom | Likely cause / fix |
 |---|---|
 | a ✘ in `t2s preflight` | the line says what is missing and how to fix it |
