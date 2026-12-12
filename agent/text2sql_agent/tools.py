@@ -2,11 +2,12 @@
 Author: L. Saetta
 Date last modified: 2026-12-12
 License: MIT
-Description: The tools of the agent: describe_tables, generate_sql and execute_sql.
+Description: The tools of the agent: describe_tables, generate_sql, execute_sql, make_chart.
 
 The results are what the agent LLM reads and what the UI receives in the tool_complete
 events: execute_sql sends only the first rows to the LLM; the UI reads all of them
 from GET /queries/{query_id}. describe_tables reads only the schema index: no data.
+make_chart only checks a chart of an executed query: the UI draws it from all the rows.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from text2sql_core.config import AgentConfig
 from text2sql_core.llm import track_usage
 from text2sql_core.models import GenerationResult, TokenUsage
 
+from .charts import chart_payload
 from .results import QueryCache, StoredQuery, run_read_only
 
 # Above this number, the list of all the tables has the names only (no summaries),
@@ -192,7 +194,7 @@ def build_tools(t2sql: Text2SQL, cache: QueryCache, config: AgentConfig) -> list
         config: The [agent] settings.
 
     Returns:
-        [describe_tables, generate_sql, execute_sql] as Locus tools.
+        [describe_tables, generate_sql, execute_sql, make_chart] as Locus tools.
     """
 
     @tool(read_only=True)
@@ -237,4 +239,25 @@ def build_tools(t2sql: Text2SQL, cache: QueryCache, config: AgentConfig) -> list
         """
         return execute_payload(query_id, t2sql, cache, config)
 
-    return [describe_tables, generate_sql, execute_sql]
+    @tool(read_only=True)
+    def make_chart(
+        query_id: str, chart: str, x: str, y: str, series: str = "", title: str = ""
+    ) -> dict:
+        """Show the rows of an executed query as a chart in the application.
+
+        The chart is drawn from all the rows of the query: do not pass any data.
+
+        Args:
+            query_id: The query_id of a query already run with execute_sql, in this turn or before.
+            chart: One of bar, stacked_bar, line, area, scatter.
+            x: The column of the horizontal axis: categories, dates, or a number for scatter.
+            y: Comma-separated numeric columns to plot, all in the same unit, e.g. "REVENUE".
+            series: Optional column whose values are the series, e.g. "CHANNEL"; then one y column.
+            title: A short title, in the language of the user.
+
+        Returns:
+            The chart as checked, or an error that says what to change.
+        """
+        return chart_payload(cache, query_id, chart, x, y, series, title)
+
+    return [describe_tables, generate_sql, execute_sql, make_chart]

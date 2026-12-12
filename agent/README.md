@@ -1,8 +1,8 @@
 # SQL agent and web UI
 
 A conversational agent for the data of the schema: it **describes the tables**, **generates
-the SQL** with text2sql-core, **executes it** with the read-only user and **answers** from the
-rows, or answers directly when no tool is needed. It is built with the
+the SQL** with text2sql-core, **executes it** with the read-only user, **draws charts** of the
+results and **answers** from the rows, or answers directly when no tool is needed. It is built with the
 [Locus SDK](https://locusagents.ai/) (`Agent` + `AgentServer`) and has a Next.js web UI in
 [`ui/`](../ui). It is an application on top of the library, not part of it.
 
@@ -25,7 +25,8 @@ browser ──► Next.js (ui/)  /api/stream, /api/info, /api/queries/[id]   (ad
               ├─ agent LLM (OCI Generative AI, Responses API)
               ├─ tool describe_tables ──► schema index (all tables, a topic, or named tables)
               ├─ tool generate_sql ──► Text2SQL.generate  (retrieval, rerank, generation, EXPLAIN PLAN)
-              └─ tool execute_sql  ──► read-only data DB user (check_read_only, row limit, timeout)
+              ├─ tool execute_sql  ──► read-only data DB user (check_read_only, row limit, timeout)
+              └─ tool make_chart   ──► checks a chart of an executed query (the UI draws it)
 ```
 
 For each message the agent LLM chooses what is needed:
@@ -41,6 +42,8 @@ For each message the agent LLM chooses what is needed:
   thread stays in memory), `execute_sql` gets the `query_id` that `generate_sql` returned,
   and the answer comes from the first rows of the result.
 
+- **`make_chart`** when the user asks for a chart: see *Charts* below.
+
 If the rows clearly do not answer the question (for example a tie that repeats rows for
 every month), the agent may write one more query; at most three queries per message. The
 conversation shows the rows of the last query, the earlier ones collapsed.
@@ -48,7 +51,8 @@ conversation shows the rows of the last query, the earlier ones collapsed.
 | File | Role |
 |---|---|
 | `text2sql_agent/server.py` | builds the agent and the `AgentServer`; adds `GET /info` and `GET /queries/{id}` |
-| `text2sql_agent/tools.py` | the three tools |
+| `text2sql_agent/tools.py` | the four tools |
+| `text2sql_agent/charts.py` | the checks of a chart request against the rows of a query |
 | `text2sql_agent/results.py` | read-only execution, JSON values, the bounded cache of the queries |
 | `text2sql_agent/model.py` | the Locus model from `[provider]` and `[agent]` |
 | `text2sql_agent/usage.py` | a hook that streams the tokens of each agent model call |
@@ -56,6 +60,31 @@ conversation shows the rows of the last query, the earlier ones collapsed.
 | `../scripts/start_agent_ui.sh` | starts both |
 
 The agent prompt is `AGENT_SYSTEM` in `src/text2sql_core/prompts.py`, with the other prompts.
+
+## Charts
+
+`make_chart(query_id, chart, x, y, series, title)` names an executed query and its columns;
+**the LLM never sends the data**. The UI draws the chart from all the rows of the query
+(`GET /queries/{id}`, up to `max_rows`), so the figures on the chart are those of the
+database. The query may be one of an earlier turn: "chart these data" draws the rows the
+agent already has, with no new query.
+
+| Chart | Used for (the agent chooses when the user does not say) |
+|---|---|
+| `line` | time on the x axis; one line per series |
+| `area` | time, one series |
+| `bar` | categories compared by a measure, parts of a whole (horizontal with many or long names) |
+| `stacked_bar` | parts of a whole over time or for several wholes |
+| `scatter` | two measures against each other |
+
+`series` names a column whose values become the series (e.g. the channel of rows by channel
+and quarter); without it, every column of `y` is a series. The checks in `charts.py` reject,
+with a message the LLM reads and acts on: unknown or non numeric columns, a `series` with
+two `y` columns, repeated points (a dimension the chart ignores), more than 8 series (3 for
+`scatter`) and more than 50 bars. There is no pie chart: bars compare parts more exactly.
+
+The chart has a fixed palette of 8 colors (a series keeps its color), one y axis, a tooltip,
+a legend for two or more series, a table view and SVG / PNG downloads.
 
 ## The stream
 
@@ -72,6 +101,7 @@ conversation (answers and result tables) in the centre.
 | `tool_complete` `generate_sql` | SQL ready (or not valid) | the SQL, the tables, attempts, time, the tokens of text2sql-core |
 | `tool_start` `execute_sql` | the query starts | "Running the query" |
 | `tool_complete` `execute_sql` | rows fetched | number of rows; the UI reads all of them from `GET /queries/{id}` |
+| `tool_start` / `tool_complete` `make_chart` | the chart is checked | "Preparing the chart", then type and columns; the UI reads the rows and draws it |
 | `custom` `model_usage` | after every call of the agent LLM | the agent tokens |
 | `done` | the answer is ready | the answer (Markdown: paragraphs, headings, lists, tables, bold, code) |
 | `error` | the run failed | an error box |

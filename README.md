@@ -477,7 +477,8 @@ What improves accuracy most, roughly in order:
 `agent/` is an agent built with the [Locus SDK](https://locusagents.ai/) and served over HTTP
 by its `AgentServer`. It is conversational: it describes the available tables, and for a
 question on the data it generates the SQL with text2sql-core, executes it with the read-only
-user and answers from the rows; when no data is needed it answers directly. Every step is
+user and answers from the rows, and draws charts of the results; when no data is needed it
+answers directly. Every step is
 streamed (server-sent events), the tokens of text2sql-core and of the agent are counted per
 question, and follow-up questions keep the context. `ui/` is a Next.js web UI for it: the
 conversation and the data in the centre, the progress and the SQL in a panel on the left.
@@ -524,7 +525,7 @@ tests/              unit tests with in-memory fakes (no DB needed)
 tests/integration/  the SQL test battery as pytest tests (DB and models needed)
 examples/           SH test battery (English, Italian), file formats, library example
 docs/               in-depth notes (errors and retries, eval results, hints)
-agent/              SQL agent: Locus Agent + AgentServer (describe, generate, execute)
+agent/              SQL agent: Locus Agent + AgentServer (describe, generate, execute, chart)
 ui/                 Next.js web UI of the agent
 scripts/            start_agent_ui.sh: starts the agent server and the UI
 sql/                example setup of the DB users

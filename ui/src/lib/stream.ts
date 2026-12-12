@@ -2,6 +2,9 @@
 import {
   addTokens,
   currentQuery,
+  type ChartSpec,
+  type ChartStep,
+  type ChartType,
   type DescribeStep,
   type Query,
   type Rows,
@@ -81,6 +84,27 @@ function updateDescribe(turn: Turn, change: (step: DescribeStep) => DescribeStep
   return { ...turn, steps };
 }
 
+/** Replace the last chart of the turn with the result of change. */
+function updateChart(turn: Turn, change: (chart: ChartStep) => ChartStep): Turn {
+  if (turn.charts.length === 0) return turn;
+  const charts = [...turn.charts];
+  charts[charts.length - 1] = change(charts[charts.length - 1]);
+  return { ...turn, charts };
+}
+
+/** The chart in a make_chart result. */
+function chartSpec(result: Record<string, unknown>): ChartSpec {
+  return {
+    queryId: String(result.query_id ?? ""),
+    chart: result.chart as ChartType,
+    x: String(result.x ?? ""),
+    y: (result.y as string[]) ?? [],
+    series: (result.series as string | null) ?? null,
+    title: String(result.title ?? ""),
+    truncated: result.truncated === true,
+  };
+}
+
 /** The tokens text2sql-core reports in a tool result. */
 function toolTokens(result: Record<string, unknown> | null): Tokens {
   const usage = (result?.usage ?? {}) as Record<string, unknown>;
@@ -104,6 +128,15 @@ export function applyEvent(turn: Turn, event: AgentEvent): Turn {
           requested: String(args.tables ?? "") || undefined,
         };
         return { ...turn, steps: [...turn.steps, { kind: "describe", describe }] };
+      }
+      if (event.tool === "make_chart") {
+        const chart: ChartStep = { status: "running", requested: String(args.chart ?? "") || undefined };
+        const index = turn.charts.length;
+        return {
+          ...turn,
+          charts: [...turn.charts, chart],
+          steps: [...turn.steps, { kind: "chart", chart: index }],
+        };
       }
       if (event.tool === "generate_sql") {
         // a new query: the earlier ones stay in the turn
@@ -151,6 +184,12 @@ export function applyEvent(turn: Turn, event: AgentEvent): Turn {
   }
 }
 
+/** Attach the rows read from GET /queries/{id} to a chart of the turn. */
+export function attachChartRows(turn: Turn, index: number, rows: Rows): Turn {
+  const charts = turn.charts.map((chart, i) => (i === index ? { ...chart, rows } : chart));
+  return { ...turn, charts };
+}
+
 /** Attach the rows read from GET /queries/{id} to the query with that id. */
 export function attachRows(turn: Turn, queryId: string, rows: Rows): Turn {
   const queries = turn.queries.map((query) =>
@@ -173,6 +212,13 @@ function applyToolResult(turn: Turn, event: AgentEvent): Turn {
       missing: (result?.missing as string[]) ?? [],
     }));
     return { ...updated, sqlTokens: addTokens(turn.sqlTokens, toolTokens(result)) };
+  }
+  if (event.tool === "make_chart") {
+    return updateChart(turn, (chart) =>
+      error || !result
+        ? { ...chart, status: "failed", error: error ?? "no chart" }
+        : { ...chart, status: "done", spec: chartSpec(result) },
+    );
   }
   if (event.tool === "generate_sql") {
     const tokens = toolTokens(result);
@@ -221,9 +267,11 @@ function finish(turn: Turn): Turn {
       ? { ...step, describe: { ...step.describe, status: close(step.describe.status) } }
       : step,
   );
+  const charts = turn.charts.map((chart) => ({ ...chart, status: close(chart.status) }));
   return {
     ...turn,
     queries,
+    charts,
     steps,
     finished: true,
     answering: false,

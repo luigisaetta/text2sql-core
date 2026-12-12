@@ -25,9 +25,18 @@ const EXECUTE: Record<StepStatus, string> = {
   skipped: "Query not run",
 };
 
+const CHART: Record<StepStatus, string> = {
+  pending: "Draw the chart",
+  running: "Preparing the chart…",
+  done: "Chart ready",
+  failed: "Chart not drawn",
+  skipped: "Chart not drawn",
+};
+
 /** The status of one step of the turn. */
 export function stepStatus(turn: Turn, step: Step): StepStatus {
   if (step.kind === "describe") return step.describe.status;
+  if (step.kind === "chart") return turn.charts[step.chart].status;
   const query = turn.queries[step.query];
   return step.kind === "generate" ? query.sqlStep.status : query.execStep.status;
 }
@@ -36,6 +45,7 @@ export function stepStatus(turn: Turn, step: Step): StepStatus {
 export function stepTitle(turn: Turn, step: Step): string {
   const status = stepStatus(turn, step);
   if (step.kind === "describe") return DESCRIBE[status];
+  if (step.kind === "chart") return CHART[status];
   const title = (step.kind === "generate" ? GENERATE : EXECUTE)[status];
   return turn.queries.length > 1 ? `${title} (query ${step.query + 1})` : title;
 }

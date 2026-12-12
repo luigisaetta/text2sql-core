@@ -65,16 +65,40 @@ export interface DescribeStep {
   error?: string;
 }
 
-/** One action of the agent, in order: generate and execute point at turn.queries. */
+export type ChartType = "bar" | "stacked_bar" | "line" | "area" | "scatter";
+
+/** A chart as checked by make_chart: columns of the rows of an executed query. */
+export interface ChartSpec {
+  queryId: string;
+  chart: ChartType;
+  x: string;
+  y: string[];
+  series: string | null;
+  title: string;
+  truncated: boolean;
+}
+
+/** A chart the agent asked for; its rows come from GET /queries/{id}. */
+export interface ChartStep {
+  status: StepStatus;
+  requested?: string; // the chart type the agent asked for
+  spec?: ChartSpec;
+  rows?: Rows;
+  error?: string;
+}
+
+/** One action of the agent, in order: the indexes point at turn.queries or turn.charts. */
 export type Step =
   | { kind: "describe"; describe: DescribeStep }
   | { kind: "generate"; query: number }
-  | { kind: "execute"; query: number };
+  | { kind: "execute"; query: number }
+  | { kind: "chart"; chart: number };
 
 export interface Turn {
   id: string;
   question: string;
   queries: Query[]; // in order of generation
+  charts: ChartStep[]; // in order of request
   steps: Step[]; // every action of the agent, in order (shown in the activity panel)
   answer: string;
   answering: boolean;
@@ -98,6 +122,7 @@ export function newTurn(question: string): Turn {
     id: crypto.randomUUID(),
     question,
     queries: [],
+    charts: [],
     steps: [],
     answer: "",
     answering: false,

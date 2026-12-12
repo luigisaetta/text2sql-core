@@ -1,8 +1,12 @@
 "use client";
 import type { Rows } from "@/lib/types";
 
-function format(value: unknown): string {
+// Years and ids read wrong with a thousands separator ("2,001"): shown as they are.
+const PLAIN_NUMBER = /(YEAR|ANNO|_ID$|^ID$)/i;
+
+function format(value: unknown, column = ""): string {
   if (value === null || value === undefined) return "—";
+  if (typeof value === "number" && Number.isInteger(value) && PLAIN_NUMBER.test(column)) return String(value);
   if (typeof value === "number") {
     return Number.isInteger(value)
       ? value.toLocaleString()
@@ -54,7 +58,7 @@ export function ResultTable({ data }: { data: Rows }) {
               <tr key={i} className="hover:bg-indigo-50/40">
                 {row.map((value, j) => (
                   <td key={j} className={`px-3 py-1.5 whitespace-nowrap ${typeof value === "number" ? "text-right tabular-nums" : ""}`}>
-                    {format(value)}
+                    {format(value, data.columns[j])}
                   </td>
                 ))}
               </tr>

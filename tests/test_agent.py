@@ -15,9 +15,15 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 from locus.testing import FunctionModel, text, tool_call
-from text2sql_agent import tools
+from text2sql_agent import charts, tools
 from text2sql_agent.model import agent_model_name, build_model
-from text2sql_agent.results import QueryCache, StoredQuery, run_read_only, to_json_value
+from text2sql_agent.results import (
+    QueryCache,
+    QueryRows,
+    StoredQuery,
+    run_read_only,
+    to_json_value,
+)
 from text2sql_agent.server import API_KEY_VARIABLE, create_app
 from text2sql_agent.usage import USAGE_EVENT, usage_fields
 
@@ -426,3 +432,109 @@ def test_describe_tables_through_the_agent_runs_no_query(monkeypatch):
         assert [t["name"] for t in named["tables"]] == ["SALES", "TIMES"]
         assert events[-1]["message"] == "There are three tables."
         assert t2sql.data_pool.acquired == 0
+
+
+QUARTERS = QueryRows(
+    ["CHANNEL", "QUARTER", "REVENUE", "UNITS"],
+    [
+        ["Internet", "2001-Q1", 10.5, 3],
+        ["Internet", "2001-Q2", 12.0, 4],
+        ["Partners", "2001-Q1", 20.0, 5],
+        ["Partners", "2001-Q2", None, 6],
+    ],
+    truncated=False,
+)
+
+
+def executed(rows=QUARTERS):
+    """Return a cache with one executed query, and its id."""
+    cache = QueryCache()
+    query_id = cache.put(StoredQuery("q", SQL, ["SALES"], result=rows))
+    return cache, query_id
+
+
+def test_chart_names_the_columns_as_in_the_result():
+    """Column names are matched without case; y becomes a list."""
+    cache, query_id = executed()
+    payload = charts.chart_payload(
+        cache, query_id, "Line", "quarter", "revenue", series="channel", title=" Revenue "
+    )
+    assert payload["chart"] == "line"
+    assert (payload["x"], payload["y"], payload["series"]) == ("QUARTER", ["REVENUE"], "CHANNEL")
+    assert payload["title"] == "Revenue"
+    assert payload["points"] == 4
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        (("pie", "QUARTER", "REVENUE"), "chart must be one of"),
+        (("bar", "MONTH", "REVENUE"), "no column 'MONTH'"),
+        (("bar", "QUARTER", "CHANNEL"), "CHANNEL is not numeric"),
+        (("bar", "QUARTER", "REVENUE"), "appears in more than one row"),
+        (("scatter", "QUARTER", "REVENUE"), "numeric x column"),
+    ],
+)
+def test_chart_rejects_what_does_not_fit_the_rows(args, message):
+    """Wrong type, unknown or text columns and repeated points are errors for the LLM."""
+    cache, query_id = executed()
+    with pytest.raises(ValueError, match=message):
+        charts.chart_payload(cache, query_id, *args)
+
+
+def test_chart_with_a_series_takes_one_measure():
+    """A series column and two y columns would mix the encodings."""
+    cache, query_id = executed()
+    with pytest.raises(ValueError, match="y takes one column"):
+        charts.chart_payload(cache, query_id, "bar", "QUARTER", "REVENUE, UNITS", "CHANNEL")
+
+
+def test_chart_limits_the_series_and_the_bars(monkeypatch):
+    """Too many series or bars cannot be read: the LLM must filter or aggregate."""
+    cache, query_id = executed()
+    monkeypatch.setattr(charts, "MAX_SERIES", 1)
+    with pytest.raises(ValueError, match="2 series"):
+        charts.chart_payload(cache, query_id, "line", "QUARTER", "REVENUE", "CHANNEL")
+    monkeypatch.setattr(charts, "MAX_SERIES", 8)
+    monkeypatch.setattr(charts, "MAX_BARS", 1)
+    with pytest.raises(ValueError, match="2 bars"):
+        charts.chart_payload(cache, query_id, "bar", "QUARTER", "REVENUE", "CHANNEL")
+
+
+def test_chart_needs_an_executed_query():
+    """A generated but not executed query, or an unknown id, has no rows to draw."""
+    cache = QueryCache()
+    query_id = cache.put(StoredQuery("q", SQL))
+    for unknown in (query_id, "made-up"):
+        with pytest.raises(ValueError, match="call execute_sql first"):
+            charts.chart_payload(cache, unknown, "bar", "X", "Y")
+
+
+def charting_agent(messages, tools_offered):
+    """Generate, execute, chart the rows, then answer."""
+    tool_messages = [m for m in messages if m.role == "tool"]
+    if not tool_messages:
+        return tool_call("generate_sql", question="Sales by country")
+    query_id = json.loads(tool_messages[0].content)["query_id"]
+    if len(tool_messages) == 1:
+        return tool_call("execute_sql", query_id=query_id)
+    if len(tool_messages) == 2:
+        return tool_call("make_chart", query_id=query_id, chart="bar", x="country", y="amount")
+    return text("Spain leads.")
+
+
+def test_stream_reports_the_chart(monkeypatch):
+    """make_chart sends the checked chart to the UI; its rows come from /queries."""
+    monkeypatch.delenv(API_KEY_VARIABLE, raising=False)
+    app = create_app(FakeText2SQL(ROWS), FunctionModel(charting_agent))
+    with TestClient(app) as client:
+        events = stream_events(client, "Chart the sales by country")
+        done = next(e for e in events if e["type"] == "tool_complete" and e["tool"] == "make_chart")
+        assert not done["error"]
+        chart = json.loads(done["result"])
+        assert (chart["chart"], chart["x"], chart["y"]) == ("bar", "COUNTRY", ["AMOUNT"])
+        assert client.get(f"/queries/{chart['query_id']}").json()["columns"] == [
+            "COUNTRY",
+            "AMOUNT",
+        ]
+        assert events[-1]["message"] == "Spain leads."

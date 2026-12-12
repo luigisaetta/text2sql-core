@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef } from "react";
 import { answerStatus, answerTitle, stepStatus, stepTitle } from "@/lib/progress";
-import type { DescribeStep, Query, Step, Turn } from "@/lib/types";
+import type { ChartStep, DescribeStep, Query, Step, Turn } from "@/lib/types";
 import { SqlBlock } from "./SqlBlock";
 import { StepRow } from "./StepRow";
 
@@ -66,8 +66,27 @@ function executeDetail(query: Query) {
   return null;
 }
 
+function chartDetail(chart: ChartStep) {
+  if (chart.status === "failed") return <span className="text-rose-600">{chart.error}</span>;
+  const spec = chart.spec;
+  if (!spec) return chart.requested ? <>Type: {chart.requested.replace("_", " ")}</> : null;
+  return (
+    <span className="flex flex-wrap items-center gap-1">
+      <span>{spec.chart.replace("_", " ")} ·</span>
+      <span>x</span> <Chips names={[spec.x]} />
+      <span>y</span> <Chips names={spec.y} />
+      {spec.series && (
+        <>
+          <span>series</span> <Chips names={[spec.series]} />
+        </>
+      )}
+    </span>
+  );
+}
+
 function stepDetail(turn: Turn, step: Step) {
   if (step.kind === "describe") return describeDetail(step.describe);
+  if (step.kind === "chart") return chartDetail(turn.charts[step.chart]);
   const query = turn.queries[step.query];
   return step.kind === "generate" ? generateDetail(turn, query) : executeDetail(query);
 }

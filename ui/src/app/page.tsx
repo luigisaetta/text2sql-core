@@ -4,7 +4,7 @@ import { ActivityPanel } from "@/components/ActivityPanel";
 import { Database, Send, Stop } from "@/components/icons";
 import { TurnCard } from "@/components/TurnCard";
 import { SAMPLE_QUESTIONS } from "@/lib/samples";
-import { applyEvent, attachRows, readEvents } from "@/lib/stream";
+import { applyEvent, attachChartRows, attachRows, readEvents } from "@/lib/stream";
 import { addTokens, newTurn, NO_TOKENS, type AgentInfo, type Rows, type Turn } from "@/lib/types";
 
 export default function Home() {
@@ -32,12 +32,22 @@ export default function Home() {
   const update = (id: string, change: (turn: Turn) => Turn) =>
     setTurns((all) => all.map((turn) => (turn.id === id ? change(turn) : turn)));
 
-  const loadRows = async (id: string, queryId: string) => {
+  const fetchRows = async (queryId: string): Promise<Rows | null> => {
     const response = await fetch(`/api/queries/${queryId}`);
-    if (!response.ok) return;
+    if (!response.ok) return null;
     const data = await response.json();
-    const rows: Rows = { columns: data.columns, rows: data.rows, truncated: data.truncated };
-    update(id, (turn) => attachRows(turn, queryId, rows));
+    return { columns: data.columns, rows: data.rows, truncated: data.truncated };
+  };
+
+  const loadRows = async (id: string, queryId: string) => {
+    const rows = await fetchRows(queryId);
+    if (rows) update(id, (turn) => attachRows(turn, queryId, rows));
+  };
+
+  // a chart may draw the rows of a query of an earlier turn: they are read again
+  const loadChartRows = async (id: string, index: number, queryId: string) => {
+    const rows = await fetchRows(queryId);
+    if (rows) update(id, (turn) => attachChartRows(turn, index, rows));
   };
 
   const ask = async (question: string) => {
@@ -61,12 +71,15 @@ export default function Home() {
         const detail = await response.text();
         throw new Error(detail || `HTTP ${response.status}`);
       }
+      let charts = 0;
       for await (const event of readEvents(response)) {
         update(turn.id, (current) => applyEvent(current, event));
-        if (event.type === "tool_complete" && event.tool === "execute_sql" && !event.error) {
-          const result = typeof event.result === "string" ? JSON.parse(event.result) : event.result;
-          if (result?.query_id) void loadRows(turn.id, result.query_id);
-        }
+        if (event.type === "tool_start" && event.tool === "make_chart") charts += 1;
+        if (event.type !== "tool_complete" || event.error) continue;
+        const result = typeof event.result === "string" ? JSON.parse(event.result) : event.result;
+        if (!result?.query_id) continue;
+        if (event.tool === "execute_sql") void loadRows(turn.id, result.query_id);
+        if (event.tool === "make_chart") void loadChartRows(turn.id, charts - 1, result.query_id);
       }
       update(turn.id, (current) => (current.finished ? current : applyEvent(current, { type: "done" })));
     } catch (error) {

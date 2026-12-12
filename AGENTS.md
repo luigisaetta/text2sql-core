@@ -71,7 +71,8 @@ def find_tables(question: str, k: int = 10) -> list[str]:
 - Formatting and lint with **ruff** (`ruff format`, `ruff check`); line length 100.
 - Keep dependencies minimal: discuss before adding a new one. No LangChain.
   The SQL agent in `agent/` uses the **Locus SDK** (`locus-sdk`, uv group `agent`): its
-  dependencies are not dependencies of the library. The web UI in `ui/` is Next.js (npm).
+  dependencies are not dependencies of the library. The web UI in `ui/` is Next.js (npm),
+  with Recharts for the charts.
 - All prompts live in `src/text2sql_core/prompts.py`.
 - Only **LLM and embedding models accessible via API** are supported. Two providers are
   built in, **OCI Generative AI** and **OpenAI**, with one SDK client shared by the LLM
