@@ -134,11 +134,20 @@ def run_index(components: Components, owner: str, args: argparse.Namespace) -> i
     hints = load_hints(args.hints) if args.hints else None
     relations = load_relations(args.relations) if args.relations else None
     indexer = components.indexer(owner, args.include, args.exclude, args.views, args.samples)
-    report = indexer.run(hints, relations, force=args.force)
-    print(report)
+    print(f"Indexing schema {owner}: phase 1, run it again whenever the schema changes.")
+    report = indexer.run(hints, relations, force=args.force, progress=_print_now)
     for name, error in report.failed.items():
         print(f"  FAILED {name}: {error}", file=sys.stderr)
     return 0
+
+
+def _print_now(line: str) -> None:
+    """Print a progress line at once, even when the output is piped.
+
+    Args:
+        line: The progress line.
+    """
+    print(line, flush=True)
 
 
 def run_load_examples(components: Components, owner: str, path: Path) -> int:

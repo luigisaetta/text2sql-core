@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import json
 import logging
+import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -19,6 +21,12 @@ from .prompts import TABLE_SUMMARY_SYSTEM, TABLE_SUMMARY_USER
 from .store import SchemaStore
 
 log = logging.getLogger(__name__)
+
+# receives one line of progress for the user (e.g. print); None means silent
+Progress = Callable[[str], None]
+
+# longest table name used to align the per-table progress lines
+NAME_WIDTH = 30
 
 
 @dataclass
@@ -136,6 +144,7 @@ class SchemaIndexer:
         hints: dict[str, str] | None = None,
         relations: list[ForeignKey] | None = None,
         force: bool = False,
+        progress: Progress | None = None,
     ) -> IndexReport:
         """Index the schema: only new or changed tables; dropped tables are removed.
 
@@ -143,32 +152,95 @@ class SchemaIndexer:
             hints: Table name -> business hints.
             relations: Logical relations to add to the declared foreign keys.
             force: Re-index every table, even if unchanged.
+            progress: Receives a line for each step and each table; None is silent.
 
         Returns:
             The report of the run.
         """
+        say = progress or _silent
+        start = time.perf_counter()
         owner = self.reader.owner
+
+        say(f"[1/4] Reading the data dictionary of {owner} ...")
         tables = self.reader.read_schema()
         apply_metadata(tables, hints, relations)
+        say(f"      {_describe_schema(tables)} ({format_duration(time.perf_counter() - start)})")
 
+        say("[2/4] Comparing with the index ...")
         report = IndexReport()
         stored = self.store.get_fingerprints(owner)
+        to_index = []
         for table in tables:
             if not force and stored.get(table.name) == table.fingerprint():
                 report.unchanged.append(table.name)
-                continue
+            else:
+                to_index.append(table)
+        current = {t.name for t in tables}
+        report.deleted = sorted(set(stored) - current)
+        say(
+            f"      {len(to_index)} to index, {len(report.unchanged)} unchanged, "
+            f"{len(report.deleted)} to remove"
+        )
+
+        say(self._summary_step_title(len(to_index)))
+        self._index_tables(owner, to_index, report, say)
+
+        say("[4/4] Removing dropped tables ...")
+        self.store.delete(owner, report.deleted)
+        say(f"      {', '.join(report.deleted) if report.deleted else 'none'}")
+
+        say(f"Done in {format_duration(time.perf_counter() - start)}: {report}")
+        log.info("Index run completed: %s", report)
+        return report
+
+    def _summary_step_title(self, count: int) -> str:
+        """Title of step 3, saying which models work on how many tables.
+
+        Args:
+            count: Number of tables to index.
+
+        Returns:
+            The progress line.
+        """
+        if count == 0:
+            return "[3/4] Summarizing and embedding: nothing to do, the index is up to date"
+        samples = ", with sample rows" if self.use_samples else ""
+        return (
+            f"[3/4] Summarizing (LLM) and embedding {count} tables{samples}; "
+            "this is the longest step ..."
+        )
+
+    def _index_tables(
+        self, owner: str, tables: list[TableInfo], report: IndexReport, say: Progress
+    ) -> None:
+        """Index the tables one by one, with a progress line and an estimate of the time left.
+
+        Args:
+            owner: Schema owner.
+            tables: The tables to index.
+            report: Updated with the indexed and failed tables.
+            say: Receives the progress lines.
+        """
+        start = time.perf_counter()
+        width = min(NAME_WIDTH, max((len(t.name) for t in tables), default=0))
+        for position, table in enumerate(tables, start=1):
+            table_start = time.perf_counter()
             try:
                 self._index_table(owner, table)
                 report.indexed.append(table.name)
+                outcome = "✔"
             except Exception as e:  # one bad table must not stop the whole run
                 log.error("Failed to index %s: %s", table.name, e)
                 report.failed[table.name] = str(e)
-
-        current = {t.name for t in tables}
-        report.deleted = sorted(set(stored) - current)
-        self.store.delete(owner, report.deleted)
-        log.info("Index run completed: %s", report)
-        return report
+                outcome = f"✘ {e}"
+            elapsed = time.perf_counter() - start
+            took = format_duration(time.perf_counter() - table_start)
+            line = f"      [{position}/{len(tables)}] {table.name:<{width}} {outcome} ({took})"
+            remaining = len(tables) - position
+            if remaining:
+                left = format_duration(elapsed / position * remaining)
+                line += f"  about {left} left"
+            say(line)
 
     def summarize(self, table: TableInfo) -> str:
         """Ask the LLM for a short description of the table.
@@ -203,7 +275,54 @@ class SchemaIndexer:
         summary = self.summarize(table)
         embedding = self.embedder.embed([embedding_text(table, summary)])[0]
         self.store.upsert(owner, table, summary, embedding)
-        log.info("Indexed %s", table.name)
+        log.debug("Indexed %s", table.name)
+
+
+def _silent(line: str) -> None:
+    """Discard a progress line (used when no progress function is given).
+
+    Args:
+        line: The progress line.
+    """
+
+
+def _describe_schema(tables: list[TableInfo]) -> str:
+    """Describe what was read from the dictionary, for the progress output.
+
+    Args:
+        tables: The tables (and views) read.
+
+    Returns:
+        Counts of tables, views, columns and foreign keys.
+    """
+    views = sum(1 for t in tables if t.is_view)
+    columns = sum(len(t.columns) for t in tables)
+    foreign_keys = sum(len(t.foreign_keys) for t in tables)
+    text = f"{len(tables) - views} tables"
+    if views:
+        text += f", {views} views"
+    return f"{text}, {columns} columns, {foreign_keys} foreign keys"
+
+
+def format_duration(seconds: float) -> str:
+    """Format a duration for people: 0.4s, 12s, 3m 05s, 1h 02m.
+
+    Args:
+        seconds: The duration.
+
+    Returns:
+        The short text.
+    """
+    if seconds < 10:
+        return f"{seconds:.1f}s"
+    total = round(seconds)
+    if total < 60:
+        return f"{total}s"
+    minutes, secs = divmod(total, 60)
+    if minutes < 60:
+        return f"{minutes}m {secs:02d}s"
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours}h {minutes:02d}m"
 
 
 def embedding_text(table: TableInfo, summary: str) -> str:

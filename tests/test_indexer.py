@@ -5,7 +5,7 @@ License: MIT
 Description: Tests for incremental indexing, pruning, error isolation, hints and relations.
 """
 
-from text2sql_core.indexer import SchemaIndexer, apply_metadata
+from text2sql_core.indexer import SchemaIndexer, apply_metadata, format_duration
 from text2sql_core.models import ForeignKey
 
 from .fakes import BagOfWordsEmbedder, InMemoryStore, ScriptedLLM
@@ -96,3 +96,49 @@ def test_logical_relations_and_hints(sales_schema):
     apply_metadata(sales_schema, {"PRODUCTS": "Catalog"}, [rel])
     assert rel in sales_schema[4].foreign_keys
     assert sales_schema[3].hints == "Catalog"
+
+
+def test_progress_reports_each_step_and_table(sales_schema):
+    """Each step and each table get a progress line; the second run has nothing to do."""
+    indexer = SchemaIndexer(
+        FakeReader(sales_schema), InMemoryStore(), ScriptedLLM(), BagOfWordsEmbedder()
+    )
+    lines = []
+    indexer.run(progress=lines.append)
+
+    text = "\n".join(lines)
+    for step in ("[1/4]", "[2/4]", "[3/4]", "[4/4]"):
+        assert step in text
+    assert "5 to index, 0 unchanged, 0 to remove" in text
+    assert sum("✔" in line for line in lines) == 5
+    assert "[5/5] " in text and "left" in text
+    assert lines[-1].startswith("Done in ")
+
+    lines.clear()
+    indexer.run(progress=lines.append)
+    assert any("nothing to do" in line for line in lines)
+
+
+def test_progress_shows_a_failed_table(sales_schema):
+    """A failing table is marked with ✘ and its error."""
+
+    class FailingLLM(ScriptedLLM):
+        """LLM that always fails."""
+
+        def complete(self, messages):
+            """Fail."""
+            raise RuntimeError("boom")
+
+    lines = []
+    SchemaIndexer(
+        FakeReader(sales_schema[:1]), InMemoryStore(), FailingLLM(), BagOfWordsEmbedder()
+    ).run(progress=lines.append)
+    assert any("✘ boom" in line for line in lines)
+
+
+def test_format_duration():
+    """Durations are short and readable."""
+    assert format_duration(0.42) == "0.4s"
+    assert format_duration(12.4) == "12s"
+    assert format_duration(185) == "3m 05s"
+    assert format_duration(3720) == "1h 02m"

@@ -182,6 +182,23 @@ uv run t2s index                                        # later runs: only chang
 uv run t2s load-examples examples/few_shot.json         # optional few-shot examples
 ```
 
+`t2s index` prints each step and, for the longest one (LLM summary and embedding of each
+table), a line per table with an estimate of the time left:
+
+```text
+[1/4] Reading the data dictionary of SH ...
+      9 tables, 137 columns, 10 foreign keys (0.5s)
+[2/4] Comparing with the index ...
+      9 to index, 0 unchanged, 0 to remove
+[3/4] Summarizing (LLM) and embedding 9 tables; this is the longest step ...
+      [1/9] CHANNELS                   ✔ (4.2s)  about 33s left
+      ...
+      [9/9] TIMES                      ✔ (4.2s)
+[4/4] Removing dropped tables ...
+      none
+Done in 36s: indexed=9 unchanged=0 deleted=0 failed=0
+```
+
 Phase 2, online: at every question.
 
 ```bash
