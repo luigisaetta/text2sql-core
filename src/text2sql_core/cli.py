@@ -2,7 +2,7 @@
 Author: L. Saetta
 Date last modified: 2026-12-12
 License: MIT
-Description: Command line: t2s init-store | index | load-examples | schema | sql
+Description: Command line: t2s preflight | init-store | index | load-examples | schema | sql
 
 No command executes the generated SQL. Settings come from config.toml, secrets from .env.
 """
@@ -17,10 +17,11 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from .config import Settings
+from .config import Settings, config_path, read_environment
 from .factory import Components, build
 from .indexer import load_hints, load_relations
 from .models import render_schema
+from .preflight import run_preflight
 
 DESCRIPTION = "Index an Oracle schema and generate validated SQL. No command executes the SQL."
 
@@ -39,6 +40,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="configuration file (default: $T2S_CONFIG or ./config.toml); secrets come from .env",
     )
     commands = parser.add_subparsers(dest="command", required=True)
+
+    preflight = commands.add_parser(
+        "preflight", help="check configuration, databases and models, one line per requirement"
+    )
+    preflight.add_argument(
+        "--offline", action="store_true", help="check only the configuration files"
+    )
 
     commands.add_parser("init-store", help="create the index tables in the store schema")
 
@@ -74,8 +82,8 @@ def main(argv: list[str] | None = None) -> int:
         argv: Arguments (None = sys.argv).
 
     Returns:
-        The exit code: 0 on success, 1 if the generated SQL is not valid,
-        2 if the configuration is missing or invalid.
+        The exit code: 0 on success, 1 if the generated SQL is not valid or a
+        preflight check failed, 2 if the configuration is missing or invalid.
     """
     args = build_parser().parse_args(argv)
     logging.basicConfig(
@@ -83,7 +91,13 @@ def main(argv: list[str] | None = None) -> int:
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
     # secrets from .env in the current directory, like config.toml
-    load_dotenv(Path.cwd() / ".env")
+    env_file = Path.cwd() / ".env"
+    load_dotenv(env_file)
+    if args.command == "preflight":
+        # checks the configuration itself, so it runs before Settings.load
+        return run_preflight(
+            config_path(args.config), env_file, read_environment(), sys.stdout, args.offline
+        )
     try:
         settings = Settings.load(args.config)
     except (OSError, ValueError) as e:

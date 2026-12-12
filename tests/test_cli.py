@@ -6,6 +6,7 @@ Description: Tests for the command line error handling (no DB, no LLM).
 """
 
 from text2sql_core.cli import main
+from text2sql_core.config import ENV_VARIABLES
 
 
 def test_missing_config_file(tmp_path, capsys):
@@ -24,3 +25,17 @@ def test_incomplete_config(tmp_path, capsys, monkeypatch):
     assert main(["--config", str(config), "schema", "x"]) == 2
     error = capsys.readouterr().err
     assert "T2S_DATA_DB_USER" in error and "T2S_DATA_DB_PASSWORD" in error
+
+
+def test_preflight_offline_reports_every_problem(tmp_path, capsys, monkeypatch):
+    """The preflight runs before loading the settings and lists each problem."""
+    config = tmp_path / "config.toml"
+    config.write_text('[llm]\nmodel = "m"\n', encoding="utf-8")
+    for name in ENV_VARIABLES:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.chdir(tmp_path)
+    assert main(["--config", str(config), "preflight", "--offline"]) == 1
+    output = capsys.readouterr().out
+    assert "✔ [llm] model is set" in output
+    assert "✘ [embeddings] model is set" in output
+    assert "✘ T2S_DATA_DB_USER is set" in output

@@ -131,15 +131,27 @@ model = "..."
 Optional: `[index] schema_owner` if the tables to index are not owned by the reader
 user. Unknown keys are rejected, so typos are reported. Every key is commented in the file.
 
-Check the configuration (it fails fast, with the list of what is missing):
+Check everything with the **preflight**: one line per requirement, with a green ✔, a red
+✘ (must be fixed) or a yellow ! (works, but check it):
 
 ```bash
-uv run t2s schema "test"
+uv run t2s preflight --offline   # only config.toml and .env
+uv run t2s preflight             # also databases and models
 ```
 
-`Configuration error: ...` means something is missing in `.env` or wrong in
-`config.toml`. Any other error means the configuration is read and the problem is the
-connection (see [Troubleshooting](#troubleshooting)).
+| Section | What is checked |
+|---|---|
+| Files | `.env` and `config.toml` exist, `config.toml` is valid TOML |
+| config.toml | no unknown keys, `[llm] model`, `[llm] base_url`, `[embeddings] model`, valid `table_prefix` and `schema_owner` |
+| .env | user, password and DSN of each DB user, wallet directory with `tnsnames.ora`, separate store user, API keys |
+| Settings | the settings load as for the other commands |
+| Database | both connections; the data user sees the schema and is read-only (best effort: direct grants); the store DB is 23ai or later, the index tables exist (or can be created), the schema is indexed, few-shot examples; `CTXAPP` if `text_search = true` |
+| Models | one short request to the LLM (Responses API) and one to the embedding model (Embeddings API); the embedding size matches the vectors already in the index |
+
+The exit code is 0 when nothing failed (warnings allowed), 1 otherwise. Secrets are never
+printed. Without `--offline` the preflight makes one tiny LLM call and one embedding call.
+On a new installation some warnings are expected until phase 1 is done ("run t2s
+init-store", "run t2s index").
 
 ## 5. First run
 
@@ -149,6 +161,9 @@ Phase 2, online: steps 4-5.
 
 ```bash
 # --- phase 1: indexing ---
+# 0. check configuration, databases and models
+uv run t2s preflight
+
 # 1. create the index tables in the store schema (idempotent)
 uv run t2s init-store
 
@@ -195,6 +210,7 @@ subset.
 
 | Symptom | Likely cause / fix |
 |---|---|
+| a ✘ in `t2s preflight` | the line says what is missing and how to fix it |
 | `Configuration error: Missing settings ...` | the listed values are empty (in `.env` or `config.toml`, as written in the message); check that `.env` is in the directory you run `t2s` from |
 | `Configuration error: Unknown keys in [...]` | typo in `config.toml`, or a key that belongs in `.env` |
 | `Configuration error: [Errno 2] ... config.toml` | not in the project directory: `cd` there or use `--config` |

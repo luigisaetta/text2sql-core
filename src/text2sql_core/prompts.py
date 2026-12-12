@@ -51,3 +51,6 @@ SQL_EXAMPLES_HEADER = "Examples of questions and correct SQL for this database:"
 SQL_RETRY = """The query is not valid:
 {error}
 Fix it and return the corrected query in a single ```sql code block."""
+
+# preflight: the shortest possible request, to check that the LLM endpoint answers
+PREFLIGHT_PROMPT = "Reply with the single word OK."

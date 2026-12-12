@@ -98,6 +98,22 @@ def text_query(question: str) -> str | None:
     return " ACCUM ".join("{" + w + "}" for w in unique_words)
 
 
+def store_table_names(prefix: str) -> tuple[str, str]:
+    """Return the names of the index table and of the examples table.
+
+    Args:
+        prefix: Prefix of the index table names, e.g. "T2S_".
+
+    Returns:
+        (index table, examples table).
+
+    Raises:
+        ValueError: If the prefix is not a simple Oracle identifier.
+    """
+    prefix = safe_identifier(prefix)
+    return f"{prefix}SCHEMA_INDEX", f"{prefix}EXAMPLES"
+
+
 class OracleSchemaStore:
     """Schema index and few-shot examples in Oracle Database 23ai."""
 
@@ -112,9 +128,7 @@ class OracleSchemaStore:
             text_search: Create and use the optional Oracle Text index.
         """
         self.pool = pool
-        prefix = safe_identifier(prefix)
-        self.index_table = f"{prefix}SCHEMA_INDEX"
-        self.examples_table = f"{prefix}EXAMPLES"
+        self.index_table, self.examples_table = store_table_names(prefix)
         self.text_search_enabled = text_search
 
     # ---------------------------------------------------------------- setup

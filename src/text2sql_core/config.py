@@ -137,6 +137,16 @@ class GenerationConfig:
     max_attempts: int = 3
 
 
+# sections and keys accepted in config.toml
+KNOWN_KEYS = {
+    "llm": {"base_url", "model", "temperature", "max_output_tokens"},
+    "embeddings": {"base_url", "model", "batch_size"},
+    "index": {"schema_owner", "table_prefix"},
+    "retrieval": set(RetrievalConfig.__dataclass_fields__),
+    "generation": set(GenerationConfig.__dataclass_fields__),
+}
+
+
 @dataclass(frozen=True)
 class Settings:
     """All the settings of the package."""
@@ -167,10 +177,21 @@ class Settings:
             FileNotFoundError: If the configuration file does not exist.
             ValueError: If a value is missing, unknown or invalid.
         """
-        path = Path(path or env("T2S_CONFIG", DEFAULT_CONFIG_FILE))
-        with path.open("rb") as file:
+        with config_path(path).open("rb") as file:
             data = tomllib.load(file)
         return settings_from_dict(data, read_environment())
+
+
+def config_path(path: str | Path | None = None) -> Path:
+    """Resolve the configuration file to read.
+
+    Args:
+        path: An explicit path, or None.
+
+    Returns:
+        The path, else $T2S_CONFIG, else config.toml in the current directory.
+    """
+    return Path(path or env("T2S_CONFIG", DEFAULT_CONFIG_FILE))
 
 
 def read_environment() -> dict[str, str | None]:
@@ -195,14 +216,7 @@ def settings_from_dict(data: dict, environment: dict[str, str | None]) -> Settin
     Raises:
         ValueError: If a value is missing, unknown or invalid.
     """
-    known_sections = {
-        "llm": {"base_url", "model", "temperature", "max_output_tokens"},
-        "embeddings": {"base_url", "model", "batch_size"},
-        "index": {"schema_owner", "table_prefix"},
-        "retrieval": set(RetrievalConfig.__dataclass_fields__),
-        "generation": set(GenerationConfig.__dataclass_fields__),
-    }
-    _check_known_keys(data, known_sections)
+    check_known_keys(data)
 
     data_db = _db_settings(environment, "T2S_DATA_DB_")
     # the index can live in the same schema connection if no store user is given
@@ -291,20 +305,19 @@ def _check_models(llm: LLMSettings, embeddings: EmbeddingSettings) -> None:
         raise ValueError(f"Missing settings: {', '.join(missing)}")
 
 
-def _check_known_keys(data: dict, known_sections: dict[str, set[str]]) -> None:
+def check_known_keys(data: dict) -> None:
     """Reject unknown sections and keys, so that typos are not silently ignored.
 
     Args:
         data: The parsed config.toml.
-        known_sections: Section name -> allowed keys.
 
     Raises:
         ValueError: If a section or a key is unknown.
     """
     for section, values in data.items():
-        if section not in known_sections:
+        if section not in KNOWN_KEYS:
             raise ValueError(f"Unknown section in config.toml: [{section}]")
-        unknown = set(values) - known_sections[section]
+        unknown = set(values) - KNOWN_KEYS[section]
         if unknown:
             raise ValueError(f"Unknown keys in [{section}]: {', '.join(sorted(unknown))}")
 

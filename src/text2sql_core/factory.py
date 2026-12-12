@@ -64,6 +64,41 @@ class Components:
             self.store_pool.close()
 
 
+def make_llm(settings: Settings) -> OpenAIResponsesLLM:
+    """Create the LLM client.
+
+    Args:
+        settings: The settings.
+
+    Returns:
+        The client of the [llm] model.
+    """
+    return OpenAIResponsesLLM(
+        settings.llm.model,
+        settings.llm.base_url,
+        settings.llm.api_key,
+        temperature=settings.llm.temperature,
+        max_output_tokens=settings.llm.max_output_tokens,
+    )
+
+
+def make_embedder(settings: Settings) -> OpenAICompatibleEmbedder:
+    """Create the embedding client.
+
+    Args:
+        settings: The settings.
+
+    Returns:
+        The client of the [embeddings] model.
+    """
+    return OpenAICompatibleEmbedder(
+        settings.embeddings.model,
+        settings.embeddings.base_url,
+        settings.embeddings.api_key,
+        batch_size=settings.embeddings.batch_size,
+    )
+
+
 def build(settings: Settings) -> Components:
     """Create all the components from the settings.
 
@@ -81,19 +116,8 @@ def build(settings: Settings) -> Components:
 
     # the same text_search setting creates the Oracle Text index and enables its use
     store = OracleSchemaStore(store_pool, settings.table_prefix, settings.retrieval.text_search)
-    llm = OpenAIResponsesLLM(
-        settings.llm.model,
-        settings.llm.base_url,
-        settings.llm.api_key,
-        temperature=settings.llm.temperature,
-        max_output_tokens=settings.llm.max_output_tokens,
-    )
-    embedder = OpenAICompatibleEmbedder(
-        settings.embeddings.model,
-        settings.embeddings.base_url,
-        settings.embeddings.api_key,
-        batch_size=settings.embeddings.batch_size,
-    )
+    llm = make_llm(settings)
+    embedder = make_embedder(settings)
     retriever = SchemaRetriever(store, embedder, settings.schema_owner, llm, settings.retrieval)
     generator = SQLGenerator(
         retriever,

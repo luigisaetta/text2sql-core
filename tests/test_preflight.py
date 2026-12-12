@@ -1,0 +1,361 @@
+"""
+Author: L. Saetta
+Date last modified: 2026-12-12
+License: MIT
+Description: Tests of the preflight checks, with fake connections and models (no DB, no network).
+"""
+
+import io
+
+import pytest
+
+from text2sql_core import preflight
+from text2sql_core.config import (
+    DBSettings,
+    EmbeddingSettings,
+    LLMSettings,
+    RetrievalConfig,
+    Settings,
+)
+from text2sql_core.preflight import FAIL, PASS, WARN, Report
+
+from .fakes import BagOfWordsEmbedder, ScriptedLLM
+
+GOOD_CONFIG = """
+[llm]
+base_url = "https://llm.example/v1"
+model = "my-llm"
+
+[embeddings]
+model = "my-embed"
+
+[index]
+schema_owner = "SALES"
+"""
+
+GOOD_ENVIRONMENT = {
+    "T2S_DATA_DB_USER": "reader",
+    "T2S_DATA_DB_PASSWORD": "data-secret",
+    "T2S_DATA_DB_DSN": "db_high",
+    "T2S_STORE_DB_USER": "store",
+    "T2S_STORE_DB_PASSWORD": "store-secret",
+    "T2S_STORE_DB_DSN": "db_high",
+    "T2S_LLM_API_KEY": "llm-secret",
+}
+
+
+class FakeCursor:
+    """Cursor that answers each query with the rows of the first matching key."""
+
+    def __init__(self, answers):
+        """Keep the answers: SQL fragment -> rows."""
+        self.answers = answers
+        self.rows = []
+
+    def __enter__(self):
+        """Return the cursor itself."""
+        return self
+
+    def __exit__(self, *exc):
+        """Do not swallow exceptions."""
+        return False
+
+    def execute(self, sql, *args, **kwargs):
+        """Select the rows of the first key contained in the SQL."""
+        for fragment, rows in self.answers.items():
+            if fragment in sql:
+                self.rows = rows
+                return
+        raise AssertionError(f"unexpected query: {sql}")
+
+    def fetchone(self):
+        """Return the first row."""
+        return self.rows[0]
+
+    def fetchall(self):
+        """Return all the rows."""
+        return self.rows
+
+
+class FakeConnection:
+    """Connection with a version and scripted query answers."""
+
+    def __init__(self, answers, version="23.6.0.24.10"):
+        """Keep the answers and the version."""
+        self.answers = answers
+        self.version = version
+        self.closed = False
+
+    def cursor(self):
+        """Return a scripted cursor."""
+        return FakeCursor(self.answers)
+
+    def close(self):
+        """Record the close."""
+        self.closed = True
+
+
+class FailingLLM:
+    """LLM whose calls always fail, with the API key in the message."""
+
+    def complete(self, messages):
+        """Raise an authentication error."""
+        raise RuntimeError("401 - Incorrect API key provided: llm-secret")
+
+
+def _environment(**overrides):
+    """Return the good environment with some values replaced."""
+    environment = dict.fromkeys(preflight.SECRET_VARIABLES)
+    environment.update(GOOD_ENVIRONMENT)
+    environment.update(overrides)
+    return environment
+
+
+def _settings(text_search=False):
+    """Build settings with separate data and store users."""
+    return Settings(
+        data_db=DBSettings("reader", "data-secret", "db_high"),
+        store_db=DBSettings("store", "store-secret", "db_high"),
+        schema_owner="SALES",
+        llm=LLMSettings(model="my-llm", api_key="llm-secret"),
+        embeddings=EmbeddingSettings(model="my-embed", api_key="llm-secret"),
+        retrieval=RetrievalConfig(text_search=text_search),
+    )
+
+
+def _data_answers(objects=5, privileges=("CREATE SESSION",), object_privileges=()):
+    """Answers of the data DB queries."""
+    return {
+        "all_objects": [(objects,)],
+        "session_privs": [(p,) for p in privileges],
+        "user_tab_privs": [(p,) for p in object_privileges],
+    }
+
+
+def _store_answers(tables=("T2S_SCHEMA_INDEX", "T2S_EXAMPLES"), indexed=(10, 64), examples=3):
+    """Answers of the store DB queries."""
+    return {
+        "user_tables": [(t,) for t in tables],
+        "session_privs": [("CREATE SESSION",), ("CREATE TABLE",)],
+        "session_roles": [],
+        "VECTOR_DIMENSION_COUNT": [indexed],
+        "T2S_EXAMPLES": [(examples,)],
+    }
+
+
+def _connector(data_answers, store_answers):
+    """Return a connect function that serves the data or the store fake by user."""
+
+    def connect_to(db_settings):
+        """Open the fake connection of the user."""
+        if db_settings.user == "reader":
+            return FakeConnection(data_answers)
+        return FakeConnection(store_answers)
+
+    return connect_to
+
+
+def _statuses(report):
+    """Map each check name to its status."""
+    return {result.name: result.status for result in report.results}
+
+
+@pytest.fixture
+def config_file(tmp_path):
+    """Write a complete config.toml."""
+    path = tmp_path / "config.toml"
+    path.write_text(GOOD_CONFIG, encoding="utf-8")
+    return path
+
+
+def test_report_prints_symbols_and_masks_secrets():
+    """Each result is a line with its symbol; secret values never appear."""
+    out = io.StringIO()
+    report = Report(out, secrets=["s3cret"])
+    report.add(PASS, "first")
+    report.add(FAIL, "second", "wrong key s3cret")
+    report.add(WARN, "third", "optional")
+    report.print_summary()
+
+    text = out.getvalue()
+    assert "  ✔ first\n" in text
+    assert "  ✘ second: wrong key ***\n" in text
+    assert "  ! third: optional\n" in text
+    assert "s3cret" not in text
+    assert "1 passed, 1 failed, 1 warnings." in text
+
+
+def test_report_colors_only_when_asked():
+    """ANSI colors are added only with color=True."""
+    plain, colored = io.StringIO(), io.StringIO()
+    Report(plain).add(PASS, "x")
+    Report(colored, color=True).add(PASS, "x")
+    assert "\033[" not in plain.getvalue()
+    assert "\033[32m✔\033[0m" in colored.getvalue()
+
+
+def test_offline_run_with_good_configuration_passes(tmp_path, config_file):
+    """A complete configuration passes offline, with no database or model call."""
+    env_file = tmp_path / ".env"
+    env_file.write_text("", encoding="utf-8")
+    out = io.StringIO()
+
+    code = preflight.run_preflight(config_file, env_file, _environment(), out, offline=True)
+
+    assert code == 0
+    assert "✘" not in out.getvalue()
+    assert "skipped (--offline)" in out.getvalue()
+    assert "data-secret" not in out.getvalue()
+
+
+def test_missing_configuration_file_fails(tmp_path):
+    """A missing config file is a failure and the settings are not loaded."""
+    out = io.StringIO()
+    code = preflight.run_preflight(
+        tmp_path / "none.toml", tmp_path / ".env", _environment(), out, offline=True
+    )
+    assert code == 1
+    assert "✘ configuration file found" in out.getvalue()
+    assert "✘ settings can be loaded" in out.getvalue()
+
+
+def test_invalid_toml_fails(tmp_path):
+    """A file that is not valid TOML is reported."""
+    path = tmp_path / "config.toml"
+    path.write_text("[llm\nmodel = ", encoding="utf-8")
+    report = Report(io.StringIO())
+    assert preflight.check_files(report, path, tmp_path / ".env") is None
+    assert _statuses(report)["configuration file is valid TOML"] == FAIL
+
+
+def test_each_missing_value_has_its_own_line():
+    """Missing models, unknown keys and a bad prefix are reported one by one."""
+    report = Report(io.StringIO())
+    preflight.check_config(report, {"llm": {"modle": "x"}, "index": {"table_prefix": "T2S-"}})
+    statuses = _statuses(report)
+    assert statuses["no unknown sections or keys"] == FAIL
+    assert statuses["[llm] model is set"] == FAIL
+    assert statuses["[llm] base_url is set"] == WARN
+    assert statuses["[embeddings] model is set"] == FAIL
+    assert statuses["[index] table_prefix"] == FAIL
+
+
+def test_environment_checks_each_variable(tmp_path):
+    """Each missing variable fails; an empty store user is only a warning."""
+    report = Report(io.StringIO())
+    environment = _environment(
+        T2S_DATA_DB_PASSWORD=None,
+        T2S_STORE_DB_USER=None,
+        T2S_LLM_API_KEY=None,
+        T2S_DATA_DB_WALLET_DIR=str(tmp_path),
+    )
+    preflight.check_environment(report, environment)
+    statuses = _statuses(report)
+    assert statuses["T2S_DATA_DB_USER is set"] == PASS
+    assert statuses["T2S_DATA_DB_PASSWORD is set"] == FAIL
+    assert statuses["T2S_DATA_DB_WALLET_DIR contains tnsnames.ora"] == FAIL
+    assert statuses["separate store user"] == WARN
+    assert statuses["T2S_LLM_API_KEY is set"] == FAIL
+
+
+def test_wallet_directory_with_tnsnames_passes(tmp_path):
+    """A wallet directory containing tnsnames.ora passes."""
+    (tmp_path / "tnsnames.ora").write_text("", encoding="utf-8")
+    report = Report(io.StringIO())
+    preflight.check_environment(report, _environment(T2S_DATA_DB_WALLET_DIR=str(tmp_path)))
+    assert _statuses(report)["T2S_DATA_DB_WALLET_DIR contains tnsnames.ora"] == PASS
+
+
+def test_databases_all_good():
+    """Visible schema, read-only user, index tables and content: all pass."""
+    report = Report(io.StringIO())
+    connect_to = _connector(_data_answers(), _store_answers())
+    dimension = preflight.check_databases(report, _settings(), connect_to)
+    assert dimension == 64
+    assert report.count(FAIL) == 0
+    assert report.count(WARN) == 0
+
+
+def test_data_user_with_write_privileges_is_a_warning():
+    """System and object privileges beyond reading are listed in a warning."""
+    report = Report(io.StringIO())
+    answers = _data_answers(
+        privileges=("CREATE SESSION", "CREATE TABLE"), object_privileges=["INSERT"]
+    )
+    connect_to = _connector(answers, _store_answers())
+    preflight.check_databases(report, _settings(), connect_to)
+    result = next(r for r in report.results if r.name == "data DB: user is read-only")
+    assert result.status == WARN
+    assert "CREATE TABLE" in result.detail
+    assert "INSERT on objects" in result.detail
+
+
+def test_empty_schema_and_missing_index_tables():
+    """No visible table fails; missing index tables tell to run init-store."""
+    report = Report(io.StringIO())
+    connect_to = _connector(_data_answers(objects=0), _store_answers(tables=()))
+    dimension = preflight.check_databases(report, _settings(), connect_to)
+    statuses = _statuses(report)
+    assert dimension is None
+    assert statuses["data DB: tables of SALES are visible"] == FAIL
+    assert statuses["store DB: index tables exist"] == WARN
+    assert "init-store" in report.results[-1].detail
+
+
+def test_old_database_version_and_missing_ctxapp_fail():
+    """A store DB before 23ai fails, and so does text_search without CTXAPP."""
+    report = Report(io.StringIO())
+
+    def connect_to(db_settings):
+        """Serve a 19c store database."""
+        answers = _data_answers() if db_settings.user == "reader" else _store_answers()
+        return FakeConnection(answers, version="19.21.0.0.0")
+
+    preflight.check_databases(report, _settings(text_search=True), connect_to)
+    statuses = _statuses(report)
+    assert statuses["store DB: version 23ai or later (VECTOR type)"] == FAIL
+    assert statuses["store DB: CTXAPP role (text_search = true)"] == FAIL
+
+
+def test_connection_error_is_a_failed_line():
+    """A connection error becomes a failed check, without the password."""
+    report = Report(io.StringIO(), secrets=["data-secret"])
+
+    def connect_to(db_settings):
+        """Fail like a wrong password."""
+        raise RuntimeError(f"ORA-01017: invalid credential {db_settings.password}")
+
+    assert preflight.check_databases(report, _settings(), connect_to) is None
+    assert report.count(FAIL) == 2
+    assert "data-secret" not in report.results[0].detail
+
+
+def test_models_answer_and_dimension_matches():
+    """The LLM answers and the embedding size equals the size in the index."""
+    report = Report(io.StringIO())
+    embedder = BagOfWordsEmbedder()
+    preflight.check_models(report, _settings(), embedder.dim, ScriptedLLM(default="OK"), embedder)
+    assert report.count(FAIL) == 0
+    assert _statuses(report)["embedding size matches the index"] == PASS
+
+
+def test_dimension_mismatch_fails():
+    """A new embedding model with another size is reported."""
+    report = Report(io.StringIO())
+    preflight.check_models(
+        report, _settings(), 1024, ScriptedLLM(default="OK"), BagOfWordsEmbedder()
+    )
+    result = report.results[-1]
+    assert result.status == FAIL
+    assert "index --force" in result.detail
+
+
+def test_model_error_is_a_failed_line_without_the_key():
+    """An API error does not stop the preflight and the key is masked."""
+    out = io.StringIO()
+    report = Report(out, secrets=["llm-secret"])
+    preflight.check_models(report, _settings(), None, FailingLLM(), BagOfWordsEmbedder())
+    statuses = _statuses(report)
+    assert statuses["LLM my-llm answers (Responses API)"] == FAIL
+    assert statuses["embedding model my-embed answers (Embeddings API)"] == PASS
+    assert "llm-secret" not in out.getvalue()

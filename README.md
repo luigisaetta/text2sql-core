@@ -152,6 +152,9 @@ Steps:
 
 5. Optional keyword search: leave `[retrieval] text_search = false` (default) for vector search only. To enable it, grant `CTXAPP` to the store user, set it to `true` and run `t2s init-store` again to create the Oracle Text index.
 
+Then run `uv run t2s preflight`: it checks every requirement and prints a ✔ or a ✘ per
+line (see [`SETUP.md`](SETUP.md#4-configure)).
+
 `t2s` reads `config.toml` and `.env` from the current directory. Another configuration file can be used with `t2s --config path/to/file.toml ...` or `T2S_CONFIG`.
 
 Only LLM and embedding models accessible via API are supported. Other API providers: implement the two small Protocols in `llm.py` (`LLMClient.complete`, `Embedder.embed`).
@@ -161,6 +164,7 @@ Only LLM and embedding models accessible via API are supported. Other API provid
 Phase 1, indexing: the first time and after every change of the target schema.
 
 ```bash
+uv run t2s preflight                                    # check config, databases and models
 uv run t2s init-store                                   # create index tables (idempotent)
 uv run t2s index --hints examples/hints.json            # first run: summarizes every table
 uv run t2s index                                        # later runs: only changed tables
@@ -229,6 +233,7 @@ src/text2sql_core/
   sql_guard.py      read-only check, EXPLAIN PLAN validation
   llm.py            LLM (Responses API) and embedding (Embeddings API) clients
   prompts.py        all prompts
+  preflight.py      checks configuration, databases and models, one line each
   cli.py, factory.py, config.py, db.py
 tests/              unit tests with in-memory fakes (no DB needed)
 ```
