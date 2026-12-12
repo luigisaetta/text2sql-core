@@ -15,12 +15,14 @@ import json
 import logging
 import re
 import sys
+import textwrap
 from pathlib import Path
 
 from dotenv import load_dotenv
 
 from .config import Settings, config_path, read_environment
-from .evaluation import OracleQueryRunner, SQLEvaluator, load_cases
+from .console import GREEN, RED, bar, box, paint, rule, use_color
+from .evaluation import EvaluationReport, OracleQueryRunner, SQLEvaluator, load_cases
 from .factory import Components, build
 from .indexer import format_duration, load_hints, load_relations
 from .models import render_schema
@@ -227,7 +229,7 @@ def run_sql(components: Components, question: str, as_json: bool) -> int:
 def run_eval(
     components: Components, settings: Settings, path: Path | None, only: str | None
 ) -> int:
-    """Run the SQL test battery and print one line per case.
+    """Run the SQL test battery: a banner, one line per case, the failures and a summary.
 
     Args:
         components: The components.
@@ -253,18 +255,124 @@ def run_eval(
         return 2
     cases = [case for case in case_file.cases if not only or re.search(only, case.id)]
 
+    color = use_color(sys.stdout)
     config = settings.evaluation
     runner = OracleQueryRunner(components.data_pool, config.max_rows, config.timeout_s)
     evaluator = SQLEvaluator(components.generator, runner.run, config)
-    print(f"Running {len(cases)} cases of {path} on schema {settings.schema_owner} ...")
-    report = evaluator.run(cases, progress=_print_now)
+    print(eval_banner(settings, path, len(cases), only))
+    print()
+    report = evaluator.run(cases, progress=lambda line: _print_now(_paint_symbols(line, color)))
     for outcome in report.outcomes:
         if not outcome.passed:
-            print(f"\n✘ {outcome.case.id}: {outcome.case.question}\n  {outcome.reason}")
+            print()
+            print(paint(rule(f"✘ {outcome.case.id}"), RED, color))
+            print(f"  question:  {outcome.case.question}")
+            print(f"  reason:    {outcome.reason}")
             print(_indent("expected:", outcome.case.sql))
             print(_indent("generated:", outcome.generated_sql or "(none)"))
-    print(f"\nDone in {format_duration(report.elapsed_s)}: {report}")
-    return 0 if report.passed == len(report.outcomes) else 1
+    print()
+    print(eval_summary(report))
+    print(paint(_verdict(report), GREEN if _all_passed(report) else RED, color))
+    return 0 if _all_passed(report) else 1
+
+
+def eval_banner(settings: Settings, path: Path, n_cases: int, only: str | None) -> str:
+    """Describe the run before it starts: cases, schema, models and comparison settings.
+
+    Args:
+        settings: The settings.
+        path: The cases file.
+        n_cases: Number of cases to run.
+        only: The id filter, or None.
+
+    Returns:
+        The banner box.
+    """
+    cases = str(n_cases)
+    if only:
+        cases += f" (ids matching '{only}')"
+    provider = settings.provider.name
+    if settings.provider.region:
+        provider += f", {settings.provider.region}"
+    config = settings.evaluation
+    rows = [
+        ("Cases", cases),
+        ("File", str(path)),
+        ("Schema", settings.schema_owner),
+        ("LLM", f"{settings.llm.model} ({provider})"),
+        ("Embeddings", settings.embeddings.model),
+        ("Compare", f"results of expected vs generated SQL, {config.decimals} decimals"),
+        ("Limits", f"{config.max_rows} rows and {config.timeout_s}s per query"),
+    ]
+    return box("text2sql-core · SQL test battery", rows)
+
+
+def eval_summary(report: EvaluationReport) -> str:
+    """Summarize a run: passed and failed cases, accuracy, time and the failed ids.
+
+    Args:
+        report: The report of the run.
+
+    Returns:
+        The summary box.
+    """
+    total = len(report.outcomes)
+    failed = [outcome.case.id for outcome in report.outcomes if not outcome.passed]
+    fraction = report.passed / total if total else 0.0
+    average = format_duration(report.elapsed_s / total) if total else "-"
+    rows = [
+        ("Result", f"✔ {report.passed} passed   ✘ {len(failed)} failed   ({total} cases)"),
+        ("Accuracy", f"{round(100 * fraction)}%   {bar(fraction, 30)}"),
+        ("Time", f"{format_duration(report.elapsed_s)} in total, {average} per case"),
+    ]
+    if failed:
+        lines = textwrap.wrap(", ".join(failed), width=55)
+        rows.append(("Failed", lines[0]))
+        rows.extend(("", line) for line in lines[1:])
+    return box("Summary", rows)
+
+
+def _all_passed(report: EvaluationReport) -> bool:
+    """Tell whether every case passed (an empty run does not pass).
+
+    Args:
+        report: The report of the run.
+
+    Returns:
+        True if there was at least one case and all passed.
+    """
+    return bool(report.outcomes) and report.passed == len(report.outcomes)
+
+
+def _verdict(report: EvaluationReport) -> str:
+    """The final line of a run.
+
+    Args:
+        report: The report of the run.
+
+    Returns:
+        A one-line verdict.
+    """
+    total = len(report.outcomes)
+    if not total:
+        return "! No case to run: check the cases file and --only"
+    if _all_passed(report):
+        return f"✔ All {total} cases passed" if total > 1 else "✔ The case passed"
+    return f"✘ {total - report.passed} of {total} cases failed"
+
+
+def _paint_symbols(line: str, color: bool) -> str:
+    """Color the ✔ and ✘ symbols of a progress line.
+
+    Args:
+        line: The progress line.
+        color: False returns the line unchanged.
+
+    Returns:
+        The line.
+    """
+    line = line.replace("✔", paint("✔", GREEN, color))
+    return line.replace("✘", paint("✘", RED, color))
 
 
 def _indent(title: str, sql: str) -> str:

@@ -257,8 +257,10 @@ uv run t2s eval my_cases.json --only 'sales' # another file, only the ids matchi
 uv run pytest -m integration                 # the same battery as pytest tests
 ```
 
-`t2s eval` prints one line per case, the details of each failure (expected and generated
-SQL) and the total; the exit code is 0 only if every case passed, so it can run in CI.
+`t2s eval` prints a banner (cases, schema, models, limits), one line per case, the details
+of each failure (question, reason, expected and generated SQL) and a summary box with the
+accuracy and the failed ids; the exit code is 0 only if every case passed, so it can run in
+CI. Colors are used only on a terminal (set `NO_COLOR` to turn them off).
 [`examples/sql_cases_sh.json`](examples/sql_cases_sh.json) has 20 cases for the Oracle **SH**
 sample schema. Do not load the same questions as few-shot examples, or the score is inflated.
 
@@ -312,6 +314,7 @@ src/text2sql_core/
   prompts.py        all prompts
   preflight.py      checks configuration, databases and models, one line each
   evaluation.py     SQL test battery: executes expected and generated SQL, compares results
+  console.py        boxes, bar and colors of the console output
   cli.py, factory.py, config.py, db.py
 tests/              unit tests with in-memory fakes (no DB needed)
 tests/integration/  the SQL test battery as pytest tests (DB and models needed)
