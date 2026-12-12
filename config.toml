@@ -89,9 +89,14 @@ decimals = 2
 # SQL agent in agent/ (Locus AgentServer + web UI); the library does not use this section.
 # LLM of the agent, on the [provider] above; empty = the [llm] model.
 model = ""
-# Rows fetched for the UI (more are cut) and rows of the result sent to the agent LLM.
+# Rows fetched for each query (more are cut); the UI shows and charts all of them.
 max_rows = 500
-rows_to_model = 30
+# Size, in characters, of the rows of a result that the agent LLM reads (about 4
+# characters per token: 20000 is about 5000 tokens per query). The rows that do not fit
+# are shown in the UI but not read by the agent, which then says it saw only part of the
+# result. Increase it if the agent often says so on results you expect it to read in full
+# (many rows or many text columns); decrease it to spend fewer tokens.
+model_chars = 20000
 # Maximum time of each query, in seconds.
 timeout_s = 60
 # Model turns of the agent for one question.

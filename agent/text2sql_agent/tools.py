@@ -12,6 +12,7 @@ make_chart only checks a chart of an executed query: the UI draws it from all th
 
 from __future__ import annotations
 
+import json
 import time
 from typing import Any
 
@@ -73,6 +74,31 @@ def generation_payload(result: GenerationResult, cache: QueryCache) -> dict[str,
     }
 
 
+def rows_as_text(rows: list[list], budget: int) -> tuple[str, int]:
+    """Write the first rows that fit in a budget, one compact JSON array per line.
+
+    The rows go to the LLM as text, not as a JSON list: Locus formats a tool result with
+    indent=2, which puts every value on its own line and costs about three times the
+    tokens.
+
+    Args:
+        rows: The rows of the result (values already JSON-safe).
+        budget: Maximum number of characters.
+
+    Returns:
+        The text and the number of rows in it.
+    """
+    lines = []
+    used = 0
+    for row in rows:
+        line = json.dumps(row, ensure_ascii=False, default=str)
+        if used + len(line) + 1 > budget:
+            break
+        lines.append(line)
+        used += len(line) + 1
+    return "\n".join(lines), len(lines)
+
+
 def execute_payload(
     query_id: str, t2sql: Text2SQL, cache: QueryCache, config: AgentConfig
 ) -> dict[str, Any]:
@@ -85,8 +111,9 @@ def execute_payload(
         config: Row limits and timeout.
 
     Returns:
-        The tool result: columns, number of rows, the first rows_to_model rows and
-        whether the rows were cut.
+        The tool result: columns, number of rows, the rows that fit in model_chars
+        characters (as text, one row per line), how many they are and whether the
+        rows were cut at max_rows.
 
     Raises:
         ValueError: If the id is unknown (the LLM must call generate_sql first).
@@ -98,14 +125,14 @@ def execute_payload(
     result = run_read_only(t2sql.data_pool, stored.sql, config.max_rows, config.timeout_s)
     result.elapsed_s = round(time.monotonic() - start, 2)
     stored.result = result
-    shown = result.rows[: config.rows_to_model]
+    text, shown = rows_as_text(result.rows, config.model_chars)
     return {
         "query_id": query_id,
         "columns": result.columns,
         "row_count": len(result.rows),
         "truncated": result.truncated,
-        "rows": shown,
-        "rows_shown": len(shown),
+        "rows": text,
+        "rows_shown": shown,
         "elapsed_s": result.elapsed_s,
     }
 
@@ -235,7 +262,7 @@ def build_tools(t2sql: Text2SQL, cache: QueryCache, config: AgentConfig) -> list
             query_id: The query_id returned by generate_sql.
 
         Returns:
-            columns, row_count, truncated and the first rows.
+            columns, row_count, truncated and the rows that fit (one per line), rows_shown.
         """
         return execute_payload(query_id, t2sql, cache, config)
 

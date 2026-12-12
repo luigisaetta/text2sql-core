@@ -186,7 +186,7 @@ class AgentConfig:
 
     model: str = ""  # LLM of the agent; empty = the [llm] model
     max_rows: int = 500  # rows fetched for the UI; more are cut
-    rows_to_model: int = 30  # rows of the result sent to the agent LLM
+    model_chars: int = 20000  # size of the rows of a result sent to the agent LLM
     timeout_s: int = 60  # maximum time of each query
     max_iterations: int = 8  # model turns of the agent for one question
 

@@ -126,7 +126,7 @@ class FakeText2SQL:
         self.store = FakeIndex()
         self.valid = valid
         self.settings = SimpleNamespace(
-            agent=agent or AgentConfig(rows_to_model=2),
+            agent=agent or AgentConfig(model_chars=30),  # two rows of ROWS
             llm=SimpleNamespace(model="openai.sql-model", max_output_tokens=100),
             schema_owner="SH",
         )
@@ -209,16 +209,26 @@ def test_generation_payload_stores_only_valid_sql():
     assert invalid["error"].startswith("ORA-00904")
 
 
-def test_execute_payload_sends_only_the_first_rows_to_the_model():
-    """The LLM sees rows_to_model rows; the cache keeps all of them for the UI."""
+def test_execute_payload_sends_only_the_rows_that_fit_to_the_model():
+    """The LLM reads the rows within model_chars; the cache keeps all of them for the UI."""
     t2sql = FakeText2SQL(ROWS)
     cache = QueryCache()
     query_id = cache.put(StoredQuery("q", SQL))
-    payload = tools.execute_payload(query_id, t2sql, cache, AgentConfig(rows_to_model=1))
+    payload = tools.execute_payload(query_id, t2sql, cache, AgentConfig(model_chars=20))
     assert payload["row_count"] == 3
-    assert payload["rows"] == [["Italy", 10]]
+    assert payload["rows"] == '["Italy", 10]'
     assert payload["rows_shown"] == 1
     assert len(cache.get(query_id).result.rows) == 3
+
+
+def test_rows_as_text_writes_one_compact_row_per_line():
+    """Each row is one JSON array on its own line, up to the budget."""
+    rows = [["Città", 1.5, None], ["B", 2, "x"]]
+    text, count = tools.rows_as_text(rows, 1000)
+    assert text == '["Città", 1.5, null]\n["B", 2, "x"]'
+    assert count == 2
+    assert tools.rows_as_text(rows, 21) == ('["Città", 1.5, null]', 1)
+    assert tools.rows_as_text(rows, 5) == ("", 0)
 
 
 def test_execute_payload_needs_a_generated_query():

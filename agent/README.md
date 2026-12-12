@@ -41,7 +41,8 @@ For each message the agent LLM chooses what is needed:
   rewritten as a complete one if it is a follow-up ("and in 2000?"; the conversation of each
   thread stays in memory, in the Locus `MemoryCheckpointer`, which keeps only the last 2
   checkpoints of a thread: each holds the whole conversation; it is lost at restart), `execute_sql` gets the `query_id` that `generate_sql` returned,
-  and the answer comes from the first rows of the result.
+  and the answer comes from the rows of the result that fit in `model_chars` (all of them
+  for a result of normal size).
 
 - **`make_chart`** when the user asks for a chart: see *Charts* below.
 
@@ -131,7 +132,7 @@ Section `[agent]` of `config.toml` (the library ignores it):
 |---|---|---|
 | `model` | `""` | LLM of the agent; empty = the `[llm]` model. Same provider and region |
 | `max_rows` | 500 | rows fetched for the UI; the others are not read and the table says it |
-| `rows_to_model` | 30 | rows of the result sent to the agent LLM (tokens) |
+| `model_chars` | 20000 | characters of rows of a result that the agent LLM reads (about 5000 tokens); the rows that do not fit are only in the UI, and the agent says it saw part of the result. Increase it if it says so on results it should read in full |
 | `timeout_s` | 60 | maximum time of a query |
 | `max_iterations` | 8 | model turns of the agent for one message (one per tool call, plus the answer) |
 
@@ -152,8 +153,8 @@ Only **OCI Generative AI** is supported for the agent LLM (`OCIResponsesModel`, 
   *Security*): row-level security belongs in the database.
 - Both servers listen on **127.0.0.1** only. Every route of the agent server but `/health`
   needs the bearer key; the key stays on the Next.js server, never in the browser.
-- Questions, the SQL, the first rows of each result and the described tables (summary and
-  DDL) are sent to the agent LLM.
+- Questions, the SQL, the rows of each result (up to `model_chars`) and the described
+  tables (summary and DDL) are sent to the agent LLM.
 
 ## Run the parts alone
 
