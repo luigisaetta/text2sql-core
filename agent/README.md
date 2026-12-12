@@ -76,12 +76,15 @@ agent already has, with no new query.
 | `bar` | categories compared by a measure, parts of a whole (horizontal with many or long names) |
 | `stacked_bar` | parts of a whole over time or for several wholes |
 | `scatter` | two measures against each other |
+| `donut` | only when the user asks for a pie or a donut: one row per part of one whole |
 
 `series` names a column whose values become the series (e.g. the channel of rows by channel
 and quarter); without it, every column of `y` is a series. The checks in `charts.py` reject,
 with a message the LLM reads and acts on: unknown or non numeric columns, a `series` with
 two `y` columns, repeated points (a dimension the chart ignores), more than 8 series (3 for
-`scatter`) and more than 50 bars. There is no pie chart: bars compare parts more exactly.
+`scatter`) and more than 50 bars. A `donut` takes one measure, no series and at most 6
+rows, all positive; the agent never picks it by itself, because bars on one baseline
+compare the parts more exactly than angles. Its shares are written beside the slices.
 
 The chart has a fixed palette of 8 colors (a series keeps its color), one y axis, a tooltip,
 a legend for two or more series, a table view and SVG / PNG downloads.

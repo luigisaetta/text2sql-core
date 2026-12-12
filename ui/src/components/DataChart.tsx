@@ -6,8 +6,12 @@ import {
   BarChart,
   CartesianGrid,
   Legend,
+  Cell,
   Line,
   LineChart,
+  Pie,
+  PieChart,
+  type PieLabelRenderProps,
   ResponsiveContainer,
   Scatter,
   ScatterChart,
@@ -17,6 +21,7 @@ import {
 } from "recharts";
 import type { ChartSpec, Rows } from "@/lib/types";
 
+// Legends keep the order of the data (itemSorter null), the same order as the colors.
 // Categorical slots in a fixed order (checked for color-vision deficiencies as a set):
 // a series keeps its slot, colors are never cycled. At most 8 series (3 for scatter).
 const SERIES = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"];
@@ -99,6 +104,50 @@ const shortLabel = (value: unknown) => {
   return text.length > LABEL_CHARS ? `${text.slice(0, LABEL_CHARS - 1)}…` : text;
 };
 
+const percent = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 });
+
+/** The share of a slice, outside the ring, in the text ink (not in the slice color). */
+function sliceLabel({ x, y, textAnchor, percent: share }: PieLabelRenderProps) {
+  return (
+    <text x={x} y={y} textAnchor={textAnchor} dominantBaseline="central" fill="#191919" fontSize={13} fontWeight={600}>
+      {percent.format(share ?? 0)}
+    </text>
+  );
+}
+
+/** One part of a whole per row: a ring with the shares written beside the slices. */
+function Donut({ spec, data }: { spec: ChartSpec; data: Rows }) {
+  const x = data.columns.indexOf(spec.x);
+  const y = data.columns.indexOf(spec.y[0]);
+  const slices = data.rows.map((row) => ({ name: String(row[x]), value: row[y] as number }));
+  return (
+    <ResponsiveContainer width="100%" height={320}>
+      <PieChart margin={{ top: 8, right: 8, bottom: 8, left: 8 }}>
+        <Pie
+          data={slices}
+          dataKey="value"
+          nameKey="name"
+          innerRadius="55%"
+          outerRadius="80%"
+          startAngle={90}
+          endAngle={-270}
+          stroke={SURFACE}
+          strokeWidth={2}
+          label={sliceLabel}
+          labelLine={false}
+          isAnimationActive={false}
+        >
+          {slices.map((slice, i) => (
+            <Cell key={slice.name} fill={SERIES[i]} />
+          ))}
+        </Pie>
+        <Tooltip content={tip} />
+        <Legend itemSorter={null} iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12, color: INK }} />
+      </PieChart>
+    </ResponsiveContainer>
+  );
+}
+
 const axisProps = {
   tick: { fill: INK, fontSize: 12 },
   tickLine: false,
@@ -108,7 +157,7 @@ const axisProps = {
 /** One chart of the rows of a query, drawn as the agent asked (make_chart). */
 export function DataChart({ spec, data }: { spec: ChartSpec; data: Rows }) {
   const { points, keys } = chartData(spec, data);
-  const legend = keys.length > 1 ? <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12, color: INK }} /> : null;
+  const legend = keys.length > 1 ? <Legend itemSorter={null} iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12, color: INK }} /> : null;
   const tooltip = <Tooltip content={tip} cursor={{ fill: "rgba(0,0,0,0.04)" }} />;
   const grid = <CartesianGrid stroke={GRID} vertical={false} />;
   const yAxis = <YAxis {...axisProps} axisLine={false} tickFormatter={(v) => compact.format(v)} width={56} />;
@@ -137,6 +186,8 @@ export function DataChart({ spec, data }: { spec: ChartSpec; data: Rows }) {
       </ResponsiveContainer>
     );
   }
+
+  if (spec.chart === "donut") return <Donut spec={spec} data={data} />;
 
   if (spec.chart === "scatter") {
     const s = spec.series ? data.columns.indexOf(spec.series) : -1;

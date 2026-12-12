@@ -468,7 +468,7 @@ def test_chart_names_the_columns_as_in_the_result():
 @pytest.mark.parametrize(
     ("args", "message"),
     [
-        (("pie", "QUARTER", "REVENUE"), "chart must be one of"),
+        (("radar", "QUARTER", "REVENUE"), "chart must be one of"),
         (("bar", "MONTH", "REVENUE"), "no column 'MONTH'"),
         (("bar", "QUARTER", "CHANNEL"), "CHANNEL is not numeric"),
         (("bar", "QUARTER", "REVENUE"), "appears in more than one row"),
@@ -538,3 +538,52 @@ def test_stream_reports_the_chart(monkeypatch):
             "AMOUNT",
         ]
         assert events[-1]["message"] == "Spain leads."
+
+
+CHANNELS = QueryRows(
+    ["CHANNEL", "REVENUE", "UNITS"],
+    [["Direct Sales", 13.4, 1], ["Partners", 8.0, 2], ["Internet", 6.7, 3]],
+    truncated=False,
+)
+
+
+def test_donut_takes_the_parts_of_one_whole():
+    """A donut: one row per slice, one positive measure."""
+    cache, query_id = executed(CHANNELS)
+    payload = charts.chart_payload(cache, query_id, "donut", "channel", "revenue")
+    assert (payload["chart"], payload["x"], payload["y"]) == ("donut", "CHANNEL", ["REVENUE"])
+
+
+@pytest.mark.parametrize(
+    ("rows", "y", "message"),
+    [
+        (CHANNELS, "REVENUE, UNITS", "one measure"),
+        (
+            QueryRows(["CHANNEL", "REVENUE"], [[f"c{i}", 1.0] for i in range(7)], False),
+            "REVENUE",
+            "7 slices",
+        ),
+        (
+            QueryRows(["CHANNEL", "REVENUE"], [["a", 5.0], ["b", -1.0]], False),
+            "REVENUE",
+            "positive values",
+        ),
+        (
+            QueryRows(["CHANNEL", "REVENUE"], [["a", 5.0], ["b", None]], False),
+            "REVENUE",
+            "positive values",
+        ),
+    ],
+)
+def test_donut_rejects_what_is_not_a_few_positive_parts(rows, y, message):
+    """Two measures, more than 6 slices, negative or empty values: use bars."""
+    cache, query_id = executed(rows)
+    with pytest.raises(ValueError, match=message):
+        charts.chart_payload(cache, query_id, "donut", "CHANNEL", y)
+
+
+def test_donut_has_no_series():
+    """A series column would make several wholes: not a donut."""
+    cache, query_id = executed()
+    with pytest.raises(ValueError, match="no series"):
+        charts.chart_payload(cache, query_id, "donut", "QUARTER", "REVENUE", "CHANNEL")

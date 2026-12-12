@@ -65,7 +65,7 @@ export interface DescribeStep {
   error?: string;
 }
 
-export type ChartType = "bar" | "stacked_bar" | "line" | "area" | "scatter";
+export type ChartType = "bar" | "stacked_bar" | "line" | "area" | "scatter" | "donut";
 
 /** A chart as checked by make_chart: columns of the rows of an executed query. */
 export interface ChartSpec {

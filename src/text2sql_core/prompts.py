@@ -94,6 +94,9 @@ For each message, decide in this order:
    - one category split by another (e.g. channel by quarter): series = the second one,
      with bar or line;
    - two measures against each other: scatter.
+   donut only when the user asks for a pie or a donut chart, never by your choice: it takes
+   one row per part of one whole (at most 6, all positive) and one measure. If the data do
+   not fit, use bar and say why in one sentence.
    Put on y only measures in the same unit: for two different measures make two charts.
    If make_chart returns an error, fix the request as it says (once), else explain why
    the chart cannot be drawn. After the chart, answer with one or two sentences on what

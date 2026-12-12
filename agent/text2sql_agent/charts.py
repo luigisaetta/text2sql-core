@@ -16,12 +16,14 @@ from typing import Any
 
 from .results import QueryCache, QueryRows
 
-CHART_TYPES = ("bar", "stacked_bar", "line", "area", "scatter")
+CHART_TYPES = ("bar", "stacked_bar", "line", "area", "scatter", "donut")
 # More series than this cannot be told apart by color (8 categorical hues; 3 for points).
 MAX_SERIES = 8
 MAX_SCATTER_SERIES = 3
 # Above this number of bars the chart is unreadable: aggregate or keep the top ones.
 MAX_BARS = 50
+# A donut is read only with a few slices: above this, bars compare the parts better.
+MAX_SLICES = 6
 
 
 def find_column(columns: list[str], name: str) -> str:
@@ -186,3 +188,29 @@ def check_columns(result: QueryRows, chart: str, x: str, y: list[str], series: s
         bars = len({row[result.columns.index(x)] for row in result.rows})
         if bars > MAX_BARS:
             raise ValueError(f"{bars} bars: at most {MAX_BARS}; aggregate or keep the top ones")
+    if chart == "donut":
+        check_donut(result, y, series)
+
+
+def check_donut(result: QueryRows, y: list[str], series: str | None) -> None:
+    """Check that the rows are the parts of one whole: few, positive, one measure.
+
+    Args:
+        result: The rows of the query (one row per slice; x names the slice).
+        y: The numeric columns: exactly one.
+        series: Must be None.
+
+    Raises:
+        ValueError: With the chart to use instead.
+    """
+    if series or len(y) > 1:
+        raise ValueError("a donut has one measure and no series: use bar or stacked_bar")
+    if len(result.rows) > MAX_SLICES:
+        raise ValueError(
+            f"{len(result.rows)} slices: a donut has at most {MAX_SLICES}; use bar instead"
+        )
+    index = result.columns.index(y[0])
+    if any(row[index] is None or row[index] <= 0 for row in result.rows):
+        raise ValueError(
+            f"a donut needs positive values of {y[0]} (parts of a whole): use bar instead"
+        )

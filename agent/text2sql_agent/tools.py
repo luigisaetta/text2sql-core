@@ -249,8 +249,8 @@ def build_tools(t2sql: Text2SQL, cache: QueryCache, config: AgentConfig) -> list
 
         Args:
             query_id: The query_id of a query already run with execute_sql, in this turn or before.
-            chart: One of bar, stacked_bar, line, area, scatter.
-            x: The column of the horizontal axis: categories, dates, or a number for scatter.
+            chart: One of bar, stacked_bar, line, area, scatter, donut.
+            x: The column of the horizontal axis (scatter: a number; donut: the slice names).
             y: Comma-separated numeric columns to plot, all in the same unit, e.g. "REVENUE".
             series: Optional column whose values are the series, e.g. "CHANNEL"; then one y column.
             title: A short title, in the language of the user.
