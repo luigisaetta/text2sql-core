@@ -41,7 +41,7 @@ Oracle Instant Client (python-oracledb runs in thin mode).
 ## 2. Create the environment
 
 ```bash
-git clone <repository-url> text2sql-core
+git clone git@github.com:luigisaetta/text2sql-core.git
 cd text2sql-core
 uv sync
 ```
@@ -143,7 +143,12 @@ connection (see [Troubleshooting](#troubleshooting)).
 
 ## 5. First run
 
+Phase 1, indexing (see [Two separate phases](README.md#two-separate-phases)): steps 1-3.
+Repeat steps 2-3 every time the target schema changes.
+Phase 2, online: steps 4-5.
+
 ```bash
+# --- phase 1: indexing ---
 # 1. create the index tables in the store schema (idempotent)
 uv run t2s init-store
 
@@ -156,6 +161,7 @@ uv run t2s -v index
 # 3. optional: few-shot examples (question -> correct SQL)
 uv run t2s load-examples examples/few_shot.json
 
+# --- phase 2: online ---
 # 4. which tables are selected for a question, and why
 uv run t2s schema "total revenue by customer country in 2025"
 

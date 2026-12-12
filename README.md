@@ -1,21 +1,52 @@
 # text2sql-core
 
 Core building blocks for a custom **Text-to-SQL** solution on **Oracle Database 23ai**:
-
-1. **Schema indexing**: every table of the data schema gets an LLM-generated summary and an embedding, stored in 23ai (native `VECTOR` column). Only changed tables are re-indexed.
-2. **Schema retrieval**: given a question, find the small set of tables needed to answer it.
-3. **SQL generation**: generate Oracle SQL on that partial schema, validate it, and let the model fix its own errors.
+given a question in natural language, find the part of the schema needed to answer it and
+generate validated Oracle SQL.
 
 The library **never executes the generated SQL**. Executing it, and enforcing security, is the job of the application that uses it (see [Security](#security)).
 
+## Two separate phases
+
+The work is split in two phases that run at different times, with different commands and
+different uses of the models. Keep them apart when you plan, run and size the solution.
+
+| | **Phase 1: indexing** (setup, offline) | **Phase 2: online** (per question) |
+|---|---|---|
+| What it does | describes every table of the target schema and stores the descriptions as vectors in 23ai | finds the relevant tables for a question and generates the SQL |
+| When it runs | the first time, and **every time the target schema changes** | at every question |
+| Commands | `t2s init-store`, `t2s index`, `t2s load-examples` | `t2s schema`, `t2s sql` (or the library API) |
+| LLM used for | one **summary per table** (only new or changed tables) | **rerank** of the candidate tables, **SQL generation** (and its retries) |
+| Embeddings used for | table summaries, few-shot examples | the question |
+| Data schema (read-only user) | reads the data dictionary (and sample rows with `--samples`) | only `EXPLAIN PLAN` to validate the SQL |
+| Index store | written | only read |
+
+**Phase 1: indexing.** It builds the *vectorized schema*: for each table a compact DDL, an
+LLM summary and its embedding, stored in `T2S_SCHEMA_INDEX`, plus the few-shot examples in
+`T2S_EXAMPLES`. Run it again when:
+- tables or views are added, changed or dropped in the target schema;
+- table or column comments change;
+- `hints.json` or `relations.json` change;
+- the embedding model changes (see [Models](#models): this needs `--force` and reloading
+  the examples).
+
+Re-runs are incremental: each table has a fingerprint (DDL + hints), so only new or
+changed tables call the LLM, and dropped tables are removed. When nothing changed, a run
+reads the dictionary and makes no LLM call, so it can be scheduled (e.g. nightly).
+
+**Phase 2: online.** It only reads the index built in phase 1: it never reads the data
+dictionary and never writes to the store. If the target schema changed and phase 1 was not
+run again, the online phase works on an old picture of the schema (the `EXPLAIN PLAN`
+validation then reports the missing or changed objects).
+
 ## Why partial schema retrieval
 
-Real schemas have hundreds or thousands of tables: they don't fit in a prompt, and when they do, accuracy drops. The approach (inspired by [Pinterest's Text-to-SQL](https://medium.com/pinterest-engineering/how-we-built-text-to-sql-at-pinterest-30bad30dabff)) is to describe each table once, offline, and at question time retrieve only the relevant ones.
+Real schemas have hundreds or thousands of tables: they don't fit in a prompt, and when they do, accuracy drops. The approach (inspired by [Pinterest's Text-to-SQL](https://medium.com/pinterest-engineering/how-we-built-text-to-sql-at-pinterest-30bad30dabff)) is to describe each table once, in phase 1, and at question time (phase 2) retrieve only the relevant ones.
 
 ## How it works
 
 ```
-                 OFFLINE (t2s index)                                ONLINE (per question)
+            PHASE 1: INDEXING (t2s index)                         PHASE 2: ONLINE (per question)
  data dictionary ──► compact DDL + comments + PK/FK          question ──► embedding
  hints.json ───────► (+ business hints, logical relations)               │
  (opt.) sample rows ─► LLM summary ──► embedding                         ▼
@@ -31,20 +62,20 @@ Real schemas have hundreds or thousands of tables: they don't fit in a prompt, a
                                          read-only check + EXPLAIN PLAN ◄─┘  (retry with the error)
 ```
 
-**Indexing**
+**Phase 1: indexing**
 - DDL is rebuilt from the data dictionary (`ALL_TAB_COLUMNS`, comments, constraints) in a compact form, with column comments inline. It is not parsed out of `DBMS_METADATA` text.
 - Each table's *fingerprint* (DDL + hints) is stored, so re-runs only re-summarize what changed and remove dropped tables.
 - **Hints** (`--hints`) add business knowledge the dictionary lacks: code meanings, sample questions.
 - **Logical relations** (`--relations`) declare joins that are not FK constraints. This is typical of data warehouses and essential for join-path completion.
 - **Sample rows** are off by default. With `--samples` a few truncated rows go to the LLM to improve summaries. They are never stored in the index and never put in SQL prompts.
 
-**Retrieval**
+**Phase 2: retrieval**
 - *Vector search* on the table summaries catches the semantics ("revenue" ≈ `AMOUNT`). This is the default and the only search used unless keyword search is enabled.
 - *Keyword search* (optional, **disabled by default**, `[retrieval] text_search = true` to enable): Oracle Text on table/column names, comments and summaries, to catch exact names and codes. Its results are merged with the vector ones using Reciprocal Rank Fusion.
 - *Rerank*: the LLM picks the minimal set of tables and answers in JSON. Names are checked against the candidates. If the answer is unusable, the search ranking is used. See [Models](#models) for how it works.
 - *Join-path completion*: if the selected tables are connected only through a table the search missed (e.g. `CUSTOMERS` … `ORDER_ITEMS` need `ORDERS`), the bridge tables are added using the FK graph.
 
-**Generation**
+**Phase 2: generation**
 - The prompt contains only the selected tables plus the most similar few-shot examples (question → SQL) from `T2S_EXAMPLES`.
 - The SQL must pass a static read-only check and an `EXPLAIN PLAN` (names, types and privileges checked without running the query). On failure the error goes back to the model, up to `max_attempts` times.
 
@@ -52,10 +83,14 @@ Real schemas have hundreds or thousands of tables: they don't fit in a prompt, a
 
 Two models are configured, both used through an API:
 
-| Model (`config.toml`) | API | Used for |
-|---|---|---|
-| `[llm] model` | Responses API | table summaries (indexing), **rerank**, SQL generation |
-| `[embeddings] model` | Embeddings API | table summaries (indexing), questions, few-shot examples |
+| Model (`config.toml`) | API | Phase 1: indexing | Phase 2: online |
+|---|---|---|---|
+| `[llm] model` | Responses API | table summaries | **rerank**, SQL generation |
+| `[embeddings] model` | Embeddings API | table summaries, few-shot examples | the question |
+
+The LLM cost of phase 1 grows with the number of tables (one call per new or changed
+table); the cost of phase 2 grows with the number of questions (one rerank call plus one
+generation call per attempt).
 
 The **same LLM** does the three text tasks: there is no separate reranking model.
 
@@ -123,17 +158,25 @@ Only LLM and embedding models accessible via API are supported. Other API provid
 
 ## Use
 
+Phase 1, indexing: the first time and after every change of the target schema.
+
 ```bash
 uv run t2s init-store                                   # create index tables (idempotent)
 uv run t2s index --hints examples/hints.json            # first run: summarizes every table
 uv run t2s index                                        # later runs: only changed tables
 uv run t2s load-examples examples/few_shot.json         # optional few-shot examples
+```
 
+Phase 2, online: at every question.
+
+```bash
 uv run t2s schema "revenue by customer country in 2025" # which tables, and why
 uv run t2s sql    "revenue by customer country in 2025" # validated SQL (printed, not executed)
 ```
 
 As a library, see [`examples/use_as_library.py`](examples/use_as_library.py):
+
+In an application only phase 2 runs; phase 1 stays a separate job (CLI or `components.indexer()`).
 
 ```python
 contexts = components.retriever.retrieve(question)  # just the relevant schema
