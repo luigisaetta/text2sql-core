@@ -116,17 +116,23 @@ Fill in:
 
 ### `config.toml`
 
-The defaults are ready; set at least:
+The defaults are ready and use **OCI Generative AI in Frankfurt** (`eu-frankfurt-1`):
 
 ```toml
 [llm]
-base_url = "https://..."   # empty = OpenAI
-model = "..."
+base_url = "https://inference.generativeai.eu-frankfurt-1.oci.oraclecloud.com/openai/v1"
+model = "openai.gpt-6.1-sol"
+temperature = "none"         # the model rejects temperature
+max_output_tokens = 8192     # includes the reasoning tokens
 
 [embeddings]
-base_url = ""              # empty = same as [llm]
-model = "..."
+base_url = ""                # empty = same as [llm]
+model = "openai.text-embedding-3-large"
 ```
+
+`T2S_LLM_API_KEY` in `.env` is then an **OCI Generative AI API key** for that region.
+For another region change the region in `base_url`; for another provider change
+`base_url` and the model ids (on OCI the OpenAI models are named `openai.<model>`).
 
 Optional: `[index] schema_owner` if the tables to index are not owned by the reader
 user. Unknown keys are rejected, so typos are reported. Every key is commented in the file.

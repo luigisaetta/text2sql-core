@@ -44,7 +44,7 @@ def test_committed_config_has_no_secrets_or_connections():
     settings = settings_from_dict(_repo_config(), ENVIRONMENT)
     assert settings.retrieval.text_search is False
     assert settings.table_prefix == "T2S_"
-    assert settings.llm.temperature == 0.0
+    assert settings.llm.model and settings.embeddings.model
     assert settings.generation.max_attempts == 3
 
 
