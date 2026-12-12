@@ -84,7 +84,7 @@ Real schemas have hundreds or thousands of tables: they don't fit in a prompt, a
 
 **Phase 2: generation**
 - The prompt contains only the selected tables plus the most similar few-shot examples (question → SQL) from `T2S_EXAMPLES`.
-- The SQL must pass a static read-only check and an `EXPLAIN PLAN` (names, types and privileges checked without running the query). On failure the error goes back to the model, up to `max_attempts` times.
+- The SQL must pass a static read-only check and an `EXPLAIN PLAN` (names, types and privileges checked without running the query). On failure the error goes back to the model, up to `max_attempts` times. Details: [docs/errors-and-retries.md](docs/errors-and-retries.md).
 
 ## Models
 
@@ -420,6 +420,7 @@ src/text2sql_core/
 tests/              unit tests with in-memory fakes (no DB needed)
 tests/integration/  the SQL test battery as pytest tests (DB and models needed)
 examples/           SH test battery (English, Italian), file formats, library example
+docs/               in-depth notes (errors and retries)
 sql/                example setup of the DB users
 ```
 
