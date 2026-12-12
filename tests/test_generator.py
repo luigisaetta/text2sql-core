@@ -52,6 +52,13 @@ def test_valid_on_first_attempt(sales_schema):
     assert "CREATE TABLE CUSTOMERS" in llm.calls[0][0]["content"]
 
 
+def test_prompt_asks_for_schema_qualified_tables(sales_schema):
+    """The prompt names the schema owner, so the SQL runs as any read-only user."""
+    gen, llm, _ = _generator(sales_schema, ["```sql\nSELECT NAME FROM SALES.CUSTOMERS\n```"])
+    gen.generate("list customer names")
+    assert "FROM SALES.TABLE_NAME" in llm.calls[0][0]["content"]
+
+
 def test_self_correction_with_db_error(sales_schema):
     """The DB error is sent back and the second answer is used."""
     gen, llm, _ = _generator(

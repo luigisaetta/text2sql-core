@@ -36,6 +36,8 @@ SQL_SYSTEM = """You are an expert Oracle Database SQL developer.
 Write ONE Oracle SQL query that answers the user question.
 Rules:
 - Use only the tables and columns in the schema below; never invent names.
+- The tables belong to the schema {owner}: always prefix table names with it
+  (FROM {owner}.TABLE_NAME), so the query runs as is with any read-only user.
 - The query must be read-only: a single SELECT (WITH ... SELECT allowed). No DML, DDL or PL/SQL.
 - Use Oracle syntax: FETCH FIRST n ROWS ONLY (not LIMIT), TRUNC/EXTRACT for dates, NVL/COALESCE.
 - Qualify columns with table aliases when more than one table is used.

@@ -107,7 +107,7 @@ class SQLGenerator:
         Returns:
             The system and user messages.
         """
-        system = SQL_SYSTEM.format(schema=render_schema(contexts))
+        system = SQL_SYSTEM.format(owner=self.retriever.owner, schema=render_schema(contexts))
         if extra_instructions:
             system += f"\n\nAdditional instructions:\n{extra_instructions}"
         if self.n_examples > 0:
