@@ -21,6 +21,10 @@ different uses of the models. Keep them apart when you plan, run and size the so
 | Data schema (read-only user) | reads the data dictionary (and sample rows with `--samples`) | only `EXPLAIN PLAN` to validate the SQL |
 | Index store | written | only read |
 
+A third, optional activity is **measuring the accuracy** with the SQL test battery
+(`t2s eval`, see [SQL test battery](#sql-test-battery)): it runs phase 2 on a set of
+questions with known answers and, unlike phase 2, executes the queries to compare results.
+
 **Phase 1: indexing.** It builds the *vectorized schema*: for each table a compact DDL, an
 LLM summary and its embedding, stored in `T2S_SCHEMA_INDEX`, plus the few-shot examples in
 `T2S_EXAMPLES`. Run it again when:
@@ -93,13 +97,15 @@ One SDK client, with one authentication, serves both models.
 
 The LLM cost of phase 1 grows with the number of tables (one call per new or changed
 table); the cost of phase 2 grows with the number of questions (one rerank call plus one
-generation call per attempt).
+generation call per attempt). Every command reports the LLM tokens it used (see
+[Tokens](#tokens)).
 
 The **same LLM** does the three text tasks: there is no separate reranking model.
 
 **How the rerank works.** It is not a classic reranker (e.g. a cross-encoder that scores
 each document): it is a prompt to the LLM.
-1. The search returns up to `candidates` tables (12 by default).
+1. The search returns up to `k_search` tables (15 by default); the first `candidates`
+   (12 by default) go to the rerank.
 2. The LLM receives the question and, for each candidate, its summary and the tables it
    references.
 3. It answers with JSON, `{"tables": [...]}`: the **minimum set** of tables needed to
@@ -178,10 +184,16 @@ Phase 1, indexing: the first time and after every change of the target schema.
 ```bash
 uv run t2s preflight                                    # check config, databases and models
 uv run t2s init-store                                   # create index tables (idempotent)
-uv run t2s index --hints examples/hints.json            # first run: summarizes every table
+uv run t2s index                                        # first run: summarizes every table
 uv run t2s index                                        # later runs: only changed tables
-uv run t2s load-examples examples/few_shot.json         # optional few-shot examples
+uv run t2s load-examples my_examples.json               # optional few-shot examples
 ```
+
+Useful options of `t2s index`: `--hints FILE`, `--relations FILE` (formats in
+[`examples/hints.json`](examples/hints.json) and
+[`examples/relations.json`](examples/relations.json), written for a fictitious sales
+schema), `--include` / `--exclude REGEX`, `--views`, `--samples`, `--force`. The format of
+the few-shot file is in [`examples/few_shot.json`](examples/few_shot.json).
 
 `t2s index` prints each step and, for the longest one (LLM summary and embedding of each
 table), a line per table with an estimate of the time left:
@@ -195,6 +207,7 @@ table), a line per table with an estimate of the time left:
       [1/9] CHANNELS                   ✔ (4.2s)  about 33s left
       ...
       [9/9] TIMES                      ✔ (4.2s)
+      LLM: 9 LLM calls, 2,250 in + 1,900 out (900 reasoning) = 4,150 tokens
 [4/4] Removing dropped tables ...
       none
 Done in 36s: indexed=9 unchanged=0 deleted=0 failed=0
@@ -203,22 +216,33 @@ Done in 36s: indexed=9 unchanged=0 deleted=0 failed=0
 Phase 2, online: at every question.
 
 ```bash
-uv run t2s schema "revenue by customer country in 2025" # which tables, and why
-uv run t2s sql    "revenue by customer country in 2025" # validated SQL (printed, not executed)
+uv run t2s schema "total amount sold by country in 2001" # which tables, and why
+uv run t2s sql    "total amount sold by country in 2001" # validated SQL (printed, not executed)
+uv run t2s sql    "total amount sold by country in 2001" --json  # the full result
 ```
 
-As a library, see [`examples/use_as_library.py`](examples/use_as_library.py):
+(The questions are for the Oracle SH sample schema, which has sales from 1998 to 2001.)
 
-In an application only phase 2 runs; phase 1 stays a separate job (CLI or `components.indexer()`).
+**As a library.** In an application only phase 2 runs; phase 1 stays a separate job (CLI
+or `components.indexer()`). A complete example is
+[`examples/use_as_library.py`](examples/use_as_library.py):
 
 ```python
+load_dotenv()  # DB connections and secrets from .env
+settings = Settings.load()  # config.toml + environment
+components = build(settings)  # pools, clients, retriever, generator
 contexts = components.retriever.retrieve(question)  # just the relevant schema
-result = components.generator.generate(question)  # SQL + validity + attempts + tables
+result = components.generator.generate(question)  # validated SQL, never executed
+components.close()
 ```
 
+`result` is a `GenerationResult`: `sql`, `valid`, `attempts`, `tables` (the tables given
+to the LLM), `error` (the last validation error, if not valid), `elapsed_s` and `usage`.
 The retriever can be used on its own, e.g. as a tool of an existing agent.
 
-**Tokens.** Every result carries the LLM tokens of its request (rerank and generation
+### Tokens
+
+Every result carries the LLM tokens of its request (rerank and generation
 attempts, from the Responses API `usage`; embeddings are not counted):
 
 ```python
@@ -302,8 +326,11 @@ config file: `t2s --config test.toml eval`).
 of each failure (question, reason, expected and generated SQL) and a summary box with the
 accuracy, the retrieval and the failed ids; the exit code is 0 only if every case passed, so it can run in
 CI. Colors are used only on a terminal (set `NO_COLOR` to turn them off).
+Each case line also shows its time and LLM tokens, and the summary the total tokens.
 [`examples/sql_cases_sh.json`](examples/sql_cases_sh.json) has 20 cases for the Oracle **SH**
-sample schema. Do not load the same questions as few-shot examples, or the score is inflated.
+sample schema, and [`examples/sql_cases_sh_ita.json`](examples/sql_cases_sh_ita.json) the
+same cases with the questions in Italian (same SQL), to measure questions in another
+language. Do not load the same questions as few-shot examples, or the score is inflated.
 
 The queries are executed with the read-only data DB user, after `check_read_only`, with
 `max_rows` and `timeout_s` from `[evaluation]` in `config.toml`.
@@ -324,6 +351,22 @@ The queries are executed with the read-only data DB user, after `check_read_only
 
 `[generation]`: `n_examples` (3) few-shot examples in the prompt, `max_attempts` (3) generation attempts.
 
+`[llm]`: `model`, `temperature` (`"none"` = not sent), `max_output_tokens` (reasoning
+included). `[embeddings]`: `model`, `batch_size`. `[index]`: `schema_owner` (default: the
+data DB user), `table_prefix` of the index tables.
+
+`[evaluation]` (`t2s eval`):
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `cases_file` | `examples/sql_cases_sh.json` | cases file used without an explicit file |
+| `max_rows` | 1000 | a query returning more rows fails |
+| `timeout_s` | 60 | maximum time of each query |
+| `decimals` | 2 | numbers are compared after rounding |
+
+To compare settings (e.g. another model, no rerank), keep a copy of `config.toml` and run
+`t2s --config other.toml eval`: the banner shows the settings of the run.
+
 What improves accuracy most, roughly in order:
 1. good **comments** on tables and columns in the database (or in hints);
 2. **logical relations** where FK constraints are missing;
@@ -337,6 +380,7 @@ The generated SQL comes from an LLM and must be treated as untrusted input.
 - The application that executes it must connect with a **read-only user** that can see only the allowed objects.
 - **Row/column-level security belongs in the database** (VPD / Real Application Security, views, grants). Instructions in the prompt are not a security control.
 - `check_read_only` and `EXPLAIN PLAN` are a safety net (single `SELECT`/`WITH`, no DML/DDL/PL/SQL, no `FOR UPDATE`), not a security boundary.
+- A `SELECT` can still call PL/SQL functions, including packages with side effects (e.g. `UTL_HTTP`, `UTL_TCP`, `DBMS_PIPE`): the guard does not block function calls. Do not grant `EXECUTE` on such packages to the user that executes the SQL, and check what `PUBLIC` can execute.
 - Add timeouts and row limits when executing (`call_timeout`, `FETCH FIRST`, Resource Manager).
 - `t2s eval` executes queries: run it only with the read-only data DB user, on a test copy of the data if possible.
 - Summaries and DDL are sent to the configured LLM; sample rows only with `--samples`. Check that this matches your data policies.
@@ -360,6 +404,8 @@ src/text2sql_core/
   cli.py, factory.py, config.py, db.py
 tests/              unit tests with in-memory fakes (no DB needed)
 tests/integration/  the SQL test battery as pytest tests (DB and models needed)
+examples/           SH test battery (English, Italian), file formats, library example
+sql/                example setup of the DB users
 ```
 
 ```bash
@@ -368,7 +414,17 @@ uv run pytest && uv run ruff check . && uv run ruff format --check .
 
 ## Status
 
-0.1.0. Unit tests cover indexing, retrieval, guardrails, the generation loop and the result comparison with in-memory fakes. The SQL test battery runs end to end on a real 23ai instance (`uv run pytest -m integration`).
+0.1.0, before the first stable release.
+
+- **Tested end to end** on Autonomous Database 23ai with the Oracle SH sample schema, with
+  OCI Generative AI (Frankfurt, `user_principal`): indexing, retrieval, generation and the
+  SQL test battery (20/20 cases).
+- **Unit tests** (no DB, no LLM) cover configuration, preflight, indexing, retrieval,
+  guardrails, the generation loop, the result comparison, token counting and the error
+  messages.
+- **Not tested yet** on a real system: the `openai` provider, the OCI `api_key`,
+  `resource_principal` and `instance_principal` modes, the Oracle Text keyword search, and
+  a large schema (hundreds of tables).
 
 ## Contributing
 

@@ -19,7 +19,7 @@ settings = replace(settings, retrieval=replace(settings.retrieval, max_tables=5)
 
 components = build(settings)
 try:
-    question = "Total revenue by customer country in 2025"
+    question = "Total amount sold by customer country in 2001"
 
     # 1) only the relevant schema (e.g. to feed your own agent / LLM)
     for ctx in components.retriever.retrieve(question):
@@ -27,9 +27,10 @@ try:
 
     # 2) validated SQL (never executed by the library)
     result = components.generator.generate(
-        question, extra_instructions="Fiscal year starts on April 1st."
+        question, extra_instructions="Show the country name, not its id."
     )
     print(result.valid, result.attempts, result.tables)
     print(result.sql)
+    print(result.usage)  # LLM tokens of the request
 finally:
     components.close()

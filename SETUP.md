@@ -12,7 +12,7 @@ Oracle Instant Client (python-oracledb runs in thin mode).
 | [2](#2-create-the-environment) | Clone and `uv sync` | 2 min |
 | [3](#3-prepare-the-database) | DB users (and wallet) | 10 min, with a DBA |
 | [4](#4-configure) | `.env` and `config.toml` | 5 min |
-| [5](#5-first-run) | Create the index, ask a question | depends on the schema size |
+| [5](#5-first-run) | Create the index, ask a question, run the test battery | depends on the schema size |
 
 ---
 
@@ -82,7 +82,16 @@ adapted and run by a DBA (as ADMIN).
 | store (e.g. `T2S_STORE`) | owns the index tables (`T2S_SCHEMA_INDEX`, `T2S_EXAMPLES`) | `CREATE SESSION`, `CREATE TABLE`, `CREATE SEQUENCE`, quota; `CTXAPP` only for the optional keyword search |
 
 A single user can play both roles for a quick test, but keep the reader **read-only**:
-the application that executes the generated SQL must use a user like this one.
+the application that executes the generated SQL must use a user like this one. Do not
+grant it `EXECUTE` on packages with side effects (e.g. `UTL_HTTP`, `UTL_TCP`, `DBMS_PIPE`):
+a `SELECT` can call PL/SQL functions (see Security in the README).
+
+Notes for **Autonomous Database**:
+- the passwords need at least 12 characters, with upper case, lower case and a digit;
+- if a password contains `&`, run `SET DEFINE OFF` first in SQLcl, SQL Developer or
+  Database Actions, or the `&` is taken as a substitution variable;
+- the **SH** sample schema is shared and readable by every user: to try the project on it,
+  set `[index] schema_owner = "SH"` (the test battery in `examples/` is written for SH).
 
 **Connection.**
 - *Autonomous Database with mTLS*: download the wallet from the OCI console and unzip it
@@ -97,7 +106,7 @@ Configuration is split in two files, both read from the **current directory**:
 | File | Committed | Content |
 |---|---|---|
 | `.env` | **never** (in `.gitignore`) | DB connections and secrets |
-| `config.toml` | yes | models, endpoints, retrieval and generation parameters |
+| `config.toml` | yes | provider, models, index, retrieval, generation and test battery parameters |
 
 ### `.env`
 
@@ -154,7 +163,9 @@ On OCI the OpenAI models are named `openai.<model>`; with `name = "openai"` use 
 OpenAI ids (e.g. `gpt-...`, `text-embedding-3-large`).
 
 Optional: `[index] schema_owner` if the tables to index are not owned by the reader
-user. Unknown keys are rejected, so typos are reported. Every key is commented in the file.
+user; `[evaluation]` for the test battery (cases file, row limit, timeout, rounding).
+Unknown keys are rejected, so typos are reported. Every key is commented in the file, and
+the README (*Tuning*) lists them.
 
 Check everything with the **preflight**: one line per requirement, with a green ✔, a red
 ✘ (must be fixed) or a yellow ! (works, but check it):
@@ -196,35 +207,40 @@ uv run t2s preflight
 # 1. create the index tables in the store schema (idempotent)
 uv run t2s init-store
 
-# 2. index the schema: one LLM summary + one embedding per table.
-#    The first run processes every table; later runs only the changed ones.
-uv run t2s -v index
+# 2. index the schema: one LLM summary + one embedding per table, with the progress
+#    of each table. The first run processes every table; later runs only the changed ones.
+uv run t2s index
 #    useful options: --include/--exclude REGEX, --views,
 #    --hints examples/hints.json, --relations examples/relations.json
 
-# 3. optional: few-shot examples (question -> correct SQL)
-uv run t2s load-examples examples/few_shot.json
+# 3. optional: few-shot examples (question -> correct SQL), format as in
+#    examples/few_shot.json; do not reuse the questions of the test battery
+uv run t2s load-examples my_examples.json
 
 # --- phase 2: online ---
 # 4. which tables are selected for a question, and why
-uv run t2s schema "total revenue by customer country in 2025"
+uv run t2s schema "total amount sold by country in 2001"
 
-# 5. generate and validate the SQL (printed, never executed)
-uv run t2s sql "total revenue by customer country in 2025"
+# 5. generate and validate the SQL (printed, never executed); the LLM tokens on stderr
+uv run t2s sql "total amount sold by country in 2001"
 
 # --- measure the accuracy ---
 # 6. SQL test battery: executes the expected and the generated SQL, compares the results
 uv run t2s eval
 ```
 
-The battery reads `[evaluation] cases_file` (default `examples/sql_cases_sh.json`, written
-for the Oracle SH sample schema: set `[index] schema_owner = "SH"`). For another schema,
-write a cases file and pass it: `uv run t2s eval my_cases.json`. The file format and how
-results are compared are in the README, section *SQL test battery*.
+The questions above are for the Oracle SH sample schema (sales from 1998 to 2001).
 
-`examples/` contains sample files for a sales schema: write your own for the real schema.
-Indexing calls the LLM once per table, so on large schemas start with `--include` on a
-subset.
+The battery reads `[evaluation] cases_file` (default `examples/sql_cases_sh.json`, written
+for the Oracle SH sample schema: set `[index] schema_owner = "SH"`; the same cases in
+Italian are in `examples/sql_cases_sh_ita.json`). For another schema, write a cases file
+and pass it: `uv run t2s eval my_cases.json`. The file format and how results are compared
+are in the README, section *SQL test battery*.
+
+`examples/hints.json`, `relations.json` and `few_shot.json` show the file formats, on a
+fictitious sales schema: write your own for the real schema. Indexing calls the LLM once
+per table, so on large schemas start with `--include` on a subset: a filtered run updates
+only the tables it reads and leaves the others in the index.
 
 ---
 
@@ -275,5 +291,8 @@ case; 2 configuration missing or invalid; 3 database or model error; 130 interru
 | HTTP 401 / 403 with an OCI principal | key, profile or policies: the user or the resource must be allowed to use Generative AI in the compartment |
 | error about `temperature` | the model rejects it: set `temperature = "none"` in `[llm]` |
 | vector errors after changing `[embeddings] model` | old vectors from another model: follow "Embeddings must stay consistent" in the README |
+| `Cases file error: ... is written for schema SH` | the cases file and `[index] schema_owner` name different schemas |
+| `more than 1000 rows` in `t2s eval` | a query of the case returns too many rows: make the question narrower, or raise `[evaluation] max_rows` |
+| `the expected SQL fails` in `t2s eval` | the expected query of the case is wrong or the schema changed: run it in a SQL client |
 | `t2s: command not found` | use `uv run t2s`, or activate `.venv` |
 | `uv sync` cannot download packages | network/proxy: uv honors `HTTPS_PROXY`; or configure a package index mirror |

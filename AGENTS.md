@@ -98,7 +98,8 @@ def find_tables(question: str, k: int = 10) -> list[str]:
 - SQL values are always bound (`:name`). Identifiers that cannot be bound (table names,
   prefixes, model names) go through `config.safe_identifier` or are quoted from the dictionary.
 - Do not commit data: no schema dumps, sample rows or query logs from real databases
-  in tests or examples. Use the synthetic fixtures in `tests/conftest.py`.
+  in tests or examples. Use the synthetic fixtures in `tests/conftest.py`. The public
+  Oracle sample schemas (e.g. SH) may be used in examples and test batteries.
 - Sample rows are opt-in (`--samples`): they are only used to write summaries, never
   stored in the index and never put in SQL prompts.
 
@@ -114,7 +115,10 @@ def find_tables(question: str, k: int = 10) -> list[str]:
   database and models: `uv run pytest -m integration`.
 - Before committing:
   `uv run pytest && uv run ruff check . && uv run ruff format --check .` must pass.
-- Keep `SETUP.md` up to date when the setup, the configuration or the commands change.
+- Keep `SETUP.md` and `README.md` up to date when the setup, the configuration, the
+  commands or their output change.
+- CLI errors are printed by `errors.py` (one line and a hint, traceback only with `-v`):
+  add a hint there for a new known error instead of catching it in the command.
 
 ## 8. Git
 
