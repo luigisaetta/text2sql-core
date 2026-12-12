@@ -396,13 +396,17 @@ def _create_if_missing(cur: oracledb.Cursor, ddl: str) -> None:
             raise
 
 
-def _parse_foreign_keys(fk_json: str | None) -> list[ForeignKey]:
+def _parse_foreign_keys(fk_json: str | list | None) -> list[ForeignKey]:
     """Parse the fk_json column.
 
+    The column has an IS JSON constraint, so on 23ai python-oracledb returns it already
+    decoded (a list); a plain string is still accepted.
+
     Args:
-        fk_json: JSON list of relations, or None.
+        fk_json: JSON list of relations (text or decoded), or None.
 
     Returns:
         The relations.
     """
-    return [ForeignKey.from_dict(item) for item in json.loads(fk_json or "[]")]
+    items = json.loads(fk_json) if isinstance(fk_json, str) else fk_json
+    return [ForeignKey.from_dict(item) for item in items or []]
