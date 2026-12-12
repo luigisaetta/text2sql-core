@@ -20,7 +20,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from .config import Settings, config_path, read_environment
+from .config import RetrievalConfig, Settings, config_path, read_environment
 from .console import GREEN, RED, bar, box, paint, rule, use_color
 from .evaluation import EvaluationReport, OracleQueryRunner, SQLEvaluator, load_cases
 from .factory import Components, build
@@ -277,7 +277,7 @@ def run_eval(
             print(_indent("expected:", outcome.case.sql))
             print(_indent("generated:", outcome.generated_sql or "(none)"))
     print()
-    print(eval_summary(report, settings.retrieval.candidates))
+    print(eval_summary(report, settings.retrieval))
     print(paint(_verdict(report), GREEN if _all_passed(report) else RED, color))
     return 0 if _all_passed(report) else 1
 
@@ -319,12 +319,12 @@ def eval_banner(settings: Settings, path: Path, n_cases: int, only: str | None) 
     return box("text2sql-core · SQL test battery", rows)
 
 
-def eval_summary(report: EvaluationReport, candidates: int) -> str:
+def eval_summary(report: EvaluationReport, retrieval: RetrievalConfig) -> str:
     """Summarize a run: passed and failed cases, accuracy, retrieval, time and the failed ids.
 
     Args:
         report: The report of the run.
-        candidates: [retrieval] candidates: the reranker sees only that many tables.
+        retrieval: The [retrieval] settings used in the run.
 
     Returns:
         The summary box.
@@ -338,7 +338,7 @@ def eval_summary(report: EvaluationReport, candidates: int) -> str:
         ("Accuracy", f"{round(100 * fraction)}%   {bar(fraction, 30)}"),
         ("Time", f"{format_duration(report.elapsed_s)} in total, {average} per case"),
     ]
-    rows.extend(_retrieval_rows(report, candidates))
+    rows.extend(_retrieval_rows(report, retrieval))
     if failed:
         lines = textwrap.wrap(", ".join(failed), width=55)
         rows.append(("Failed", lines[0]))
@@ -346,12 +346,12 @@ def eval_summary(report: EvaluationReport, candidates: int) -> str:
     return box("Summary", rows)
 
 
-def _retrieval_rows(report: EvaluationReport, candidates: int) -> list[tuple[str, str]]:
-    """Summarize the retrieval checks of a run.
+def _retrieval_rows(report: EvaluationReport, retrieval: RetrievalConfig) -> list[tuple[str, str]]:
+    """Summarize the retrieval checks of a run, in plain words, with an advice.
 
     Args:
         report: The report of the run.
-        candidates: [retrieval] candidates.
+        retrieval: The [retrieval] settings used in the run.
 
     Returns:
         Rows for the summary box; none if no case has a retrieval check.
@@ -363,33 +363,23 @@ def _retrieval_rows(report: EvaluationReport, candidates: int) -> list[tuple[str
     in_prompt = sum(len(check.in_prompt) for check in checks)
     ranks = [rank for check in checks for rank in check.ranks.values() if rank is not None]
     not_found = sum(len(check.not_found) for check in checks)
+    farthest = max(ranks, default=0)
+    candidates = retrieval.candidates
     beyond = sum(1 for rank in ranks if rank > candidates)
-    worst = max(ranks, default=0)
-    rows = [
-        (
-            "Retrieval",
-            f"{in_prompt}/{needed} needed tables in the prompt ({_percent(in_prompt, needed)})",
-        ),
-        ("Search", _rank_margin(worst, candidates)),
-    ]
-    if beyond or not_found:
-        rows.append(("", f"{beyond} beyond the candidates, {not_found} not in the search hits"))
+
+    rows = [("Prompt", f"{in_prompt}/{needed} needed tables reached the generation")]
+    if not_found:
+        rows.append(("Search", f"{not_found} needed tables not in the {retrieval.k_search} hits"))
+        rows.append(("Advice", "raise [retrieval] k_search, or improve the table hints"))
+    elif beyond:
+        rows.append(("Search", f"{beyond} needed tables after hit #{candidates}: never reranked"))
+        rows.append(("Advice", f"raise [retrieval] candidates to at least {farthest}"))
+    else:
+        rows.append(("Search", f"every needed table within the first {farthest} hits"))
+        rows.append(
+            ("", f"the reranker sees the first {candidates}: {candidates - farthest} of margin")
+        )
     return rows
-
-
-def _rank_margin(worst: int, candidates: int) -> str:
-    """Compare the worst rank of a needed table with the tables seen by the reranker.
-
-    Args:
-        worst: Worst search rank of a needed table.
-        candidates: [retrieval] candidates.
-
-    Returns:
-        A short sentence.
-    """
-    if worst <= candidates:
-        return f"worst rank {worst}, candidates {candidates}: margin {candidates - worst}"
-    return f"worst rank {worst} > candidates {candidates}: raise candidates"
 
 
 def _percent(part: int, total: int) -> str:

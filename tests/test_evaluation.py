@@ -187,11 +187,11 @@ def test_check_retrieval():
     )
     assert check.ranks == {"SALES": 3, "TIMES": 1, "COSTS": None}
     assert check.worst_rank == 3 and check.not_found == ["COSTS"]
+    assert check.hits == 3
     assert check.describe(passed=False) == (
-        "retrieval: 1/3 tables in prompt, worst rank 3 "
-        "(missing TIMES, COSTS; not in the search hits: COSTS)"
+        "search: SALES #3, TIMES #1, COSTS not found of 3 hits · prompt 1/3 (missing TIMES, COSTS)"
     )
-    assert "(TIMES, COSTS not needed by this answer;" in check.describe(passed=True)
+    assert check.describe(passed=True).endswith("(TIMES, COSTS not needed by this answer)")
 
 
 def test_evaluator_measures_the_retrieval_without_changing_the_outcome():
@@ -209,5 +209,5 @@ def test_evaluator_measures_the_retrieval_without_changing_the_outcome():
     outcome = report.outcomes[0]
     assert outcome.passed
     assert outcome.retrieval.ranks == {"T": 2}
-    assert "✔ same result (2 rows) · retrieval: 0/1 tables in prompt, worst rank 2" in lines[0]
+    assert "✔ same result (2 rows) · search: T #2 of 2 hits · prompt 0/1" in lines[0]
     assert "(T not needed by this answer)" in lines[0]

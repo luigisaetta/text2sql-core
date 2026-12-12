@@ -75,6 +75,8 @@ class RetrievalCheck:
     ranks: dict[str, int | None]
     # needed tables that reached the prompt of the generation
     in_prompt: list[str]
+    # number of tables returned by the search
+    hits: int
 
     @property
     def worst_rank(self) -> int | None:
@@ -98,29 +100,27 @@ class RetrievalCheck:
     def describe(self, passed: bool) -> str:
         """Describe the check in a few words, for the progress line.
 
-        A needed table missing from the prompt of a passed case was not needed by that
-        answer (e.g. a date range on the fact table instead of a join with the calendar).
+        It says where each needed table is in the search hits (#1 = most similar) and how
+        many reached the prompt. A needed table missing from the prompt of a passed case was
+        not needed by that answer (e.g. a date range instead of a join with the calendar).
 
         Args:
             passed: Whether the case passed.
 
         Returns:
-            e.g. "retrieval: 2/3 tables in prompt, worst rank 9 (TIMES not needed by this
+            e.g. "search: SALES #1, TIMES #4 of 9 hits · prompt 1/2 (TIMES not needed by this
             answer)".
         """
-        text = f"retrieval: {len(self.in_prompt)}/{len(self.needed)} tables in prompt"
-        if self.worst_rank is not None:
-            text += f", worst rank {self.worst_rank}"
-        notes = []
+        positions = []
+        for name in self.needed:
+            rank = self.ranks.get(name)
+            positions.append(f"{name} #{rank}" if rank else f"{name} not found")
+        text = f"search: {', '.join(positions)} of {self.hits} hits"
+        text += f" · prompt {len(self.in_prompt)}/{len(self.needed)}"
         missing = [name for name in self.needed if name not in self.in_prompt]
-        if missing and passed:
-            notes.append(f"{', '.join(missing)} not needed by this answer")
-        elif missing:
-            notes.append(f"missing {', '.join(missing)}")
-        if self.not_found:
-            notes.append(f"not in the search hits: {', '.join(self.not_found)}")
-        if notes:
-            text += f" ({'; '.join(notes)})"
+        if missing:
+            names = ", ".join(missing)
+            text += f" ({names} not needed by this answer)" if passed else f" (missing {names})"
         return text
 
 
@@ -277,7 +277,7 @@ def check_retrieval(
     positions = {name: position for position, (name, _) in enumerate(ranking, start=1)}
     ranks = {name: positions.get(name) for name in needed}
     in_prompt = [name for name in needed if name in prompt_tables]
-    return RetrievalCheck(needed, ranks, in_prompt)
+    return RetrievalCheck(needed, ranks, in_prompt, len(ranking))
 
 
 def normalize_value(value: object, decimals: int) -> object:

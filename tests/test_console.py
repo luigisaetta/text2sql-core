@@ -13,6 +13,7 @@ from text2sql_core.config import (
     EmbeddingSettings,
     LLMSettings,
     ProviderSettings,
+    RetrievalConfig,
     Settings,
 )
 from text2sql_core.console import bar, box, paint
@@ -64,7 +65,7 @@ def test_eval_banner_names_cases_schema_and_models():
 def test_eval_summary_and_verdict():
     """The summary counts the cases and lists the failed ones; the verdict follows."""
     report = _report([("a", True), ("b", False), ("c", True), ("d", True)])
-    text = eval_summary(report, candidates=12)
+    text = eval_summary(report, RetrievalConfig())
     assert "✔ 3 passed   ✘ 1 failed   (4 cases)" in text
     assert "75%" in text
     assert "40s in total, 10s per case" in text
@@ -75,14 +76,30 @@ def test_eval_summary_and_verdict():
     assert _verdict(EvaluationReport()).startswith("! No case to run")
 
 
-def test_eval_summary_reports_the_retrieval():
-    """Needed tables in the prompt, worst rank and the margin left by candidates."""
-    report = _report([("a", True), ("b", True)])
-    report.outcomes[0].retrieval = check_retrieval(
-        ["SALES", "TIMES"], [("SALES", 0.9), ("X", 0.5), ("TIMES", 0.4)], ["SALES", "TIMES"]
-    )
-    report.outcomes[1].retrieval = check_retrieval(["COSTS"], [("X", 0.9)], [])
-    text = eval_summary(report, candidates=2)
-    assert "2/3 needed tables in the prompt (67%)" in text
-    assert "worst rank 3 > candidates 2: raise candidates" in text
-    assert "1 beyond the candidates, 1 not in the search hits" in text
+def _retrieval_report(ranking):
+    """Build a passed case that needs SALES and TIMES, with the given search ranking."""
+    report = _report([("a", True)])
+    report.outcomes[0].retrieval = check_retrieval(["SALES", "TIMES"], ranking, ["SALES"])
+    return report
+
+
+def test_eval_summary_reports_the_margin_of_the_search():
+    """All needed tables within the candidates: how far the farthest is, and the margin."""
+    report = _retrieval_report([("SALES", 0.9), ("X", 0.5), ("TIMES", 0.4)])
+    text = eval_summary(report, RetrievalConfig(candidates=12))
+    assert "1/2 needed tables reached the generation" in text
+    assert "every needed table within the first 3 hits" in text
+    assert "the reranker sees the first 12: 9 of margin" in text
+
+
+def test_eval_summary_advises_on_candidates_and_k_search():
+    """A table after the candidates asks for more candidates; one not found, for k_search."""
+    report = _retrieval_report([("SALES", 0.9), ("X", 0.5), ("TIMES", 0.4)])
+    text = eval_summary(report, RetrievalConfig(candidates=2))
+    assert "1 needed tables after hit #2: never reranked" in text
+    assert "raise [retrieval] candidates to at least 3" in text
+
+    report = _retrieval_report([("SALES", 0.9)])
+    text = eval_summary(report, RetrievalConfig(k_search=1))
+    assert "1 needed tables not in the 1 hits" in text
+    assert "raise [retrieval] k_search" in text
