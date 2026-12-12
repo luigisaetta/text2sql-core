@@ -56,6 +56,9 @@ READ_ONLY_PRIVILEGES = {
     "SELECT ANY SEQUENCE",
 }
 
+# system privileges the store user needs to create the index tables (t2s init-store)
+STORE_CREATE_PRIVILEGES = ("CREATE TABLE", "CREATE SEQUENCE")
+
 # object privileges that allow changing data or objects
 WRITE_OBJECT_PRIVILEGES = ("INSERT", "UPDATE", "DELETE", "ALTER", "INDEX")
 
@@ -634,10 +637,15 @@ def _check_store_tables(
     missing = [table for table in needed if table not in existing]
     if not missing:
         report.add(PASS, name, f"{', '.join(needed)} found")
-    elif "CREATE TABLE" in privileges:
-        report.add(WARN, name, f"missing {', '.join(missing)}: run t2s init-store")
+        return
+    # the examples table has an IDENTITY column, which needs CREATE SEQUENCE
+    lacking = [p for p in STORE_CREATE_PRIVILEGES if p not in privileges]
+    if lacking:
+        report.add(
+            FAIL, name, f"missing {', '.join(missing)}; to create them GRANT {', '.join(lacking)}"
+        )
     else:
-        report.add(FAIL, name, f"missing {', '.join(missing)} and no CREATE TABLE privilege")
+        report.add(WARN, name, f"missing {', '.join(missing)}: run t2s init-store")
 
 
 def _check_index_content(

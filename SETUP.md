@@ -79,7 +79,7 @@ adapted and run by a DBA (as ADMIN).
 | User | Role | Privileges |
 |---|---|---|
 | reader (e.g. `T2S_READER`) | reads the dictionary of the data schema; validates SQL with `EXPLAIN PLAN` | `CREATE SESSION`, `READ` on the tables that may be queried |
-| store (e.g. `T2S_STORE`) | owns the index tables (`T2S_SCHEMA_INDEX`, `T2S_EXAMPLES`) | `CREATE SESSION`, `CREATE TABLE`, quota; `CTXAPP` only for the optional keyword search |
+| store (e.g. `T2S_STORE`) | owns the index tables (`T2S_SCHEMA_INDEX`, `T2S_EXAMPLES`) | `CREATE SESSION`, `CREATE TABLE`, `CREATE SEQUENCE`, quota; `CTXAPP` only for the optional keyword search |
 
 A single user can play both roles for a quick test, but keep the reader **read-only**:
 the application that executes the generated SQL must use a user like this one.
@@ -244,6 +244,8 @@ subset.
 | `Configuration error: Unknown keys in [...]` | typo in `config.toml`, or a key that belongs in `.env` |
 | `Configuration error: [Errno 2] ... config.toml` | not in the project directory: `cd` there or use `--config` |
 | connection errors (`DPY-...` / `ORA-...`) at startup | wrong DSN, password or wallet directory/password; with mTLS the DSN must be a service name of the wallet's `tnsnames.ora` |
+| `ORA-01017` at connection | wrong user or password, or the account is locked after failed attempts; if the password contains `&` and was set from SQLcl / SQL Developer, run `SET DEFINE OFF` first, then `ALTER USER ... IDENTIFIED BY ... ACCOUNT UNLOCK` |
+| `ORA-01031: insufficient privileges` in `t2s init-store` | the store user needs `CREATE TABLE` and `CREATE SEQUENCE` (the examples table has an IDENTITY column) |
 | `Oracle Text index not created` (warning) | `[retrieval] text_search = true` but the store user lacks `CTXAPP`: grant it or set `text_search = false` |
 | HTTP 404 / "not found" from the LLM endpoint | the model does not support the Responses API, or it is not available in `[provider] region` |
 | `Compartment ID must be provided` | OCI principal without `T2S_OCI_COMPARTMENT_ID` |

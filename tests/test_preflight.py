@@ -138,11 +138,16 @@ def _data_answers(objects=5, privileges=("CREATE SESSION",), object_privileges=(
     }
 
 
-def _store_answers(tables=("T2S_SCHEMA_INDEX", "T2S_EXAMPLES"), indexed=(10, 64), examples=3):
+def _store_answers(
+    tables=("T2S_SCHEMA_INDEX", "T2S_EXAMPLES"),
+    indexed=(10, 64),
+    examples=3,
+    privileges=("CREATE SESSION", "CREATE TABLE", "CREATE SEQUENCE"),
+):
     """Answers of the store DB queries."""
     return {
         "user_tables": [(t,) for t in tables],
-        "session_privs": [("CREATE SESSION",), ("CREATE TABLE",)],
+        "session_privs": [(p,) for p in privileges],
         "session_roles": [],
         "VECTOR_DIMENSION_COUNT": [indexed],
         "T2S_EXAMPLES": [(examples,)],
@@ -315,6 +320,16 @@ def test_empty_schema_and_missing_index_tables():
     assert statuses["data DB: tables of SALES"] == FAIL
     assert statuses["store DB: index tables"] == WARN
     assert "init-store" in report.results[-1].detail
+
+
+def test_missing_index_tables_without_create_sequence_fail():
+    """The examples table needs CREATE SEQUENCE (IDENTITY column): its absence is a failure."""
+    report = Report(io.StringIO())
+    store = _store_answers(tables=(), privileges=("CREATE SESSION", "CREATE TABLE"))
+    preflight.check_databases(report, _settings(), _connector(_data_answers(), store))
+    result = next(r for r in report.results if r.name == "store DB: index tables")
+    assert result.status == FAIL
+    assert "GRANT CREATE SEQUENCE" in result.detail
 
 
 def test_old_database_version_and_missing_ctxapp_fail():

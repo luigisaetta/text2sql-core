@@ -114,8 +114,10 @@ def test_invalid_provider_values_are_rejected():
 
 
 def test_store_db_falls_back_to_data_db():
-    """Without T2S_STORE_DB_USER the data connection is reused."""
-    settings = settings_from_dict(_repo_config(), ENVIRONMENT)
+    """Without T2S_STORE_DB_USER the data connection is reused, and so is the owner."""
+    data = _repo_config()
+    data["index"]["schema_owner"] = ""
+    settings = settings_from_dict(data, ENVIRONMENT)
     assert settings.store_db == settings.data_db
     assert settings.schema_owner == "READER"
 

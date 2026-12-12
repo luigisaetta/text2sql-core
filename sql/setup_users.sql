@@ -15,6 +15,7 @@ GRANT CREATE SESSION TO t2s_reader;
 -- index owner
 CREATE USER t2s_store IDENTIFIED BY "<choose-a-strong-password>"
   QUOTA 1G ON data;
-GRANT CREATE SESSION, CREATE TABLE TO t2s_store;
+-- CREATE SEQUENCE: the examples table has an IDENTITY column
+GRANT CREATE SESSION, CREATE TABLE, CREATE SEQUENCE TO t2s_store;
 -- only if [retrieval] text_search = true in config.toml (optional Oracle Text keyword search)
 -- GRANT CTXAPP TO t2s_store;
