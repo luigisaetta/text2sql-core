@@ -1,5 +1,13 @@
 // Reads the SSE stream of the agent and turns each event into a change of the turn.
-import { addTokens, type Tokens, type Turn } from "./types";
+import {
+  addTokens,
+  currentQuery,
+  type Query,
+  type Rows,
+  type StepStatus,
+  type Tokens,
+  type Turn,
+} from "./types";
 
 type AgentEvent = Record<string, unknown> & { type: string };
 
@@ -55,20 +63,29 @@ function modelTokens(usage: Record<string, unknown>): Tokens {
   };
 }
 
+/** Replace the last query of the turn with the result of change. */
+function updateQuery(turn: Turn, change: (query: Query) => Query): Turn {
+  const queries = [...turn.queries];
+  queries[queries.length - 1] = change(currentQuery(turn));
+  return { ...turn, queries };
+}
+
 /** Apply one event of the stream to the turn; returns the new turn. */
 export function applyEvent(turn: Turn, event: AgentEvent): Turn {
   switch (event.type) {
     case "tool_start": {
       const args = (event.arguments ?? {}) as Record<string, unknown>;
       if (event.tool === "generate_sql") {
-        return {
-          ...turn,
+        // a new query: the earlier ones stay in the turn, shown as replaced
+        const query: Query = {
           sqlStep: { status: "running", question: String(args.question ?? "") },
           execStep: { status: "pending" },
-          answer: "",
         };
+        return { ...turn, queries: [...turn.queries, query], answer: "" };
       }
-      if (event.tool === "execute_sql") return { ...turn, execStep: { status: "running" } };
+      if (event.tool === "execute_sql") {
+        return updateQuery(turn, (query) => ({ ...query, execStep: { status: "running" } }));
+      }
       return turn;
     }
     case "tool_complete":
@@ -96,6 +113,14 @@ export function applyEvent(turn: Turn, event: AgentEvent): Turn {
   }
 }
 
+/** Attach the rows read from GET /queries/{id} to the query with that id. */
+export function attachRows(turn: Turn, queryId: string, rows: Rows): Turn {
+  const queries = turn.queries.map((query) =>
+    query.sqlStep.queryId === queryId ? { ...query, rows } : query,
+  );
+  return { ...turn, queries };
+}
+
 function applyToolResult(turn: Turn, event: AgentEvent): Turn {
   const error = event.error ? String(event.error) : undefined;
   const result = parseResult(event.result);
@@ -108,11 +133,9 @@ function applyToolResult(turn: Turn, event: AgentEvent): Turn {
       calls: num(usage.calls),
     };
     const valid = !error && result?.valid === true;
-    return {
-      ...turn,
-      sqlTokens: addTokens(turn.sqlTokens, tokens),
+    const updated = updateQuery(turn, (query) => ({
       sqlStep: {
-        ...turn.sqlStep,
+        ...query.sqlStep,
         status: valid ? "done" : "failed",
         sql: (result?.sql as string) ?? undefined,
         tables: (result?.tables as string[]) ?? [],
@@ -121,12 +144,13 @@ function applyToolResult(turn: Turn, event: AgentEvent): Turn {
         error: error ?? ((result?.error as string) || undefined),
         queryId: (result?.query_id as string) ?? undefined,
       },
-      execStep: valid ? turn.execStep : { status: "skipped" },
-    };
+      execStep: valid ? query.execStep : { status: "skipped" },
+    }));
+    return { ...updated, sqlTokens: addTokens(turn.sqlTokens, tokens) };
   }
   if (event.tool === "execute_sql") {
-    return {
-      ...turn,
+    return updateQuery(turn, (query) => ({
+      ...query,
       execStep: error
         ? { status: "failed", error }
         : {
@@ -135,20 +159,24 @@ function applyToolResult(turn: Turn, event: AgentEvent): Turn {
             truncated: result?.truncated === true,
             elapsedS: num(result?.elapsed_s),
           },
-    };
+    }));
   }
   return turn;
 }
 
 function finish(turn: Turn): Turn {
-  const close = (status: Turn["sqlStep"]["status"]) =>
+  const close = (status: StepStatus): StepStatus =>
     status === "pending" || status === "running" ? "skipped" : status;
+  const queries = turn.queries.map((query) => ({
+    ...query,
+    sqlStep: { ...query.sqlStep, status: close(query.sqlStep.status) },
+    execStep: { ...query.execStep, status: close(query.execStep.status) },
+  }));
   return {
     ...turn,
+    queries,
     finished: true,
     answering: false,
     elapsedMs: Date.now() - turn.startedAt,
-    sqlStep: { ...turn.sqlStep, status: close(turn.sqlStep.status) },
-    execStep: { ...turn.execStep, status: close(turn.execStep.status) },
   };
 }

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Database, Send, Stop } from "@/components/icons";
 import { TurnCard } from "@/components/TurnCard";
 import { SAMPLE_QUESTIONS } from "@/lib/samples";
-import { applyEvent, readEvents } from "@/lib/stream";
+import { applyEvent, attachRows, readEvents } from "@/lib/stream";
 import { addTokens, newTurn, NO_TOKENS, type AgentInfo, type Rows, type Turn } from "@/lib/types";
 
 export default function Home() {
@@ -36,7 +36,7 @@ export default function Home() {
     if (!response.ok) return;
     const data = await response.json();
     const rows: Rows = { columns: data.columns, rows: data.rows, truncated: data.truncated };
-    update(id, (turn) => ({ ...turn, rows }));
+    update(id, (turn) => attachRows(turn, queryId, rows));
   };
 
   const ask = async (question: string) => {

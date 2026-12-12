@@ -309,3 +309,32 @@ def test_usage_fields_reads_both_naming_styles():
     }
     assert usage_fields(responses)["reasoning_tokens"] == 1
     assert usage_fields(None) == {"input_tokens": 0, "output_tokens": 0, "reasoning_tokens": 0}
+
+
+def rewriting_agent(messages, tools_offered):
+    """Generate and execute twice (the agent rewrites the query), then answer."""
+    tool_messages = [m for m in messages if m.role == "tool"]
+    if len(tool_messages) in (0, 2):
+        return tool_call("generate_sql", question=f"Sales by country, take {len(tool_messages)}")
+    if len(tool_messages) in (1, 3):
+        query_id = json.loads(tool_messages[-1].content)["query_id"]
+        return tool_call("execute_sql", query_id=query_id)
+    return text("Done.")
+
+
+def test_a_rewritten_query_keeps_both_results(monkeypatch):
+    """When the agent writes a second query, the rows of both stay readable."""
+    monkeypatch.delenv(API_KEY_VARIABLE, raising=False)
+    app = create_app(FakeText2SQL(ROWS), FunctionModel(rewriting_agent))
+    with TestClient(app) as client:
+        events = stream_events(client, "Sales by country?")
+        executed = [
+            json.loads(e["result"])["query_id"]
+            for e in events
+            if e["type"] == "tool_complete" and e["tool"] == "execute_sql"
+        ]
+        assert len(executed) == 2
+        assert executed[0] != executed[1]
+        for query_id in executed:
+            assert client.get(f"/queries/{query_id}").json()["rows"]
+        assert events[-1]["message"] == "Done."

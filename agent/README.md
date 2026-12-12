@@ -34,6 +34,11 @@ For each question the agent:
    returned;
 3. answers in the language of the question, from the first rows of the result.
 
+If the rows clearly do not answer the question (for example a tie that repeats rows for
+every month), the agent may write **one more query**, never more than two per question. The
+UI then shows the steps of the new query and keeps the first one, collapsed, as
+"replaced by the agent", with its SQL and its rows.
+
 | File | Role |
 |---|---|
 | `text2sql_agent/server.py` | builds the agent and the `AgentServer`; adds `GET /info` and `GET /queries/{id}` |
@@ -53,7 +58,7 @@ The UI calls `POST /stream` with `{"prompt", "thread_id"}` and reads server-sent
 
 | Event | When | Shown as |
 |---|---|---|
-| `tool_start` `generate_sql` | the SQL generation starts | step 1 in progress, with the question as the agent rewrote it |
+| `tool_start` `generate_sql` | the SQL generation starts | step 1 in progress, with the question as the agent rewrote it; a second one starts a new query |
 | `tool_complete` `generate_sql` | SQL ready (or not valid) | the SQL, the tables, attempts, time, the tokens of text2sql-core |
 | `tool_start` `execute_sql` | the query starts | step 2 in progress |
 | `tool_complete` `execute_sql` | rows fetched | number of rows; the UI reads all of them from `GET /queries/{id}` |

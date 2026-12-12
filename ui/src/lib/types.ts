@@ -45,16 +45,23 @@ export interface Rows {
   truncated: boolean;
 }
 
+/** One query of a turn: the agent may write a second one after reading the first result. */
+export interface Query {
+  sqlStep: SqlStep;
+  execStep: ExecStep;
+  rows?: Rows;
+}
+
+export const NO_QUERY: Query = { sqlStep: { status: "pending" }, execStep: { status: "pending" } };
+
 export interface Turn {
   id: string;
   question: string;
-  sqlStep: SqlStep;
-  execStep: ExecStep;
+  queries: Query[]; // in order; the last one is the one the answer is based on
   answer: string;
   answering: boolean;
   finished: boolean;
   error?: string;
-  rows?: Rows;
   sqlTokens: Tokens; // text2sql-core: rerank and SQL generation
   agentTokens: Tokens; // the agent LLM
   startedAt: number;
@@ -72,8 +79,7 @@ export function newTurn(question: string): Turn {
   return {
     id: crypto.randomUUID(),
     question,
-    sqlStep: { status: "pending" },
-    execStep: { status: "pending" },
+    queries: [],
     answer: "",
     answering: false,
     finished: false,
@@ -81,4 +87,9 @@ export function newTurn(question: string): Turn {
     agentTokens: NO_TOKENS,
     startedAt: Date.now(),
   };
+}
+
+/** The query the turn is working on (or the last one), or an empty one. */
+export function currentQuery(turn: Turn): Query {
+  return turn.queries.at(-1) ?? NO_QUERY;
 }
