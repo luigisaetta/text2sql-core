@@ -233,6 +233,7 @@ The generated SQL comes from an LLM and must be treated as untrusted input.
 | [docs/errors-and-retries.md](docs/errors-and-retries.md) | the correction loop and the error messages |
 | [docs/hints-sh.md](docs/hints-sh.md) | the hints file for the SH schema |
 | [agent/README.md](agent/README.md) | the SQL agent and its web UI |
+| [docs/possible-improvements.md](docs/possible-improvements.md) | ideas to evaluate, not yet planned |
 | [docs/project-layout.md](docs/project-layout.md) | the project layout |
 
 ## Status
