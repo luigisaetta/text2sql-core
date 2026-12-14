@@ -90,11 +90,16 @@ export function chartData(spec: ChartSpec, data: Rows): { points: Datum[]; keys:
   return { points: [...byX.values()], keys };
 }
 
+// Under vertical bars every category name must fit, or Recharts hides some of them: long
+// names, or too many characters in all, make the bars horizontal.
+const VERTICAL_LABEL_CHARS = 10;
+const VERTICAL_TOTAL_CHARS = 48;
+
 /** Horizontal bars when there are many categories or long names. */
 function horizontal(spec: ChartSpec, points: Datum[]): boolean {
   if (spec.chart !== "bar" && spec.chart !== "stacked_bar") return false;
   const longest = Math.max(...points.map((p) => String(p[spec.x]).length));
-  return points.length > 10 || longest > 14;
+  return points.length > 10 || longest > VERTICAL_LABEL_CHARS || points.length * longest > VERTICAL_TOTAL_CHARS;
 }
 
 // Category names longer than this are cut on the axis (the tooltip has the whole name).
@@ -239,7 +244,8 @@ export function DataChart({ spec, data }: { spec: ChartSpec; data: Rows }) {
           </>
         ) : (
           <>
-            {xAxis}
+            {/* every category label is shown: the short names fit (see horizontal) */}
+            <XAxis dataKey={spec.x} {...axisProps} interval={0} />
             {yAxis}
           </>
         )}

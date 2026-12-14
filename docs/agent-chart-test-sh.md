@@ -91,7 +91,7 @@ the slices.
 
 - the tooltip on hover (text in the text color, a colored dot for the series);
 - the **Table** button, which shows the rows of the chart;
-- the **SVG** and **PNG** downloads.
+- **Copy** (the chart as an image, to paste into a slide) and the **PNG** download.
 
 ---
 
@@ -175,4 +175,4 @@ delle fette.
 - il tooltip al passaggio del mouse (testo nel colore del testo, un pallino colorato per la
   serie);
 - il pulsante **Table**, che mostra le righe del grafico;
-- i download **SVG** e **PNG**.
+- **Copy** (il grafico come immagine, da incollare in una slide) e il download **PNG**.

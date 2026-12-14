@@ -1,66 +1,32 @@
 "use client";
 import { useRef, useState } from "react";
 import type { ChartStep } from "@/lib/types";
+import { copyChart, downloadChart } from "@/lib/chartImage";
 import { DataChart } from "./DataChart";
 import { ResultTable } from "./ResultTable";
 
-/** The chart as a standalone SVG text, with the page font and a white background. */
-function svgText(container: HTMLDivElement | null): { text: string; width: number; height: number } | null {
-  const svg = container?.querySelector("svg.recharts-surface");
-  if (!svg) return null;
-  const copy = svg.cloneNode(true) as SVGSVGElement;
-  const { width, height } = svg.getBoundingClientRect();
-  copy.setAttribute("xmlns", "http://www.w3.org/2000/svg");
-  copy.setAttribute("width", String(width));
-  copy.setAttribute("height", String(height));
-  copy.style.fontFamily = getComputedStyle(svg).fontFamily;
-  copy.style.background = "#ffffff";
-  return { text: new XMLSerializer().serializeToString(copy), width, height };
-}
-
-function save(url: string, name: string) {
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
-}
-
-function downloadSvg(container: HTMLDivElement | null, name: string) {
-  const svg = svgText(container);
-  if (!svg) return;
-  const url = URL.createObjectURL(new Blob([svg.text], { type: "image/svg+xml" }));
-  save(url, `${name}.svg`);
-  URL.revokeObjectURL(url);
-}
-
-function downloadPng(container: HTMLDivElement | null, name: string) {
-  const svg = svgText(container);
-  if (!svg) return;
-  const image = new Image();
-  image.onload = () => {
-    const scale = 2; // sharp on high-density screens and in slides
-    const canvas = document.createElement("canvas");
-    canvas.width = svg.width * scale;
-    canvas.height = svg.height * scale;
-    const context = canvas.getContext("2d")!;
-    context.fillStyle = "#ffffff";
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    context.scale(scale, scale);
-    context.drawImage(image, 0, 0);
-    save(canvas.toDataURL("image/png"), `${name}.png`);
-  };
-  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg.text)}`;
-}
-
 const button = "rounded-md px-2 py-0.5 text-xs text-slate-500 hover:bg-slate-100 hover:text-slate-800";
 
-/** A chart of the conversation, with a table view and downloads. */
+/** A chart of the conversation, with a table view, a copy as image and a PNG download. */
 export function ChartCard({ chart }: { chart: ChartStep }) {
   const [table, setTable] = useState(false);
+  const [notice, setNotice] = useState("");
   const container = useRef<HTMLDivElement>(null);
   const spec = chart.spec;
   if (!spec || !chart.rows) return null;
   const name = (spec.title || "chart").replace(/[^\p{L}\p{N}]+/gu, "_").slice(0, 60);
+
+  /** Run an export and show its outcome for a few seconds. */
+  async function exportChart(action: (element: HTMLElement) => Promise<void>, done: string) {
+    if (!container.current) return;
+    try {
+      await action(container.current);
+      setNotice(done);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Export failed.");
+    }
+    setTimeout(() => setNotice(""), 3000);
+  }
   return (
     <figure className="rounded-xl border border-slate-200 bg-white p-3">
       <div className="mb-2 flex items-center justify-between gap-2">
@@ -69,10 +35,23 @@ export function ChartCard({ chart }: { chart: ChartStep }) {
           <button className={button} onClick={() => setTable(!table)}>
             {table ? "Chart" : "Table"}
           </button>
+          {notice && <span className="text-xs text-slate-500">{notice}</span>}
           {!table && (
             <>
-              <button className={button} onClick={() => downloadSvg(container.current, name)}>SVG</button>
-              <button className={button} onClick={() => downloadPng(container.current, name)}>PNG</button>
+              <button
+                className={button}
+                title="Copy the chart as an image, to paste into slides or documents"
+                onClick={() => exportChart((element) => copyChart(element, spec.title), "Copied")}
+              >
+                Copy
+              </button>
+              <button
+                className={button}
+                title="Download the chart as a PNG image"
+                onClick={() => exportChart((element) => downloadChart(element, spec.title, name), "Downloaded")}
+              >
+                PNG
+              </button>
             </>
           )}
         </div>

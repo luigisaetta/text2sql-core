@@ -89,7 +89,9 @@ rows, all positive; the agent never picks it by itself, because bars on one base
 compare the parts more exactly than angles. Its shares are written beside the slices.
 
 The chart has a fixed palette of 8 colors (a series keeps its color), one y axis, a tooltip,
-a legend for two or more series, a table view and SVG / PNG downloads.
+a legend for two or more series and a table view. The chart can be exported as a PNG image
+with its title and legend: **Copy** puts it on the clipboard, to paste into slides or
+documents, and **PNG** downloads it.
 
 ## The stream
 
