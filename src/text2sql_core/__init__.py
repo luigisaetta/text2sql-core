@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-12
+Date last modified: 2026-12-14
 License: MIT
 Description: Public API of text2sql-core.
 
@@ -41,4 +41,4 @@ __all__ = [
     "render_schema",
 ]
 
-__version__ = "0.1.0"
+__version__ = "0.9.0"

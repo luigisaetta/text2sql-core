@@ -111,7 +111,8 @@ rebuilt ([how](docs/advanced-configuration.md#changing-the-embedding-model)).
 ## Quick start
 
 **The full step-by-step setup is in [`SETUP.md`](SETUP.md)**: prerequisites, database users
-and wallet, configuration, first run, troubleshooting. In short:
+and wallet, configuration, first run, troubleshooting. To add the library to your own
+application instead, see [`INSTALL.md`](INSTALL.md). In short:
 
 1. Install [uv](https://docs.astral.sh/uv/) and run `uv sync`.
 2. Create the DB users ([`sql/setup_users.sql`](sql/setup_users.sql)): **a read-only user for
@@ -228,6 +229,9 @@ The generated SQL comes from an LLM and must be treated as untrusted input.
 | Document | Content |
 |---|---|
 | [SETUP.md](SETUP.md) | step-by-step setup, troubleshooting |
+| [INSTALL.md](INSTALL.md) | add the library to your own application |
+| [docs/stable-api.md](docs/stable-api.md) | what an application can rely on between releases |
+| [CHANGELOG.md](CHANGELOG.md) | the changes of each release |
 | [docs/advanced-configuration.md](docs/advanced-configuration.md) | hints, relations, few-shot examples, retrieval tuning, models, library advanced use |
 | [docs/sql-test-battery.md](docs/sql-test-battery.md) | the SQL test battery in detail |
 | [docs/errors-and-retries.md](docs/errors-and-retries.md) | the correction loop and the error messages |
@@ -238,17 +242,19 @@ The generated SQL comes from an LLM and must be treated as untrusted input.
 
 ## Status
 
-0.1.0, before the first stable release.
+**0.9.0**, a preview of 1.0: complete and tested on the Oracle SH sample schema. What an
+application can rely on between releases is in [docs/stable-api.md](docs/stable-api.md);
+the changes are in the [CHANGELOG](CHANGELOG.md).
 
-- **Tested end to end** on Autonomous Database 23ai with the Oracle SH sample schema, with
-  OCI Generative AI (Frankfurt, `user_principal`): indexing, retrieval, generation and the
-  SQL test battery (20/20 base cases; the 10 hard cases were added later).
-- **Unit tests** (no DB, no LLM) cover configuration, preflight, indexing, retrieval,
-  guardrails, the generation loop, the result comparison, token counting and the error
-  messages.
-- **Not tested yet** on a real system: the `openai` provider, the OCI `api_key`,
-  `resource_principal` and `instance_principal` modes, the Oracle Text keyword search, and
-  a large schema (hundreds of tables).
+| | |
+|---|---|
+| **Tested end to end** | Autonomous Database 23ai, Oracle SH sample schema (9 tables), OCI Generative AI (Frankfurt) with `user_principal` authentication: indexing, retrieval, generation, SQL test battery, SQL agent and web UI |
+| **Accuracy measured** | 30 cases on SH (20 base, 10 hard), four LLMs, without hints: from 25.5 to 27.5 correct out of 30 on average ([results](docs/eval-summary-2026-12-12.md)) |
+| **Unit tests** | 272 tests, no database or LLM needed: configuration, preflight, indexing, retrieval, guardrails, generation loop, result comparison, tokens, error messages, agent tools |
+| **Experimental** (implemented and unit tested, not yet tested on a real system) | the `openai` provider; the OCI `api_key`, `resource_principal` and `instance_principal` authentication; the Oracle Text keyword search |
+| **Not yet measured** | a large schema (hundreds of tables), where the table search matters most |
+
+1.0 will follow a test on a large schema and on the experimental settings.
 
 ## Contributing
 

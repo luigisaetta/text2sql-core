@@ -1,0 +1,62 @@
+# Changelog
+
+All notable changes to text2sql-core are listed here. The project follows
+[Semantic Versioning](https://semver.org/); what counts as the public API is in
+[docs/stable-api.md](docs/stable-api.md).
+
+## [0.9.0] - 2026-12-14
+
+First release for use in other applications: a preview of 1.0. The library and the `t2sql`
+command are complete and tested on the Oracle SH sample schema; the stable API may still
+change before 1.0, and every change will be listed here.
+
+### Library (`text2sql_core`)
+
+- `Text2SQL`, the entry point: `from_config`, `retrieve`, `generate`, `index`, `close`, use in
+  a `with` block.
+- **Phase 1, indexing:** compact DDL from the data dictionary, one LLM summary and one
+  embedding per table, stored in Oracle Database 23ai (`T2S_SCHEMA_INDEX`). Re-runs are
+  incremental: only new or changed tables are summarized, dropped tables are removed, and
+  a filtered run keeps the tables it does not read.
+- Hints (business knowledge per table, also given to the SQL generation as notes under the
+  DDL), logical relations (joins that are not FK constraints), optional sample rows
+  (`--samples`, never stored, never in SQL prompts), few-shot examples (`T2S_EXAMPLES`).
+- **Phase 2, retrieval:** vector search on the table summaries, optional keyword search
+  (Oracle Text, off by default), tables referenced by the candidates' foreign keys, LLM
+  rerank to the minimal set of tables, join-path completion over the FK graph.
+- **Phase 2, generation:** prompt with only the selected tables and the most similar
+  examples, read-only check and `EXPLAIN PLAN` validation, retries with the error. The
+  generated SQL is never executed.
+- Models through an API only: OCI Generative AI (default) or OpenAI, with the Responses API
+  for the LLM and the Embeddings API for the embeddings. OCI authentication by user,
+  resource or instance principal, or API key.
+- LLM tokens counted per request (`GenerationResult.usage`, `track_usage`).
+- Configuration split between `config.toml` (models and parameters, with defaults) and
+  `.env` (DB connections and secrets); unknown keys are rejected.
+
+### Command line (`t2sql`)
+
+- `preflight`: checks configuration, databases and models, one line per requirement.
+- `init-store`, `index`, `load-examples`: phase 1, with the progress of each table.
+- `schema`, `sql`: phase 2, the selected tables and the validated SQL.
+- `eval`: the SQL test battery. It executes the expected and the generated queries with the
+  read-only user and compares their results; it measures the retrieval too, and
+  `--report` saves the run as JSON.
+- Errors printed as one line with a hint (the traceback with `-v`).
+
+### Examples and tests
+
+- 30 test cases on the Oracle SH sample schema (20 base, 10 hard), in English and Italian.
+- A hints file for SH, file format examples, a library example.
+- 272 unit tests that run without a database or an LLM.
+
+### SQL agent and web UI (not part of the library)
+
+- A conversational agent built with the OCI Locus SDK (`agent/`): it describes the tables,
+  generates the SQL with text2sql-core, executes it with the read-only user and answers from
+  the rows.
+- Charts of the results (line, area, bar, stacked bar, scatter, donut), chosen by the agent
+  and drawn by the web UI, with a table view and the export as a PNG image.
+- A Next.js web UI (`ui/`) and a start script (`scripts/start_agent_ui.sh`).
+
+[0.9.0]: https://github.com/luigisaetta/text2sql-core/releases/tag/v0.9.0
