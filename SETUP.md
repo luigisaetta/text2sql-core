@@ -165,7 +165,7 @@ OpenAI ids (e.g. `gpt-...`, `text-embedding-3-large`).
 Optional: `[index] schema_owner` if the tables to index are not owned by the reader
 user; `[evaluation]` for the test battery (cases file, row limit, timeout, rounding).
 Unknown keys are rejected, so typos are reported. Every key is commented in the file, and
-the README (*Tuning*) lists them.
+[docs/advanced-configuration.md](docs/advanced-configuration.md) explains them.
 
 Check everything with the **preflight**: one line per requirement, with a green ✔, a red
 ✘ (must be fixed) or a yellow ! (works, but check it):
@@ -236,7 +236,7 @@ for the Oracle SH sample schema: set `[index] schema_owner = "SH"`; the same cas
 Italian are in `examples/sql_cases_sh_ita.json`). For another schema, write a cases file
 and pass it: `uv run t2sql eval my_cases.json`. Add `--report` to save the run as JSON in
 `eval-reports/` (not committed). The file format, how results are compared and the report
-are in the README, section *SQL test battery*.
+are in [docs/sql-test-battery.md](docs/sql-test-battery.md).
 
 `examples/hints.json`, `relations.json` and `few_shot.json` show the file formats, on a
 fictitious sales schema: write your own for the real schema (a complete example for the SH
@@ -307,7 +307,7 @@ case; 2 configuration missing or invalid; 3 database or model error; 130 interru
 | `Compartment ID must be provided` | OCI principal without `T2S_OCI_COMPARTMENT_ID` |
 | HTTP 401 / 403 with an OCI principal | key, profile or policies: the user or the resource must be allowed to use Generative AI in the compartment |
 | error about `temperature` | the model rejects it: set `temperature = "none"` in `[llm]` |
-| vector errors after changing `[embeddings] model` | old vectors from another model: follow "Embeddings must stay consistent" in the README |
+| vector errors after changing `[embeddings] model` | old vectors from another model: follow [Changing the embedding model](docs/advanced-configuration.md#changing-the-embedding-model) |
 | `Cases file error: ... is written for schema SH` | the cases file and `[index] schema_owner` name different schemas |
 | `more than 1000 rows` in `t2sql eval` | a query of the case returns too many rows: make the question narrower, or raise `[evaluation] max_rows` |
 | `the expected SQL fails` in `t2sql eval` | the expected query of the case is wrong or the schema changed: run it in a SQL client |

@@ -2,7 +2,7 @@
 
 Results of `t2sql eval` on the Oracle SH sample schema with different LLMs. These first runs
 were recorded by hand, before `t2sql eval --report`; new runs are saved with it (JSON in
-`eval-reports/`, see the README).
+`eval-reports/`, see [sql-test-battery.md](sql-test-battery.md#reports)).
 The runs saved with `--report` are summarized in
 [eval-summary-2026-12-12.md](eval-summary-2026-12-12.md).
 

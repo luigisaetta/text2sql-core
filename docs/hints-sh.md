@@ -48,7 +48,7 @@ measures what the model does with knowledge of the schema, not with the answers.
 
 ## How to load it
 
-The hints are read by `t2sql index` (format: see the README, section *Hints*):
+The hints are read by `t2sql index` (format: see [Hints](advanced-configuration.md#hints)):
 
 ```bash
 uv run t2sql index --hints examples/hints_sh.json

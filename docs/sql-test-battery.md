@@ -1,0 +1,120 @@
+# SQL test battery
+
+`t2sql eval` measures how many questions get a correct SQL. A cases file lists questions with
+a query that answers them correctly:
+
+```json
+{
+  "schema_owner": "SH",
+  "cases": [
+    {
+      "id": "sales_by_year",
+      "question": "What is the total amount sold in each calendar year? Order by year.",
+      "sql": "SELECT t.calendar_year, SUM(s.amount_sold) FROM SH.SALES s JOIN SH.TIMES t ON t.time_id = s.time_id GROUP BY t.calendar_year ORDER BY t.calendar_year",
+      "ordered": true
+    }
+  ]
+}
+```
+
+## How results are compared
+
+The same question can be answered by different queries, so they are **not compared as
+text**: both the expected and the generated query are executed and their **results** are
+compared.
+
+- Column names and column order do not matter, and the generated result may have **extra
+  columns** (e.g. an id next to a name). Write expected queries with only the columns the
+  question asks for.
+- Each expected column must match a generated column with the same values, and the rows,
+  reduced to those columns, must be the same.
+- Row order matters only with `"ordered": true` (rankings, "order by ...").
+- Numbers are compared after rounding (`decimals`), CHAR padding and midnight times are
+  ignored.
+- Write questions that have **one** right answer: say which columns, which year, how to
+  treat NULLs.
+
+## Run it
+
+```bash
+uv run t2sql eval                                # cases file of [evaluation] cases_file
+uv run t2sql eval my_cases.json --only 'sales'   # another file, only the ids matching a regex
+uv run t2sql eval --report                       # also save the run as JSON in eval-reports/
+uv run pytest -m integration                     # the same battery as pytest tests
+```
+
+`t2sql eval` prints a banner (cases, schema, models, retrieval settings, limits), one line
+per case, the details of each failure (question, reason, expected and generated SQL) and a
+summary box with the accuracy, the retrieval and the failed ids. The exit code is 0 only if
+every case passed, so it can run in CI. Colors are used only on a terminal (set `NO_COLOR` to
+turn them off). Each case line also shows its time and LLM tokens, and the summary the total
+tokens.
+
+The queries are executed with the read-only data DB user, after `check_read_only`, with
+`max_rows` and `timeout_s` from `[evaluation]` in `config.toml`.
+
+## The SH cases
+
+[`examples/sql_cases_sh.json`](../examples/sql_cases_sh.json) has 30 cases for the Oracle
+**SH** sample schema: 20 base cases and 10 hard ones (id `hard_*`: informal wording such as
+"spend online" or "kind of product", joins of up to 6 tables, rankings per group,
+anti-joins). Run only the hard ones with `--only hard_`.
+[`examples/sql_cases_sh_ita.json`](../examples/sql_cases_sh_ita.json) has the same cases with
+the questions in Italian (same SQL), to measure questions in another language. Do not load
+the same questions as few-shot examples, or the score is inflated.
+
+## Reports
+
+`--report` saves the run as JSON, to compare runs (models, settings) later: the settings
+that change the results (provider, models, `[retrieval]`, `[generation]`, `[evaluation]`),
+the summary (accuracy, time, tokens, retrieval totals, failed ids) and every case (question,
+outcome, reason, expected and generated SQL, attempts, tables in the prompt, search ranks,
+tokens). Without a file name it is `eval-reports/<time>-<model>-<cases file>.json`;
+`--report run.json` chooses the file.
+
+No DB connection, compartment or secret is written. `eval-reports/` is in `.gitignore`: the
+reports may contain the questions and the queries of a real schema, so commit only the ones
+on public sample schemas, such as SH.
+
+To compare settings (e.g. another model, no rerank), keep a copy of `config.toml` and run
+`t2sql --config other.toml eval`: the banner shows the settings of the run.
+
+## Retrieval
+
+The battery also measures the retrieval, without changing the outcome of a case. The tables
+of the expected SQL (found with sqlglot) are the *needed* ones. Each line says where they
+are in the search hits, before the rerank (#1 = the most similar table), and how many reached
+the prompt of the generation:
+
+```text
+✔ same result (4 rows) · search: SALES #1, TIMES #4 of 9 hits · prompt 1/2 (TIMES not needed by this answer)
+```
+
+"Needed" means used by the expected query: a different correct query may do without one
+(here a date range on `SALES.TIME_ID` instead of a join with `TIMES`).
+
+The summary says it in plain words. The reranker sees only the first `[retrieval]
+candidates` hits, so a needed table after them can never be chosen:
+
+```text
+│  Prompt      43/45 needed tables reached the generation                │
+│  Search      every needed table within the first 9 hits                │
+│              the reranker sees the first 12: 3 of margin               │
+```
+
+When a needed table is after the candidates, or not in the `k_search` hits at all, the
+summary says which setting to raise. On a small schema the search returns every table; on a
+large one the margin is what tells whether `candidates` and `k_search` are enough. To test
+the search alone, run with `rerank = false` and a small `candidates` (a separate config file:
+`t2sql --config test.toml eval`).
+
+## Settings
+
+`[evaluation]` in `config.toml`:
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `cases_file` | `examples/sql_cases_sh.json` | cases file used without an explicit file |
+| `max_rows` | 1000 | a query returning more rows fails |
+| `timeout_s` | 60 | maximum time of each query |
+| `decimals` | 2 | numbers are compared after rounding |
