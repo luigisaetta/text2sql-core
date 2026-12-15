@@ -11,6 +11,10 @@ All notable changes to text2sql-core are listed here. The project follows
 - `examples/sql_cases_tpcds.json`: 20 cases for the TPC-DS schema, 10 easy and 10 hard
   (`hard_*`), a first step beyond SH.
 - `examples/sql_cases_tpcds_ita.json`: the same 20 TPC-DS cases with the questions in Italian.
+- `examples/hints_tpcds.json`: hints for the TPC-DS tables DATE_DIM, TIME_DIM and STORE.
+  Report: `docs/eval-tpcds-hints-2026-12-15.md`.
+- Fixed the expected SQL of the TPC-DS case `stores_by_state`: STORE has several versions
+  of each store, so stores are counted with `COUNT(DISTINCT s_store_id)`.
 
 ### SQL agent and web UI
 

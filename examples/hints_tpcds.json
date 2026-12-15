@@ -1,0 +1,11 @@
+{
+  "DATE_DIM": {
+    "description": "The calendar: one row per day, from 1900-01-02 to 2100-01-01 (sales from 1998-01-02 to 2003-01-02). Join it to filter or group any sale, return or inventory row by date, day, week, month (D_MOY, 1-12), quarter (D_QOY), year (D_YEAR) or weekday: every *_DATE_SK column of the sales, returns and inventory tables references D_DATE_SK. Use D_YEAR, D_MOY and D_QOY rather than computing the date from the key."
+  },
+  "TIME_DIM": {
+    "description": "The time of day: one row per second, from 00:00:00 to 23:59:59. Join it to filter or group sales by hour (T_HOUR, 0-23), minute, AM/PM, shift or meal time: every *_TIME_SK column of the sales tables references T_TIME_SK. Group by T_HOUR, not by the key, to count per hour."
+  },
+  "STORE": {
+    "description": "Slowly changing dimension: a store can have several rows (versions) with the same S_STORE_ID and different S_REC_START_DATE / S_REC_END_DATE; the current version has S_REC_END_DATE NULL. There are 12 rows for 6 stores: count stores with COUNT(DISTINCT S_STORE_ID), not COUNT(*)."
+  }
+}

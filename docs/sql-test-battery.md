@@ -71,7 +71,10 @@ the same questions as few-shot examples, or the score is inflated.
 hard ones (id `hard_*`: three tables, the three sales channels together, rankings per group,
 anti-joins, `HAVING`, subqueries). It is a starting point for a schema harder than SH.
 [`examples/sql_cases_tpcds_ita.json`](../examples/sql_cases_tpcds_ita.json) has the same
-cases with the questions in Italian (same SQL). Index TPCDS (`[index] schema_owner = "TPCDS"`,
+cases with the questions in Italian (same SQL).
+[`examples/hints_tpcds.json`](../examples/hints_tpcds.json) has hints for DATE_DIM, TIME_DIM and
+STORE (`t2sql index --hints examples/hints_tpcds.json`); their effect on the Italian cases
+is in [eval-tpcds-hints-2026-12-15.md](eval-tpcds-hints-2026-12-15.md). Index TPCDS (`[index] schema_owner = "TPCDS"`,
 with its own `table_prefix` to keep the SH index) and pass the file to `t2sql eval`.
 
 ## Reports

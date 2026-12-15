@@ -15,7 +15,7 @@
     {
       "id": "stores_by_state",
       "question": "How many stores are there in each state?",
-      "sql": "SELECT s_state, COUNT(*) FROM TPCDS.STORE GROUP BY s_state"
+      "sql": "SELECT s_state, COUNT(DISTINCT s_store_id) FROM TPCDS.STORE GROUP BY s_state"
     },
     {
       "id": "items_by_category",
