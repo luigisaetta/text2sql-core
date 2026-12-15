@@ -3,6 +3,9 @@ import { useEffect, useRef, useState } from "react";
 import { ActivityPanel } from "@/components/ActivityPanel";
 import { Database, Send, Stop } from "@/components/icons";
 import { TurnCard } from "@/components/TurnCard";
+import { VoicePreview } from "@/components/VoicePreview";
+import { VoiceButton } from "@/components/VoiceButton";
+import type { Recording } from "@/lib/recorder";
 import { SAMPLE_QUESTIONS } from "@/lib/samples";
 import { applyEvent, attachChartRows, attachRows, readEvents } from "@/lib/stream";
 import { addTokens, newTurn, NO_TOKENS, type AgentInfo, type Rows, type Turn } from "@/lib/types";
@@ -13,6 +16,9 @@ export default function Home() {
   const [busy, setBusy] = useState(false);
   const [info, setInfo] = useState<AgentInfo | null>(null);
   const [offline, setOffline] = useState(false);
+  // the last voice recording (experimental): played back until the transcription is added
+  const [recording, setRecording] = useState<Recording | null>(null);
+  const [voiceError, setVoiceError] = useState("");
   // one conversation of the agent; created at the first question, not during the prerender
   const threadId = useRef("");
   const abort = useRef<AbortController | null>(null);
@@ -183,6 +189,7 @@ export default function Home() {
           }}
           className="border-t border-slate-200 bg-white/80 px-4 py-4 backdrop-blur sm:px-8"
         >
+          <VoicePreview recording={recording} error={voiceError} onDiscard={() => { setRecording(null); setVoiceError(""); }} />
           <div className="mx-auto flex max-w-4xl items-end gap-2 rounded-2xl border border-slate-300 bg-white p-2 shadow-sm focus-within:border-indigo-400 focus-within:ring-4 focus-within:ring-indigo-100">
             <textarea
               value={input}
@@ -196,6 +203,11 @@ export default function Home() {
               rows={1}
               placeholder="Ask a question about the data…"
               className="max-h-40 min-h-[40px] flex-1 resize-none bg-transparent px-2 py-2 text-[15px] outline-none placeholder:text-slate-400"
+            />
+            <VoiceButton
+              disabled={busy}
+              onRecorded={(r) => { setVoiceError(""); setRecording(r); }}
+              onError={(message) => { setRecording(null); setVoiceError(message); }}
             />
             {busy ? (
               <button type="button" onClick={() => abort.current?.abort()} className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-800 text-white hover:bg-slate-700" aria-label="Stop">

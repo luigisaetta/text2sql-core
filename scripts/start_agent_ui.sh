@@ -29,7 +29,8 @@ command -v npm >/dev/null || fail "npm not found: install Node.js 20 or later"
 [[ -f .env ]] || fail ".env not found in $ROOT: copy .env.example and fill it in (see SETUP.md)"
 
 echo "› Python environment (uv sync)"
-uv sync --quiet
+# --inexact: keep the optional groups installed by hand (e.g. uv sync --group voice)
+uv sync --quiet --inexact
 if [[ ! -d ui/node_modules ]]; then
   echo "› UI dependencies (npm ci)"
   npm --prefix ui ci --no-audit --no-fund

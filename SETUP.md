@@ -261,6 +261,10 @@ It installs what is missing (`uv sync`, `npm ci` in `ui/`), starts the agent ser
 `scripts/start_agent_ui.sh prod` serves a production build of the UI. Settings: section
 `[agent]` of `config.toml`; details in [agent/README.md](agent/README.md).
 
+Voice questions in the UI are **experimental and macOS only** (Apple Silicon): they need
+`uv sync --group voice` once, see
+[agent/README.md](agent/README.md#voice-questions-experimental-macos-only).
+
 ## Working on the code
 
 | Task | Command |

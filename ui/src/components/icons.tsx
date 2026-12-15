@@ -51,3 +51,12 @@ export function Database({ className = "h-5 w-5" }: Props) {
     </svg>
   );
 }
+
+export function Mic({ className = "h-4 w-4" }: Props) {
+  return (
+    <svg className={className} viewBox="0 0 20 20" fill="currentColor" aria-hidden>
+      <path d="M10 2a3 3 0 0 0-3 3v5a3 3 0 1 0 6 0V5a3 3 0 0 0-3-3Z" />
+      <path d="M5.5 9.25a.75.75 0 0 0-1.5 0V10a6 6 0 0 0 5.25 5.95v1.55a.75.75 0 0 0 1.5 0v-1.55A6 6 0 0 0 16 10v-.75a.75.75 0 0 0-1.5 0V10a4.5 4.5 0 0 1-9 0v-.75Z" />
+    </svg>
+  );
+}

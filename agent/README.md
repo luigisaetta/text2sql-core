@@ -93,6 +93,37 @@ a legend for two or more series and a table view. The chart can be exported as a
 with its title and legend: **Copy** puts it on the clipboard, to paste into slides or
 documents, and **PNG** downloads it.
 
+## Voice questions (experimental, macOS only)
+
+A question can be asked by voice: the microphone button beside the question box records it
+(click to start, click to stop, at most 30 seconds). This feature is **experimental** and
+works **only on macOS with Apple Silicon** (M1 or later): the speech will be transcribed on
+the Mac itself, with no audio sent to any service, by
+[Cohere Transcribe 2.0 nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano)
+(0.45B parameters, Apache 2.0, 14 languages including Italian) running on the GPU through
+[mlx-audio](https://github.com/Blaizzy/mlx-audio).
+
+Status:
+
+- **Done:** the recording in the UI. The browser records, then converts the audio to a mono
+  WAV at 16 kHz (the format the model reads), so the server needs no audio converter. For
+  now the recording is only played back, to check it.
+- **Next:** the transcription on the agent server, and the text put in the question box, to
+  check and edit before sending.
+
+Setup, once, from the repository root:
+
+```bash
+uv sync --group voice    # mlx-audio and its dependencies (uv group voice, macOS arm64 only)
+```
+
+`scripts/start_agent_ui.sh` keeps the group installed (`uv sync --inexact`); a plain
+`uv sync` removes it again.
+
+The model (about 0.9 GB) is downloaded from Hugging Face at the first use. The microphone
+works on `localhost` and `127.0.0.1` (browsers allow it only on secure pages); the browser
+asks for the permission at the first recording.
+
 ## The stream
 
 The UI calls `POST /stream` with `{"prompt", "thread_id"}` and reads server-sent events

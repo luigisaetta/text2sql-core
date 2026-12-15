@@ -73,6 +73,11 @@ def find_tables(question: str, k: int = 10) -> list[str]:
   The SQL agent in `agent/` uses the **Locus SDK** (`locus-sdk`, uv group `agent`): its
   dependencies are not dependencies of the library. The web UI in `ui/` is Next.js (npm),
   with Recharts for the charts.
+- **Voice questions** in the agent UI are **experimental and macOS only** (Apple Silicon):
+  the speech is transcribed locally by Cohere Transcribe 2.0 nano with **mlx-audio** (uv
+  group `voice`, not installed by default). This is the only local model of the project,
+  and it lives only in `agent/` and `ui/`: the library never uses it, and the rule on
+  API-only models below applies to the library's LLM and embeddings.
 - All prompts live in `src/text2sql_core/prompts.py`.
 - Only **LLM and embedding models accessible via API** are supported. Two providers are
   built in, **OCI Generative AI** and **OpenAI**, with one SDK client shared by the LLM

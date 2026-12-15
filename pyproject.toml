@@ -23,6 +23,11 @@ dev = ["pytest>=8.0", "ruff>=0.6"]
 agent = [
     "locus-sdk[oci,server]>=6.9",
 ]
+# experimental: voice questions in the agent UI, transcribed locally with MLX (macOS on
+# Apple Silicon only); not installed by default: `uv sync --group voice`
+voice = [
+    "mlx-audio>=0.6.11 ; platform_machine == 'arm64' and sys_platform == 'darwin'",
+]
 
 [tool.uv]
 default-groups = ["dev", "agent"]
