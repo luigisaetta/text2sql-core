@@ -88,7 +88,7 @@ detected.
 | Language | Code | Status | Notes |
 |---|---|---|---|
 | Italian | `it` | **works well** | the Italian samples of the model repository (10 s and 25 s) were transcribed almost word for word, with punctuation; one rare word was wrong ("rachide" heard as "arachide"). Questions recorded with the microphone in the UI work well |
-| English | `en` | WIP | test in progress |
+| English | `en` | **works** | questions recorded with the microphone in the UI, by a non-native speaker, were transcribed correctly |
 | the other 12 | | not tested | |
 
 ## Known limits
