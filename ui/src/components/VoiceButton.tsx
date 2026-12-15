@@ -1,28 +1,29 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { startRecording, type Recorder, type Recording } from "@/lib/recorder";
+import { startRecording, transcribe, type Recorder } from "@/lib/recorder";
 import { Mic, Spinner, Stop } from "./icons";
-
-// A voice question is short: the recording stops by itself after this many seconds.
-const MAX_SECONDS = 30;
 
 type State = "idle" | "starting" | "recording" | "processing";
 
 /**
  * The microphone button of the question box (experimental): click to start, click to stop.
+ * The recording is transcribed on the agent server and the text is given back.
  *
  * Args (props):
  *   disabled: No recording while the agent is answering.
- *   onRecorded: Receives the recording as a mono WAV at 16 kHz.
- *   onError: Receives a message for people when the microphone or the recording fails.
+ *   maxSeconds: The recording stops by itself after this many seconds.
+ *   onText: Receives the text of the question.
+ *   onError: Receives a message for people when the microphone or the transcription fails.
  */
 export function VoiceButton({
   disabled,
-  onRecorded,
+  maxSeconds,
+  onText,
   onError,
 }: {
   disabled: boolean;
-  onRecorded: (recording: Recording) => void;
+  maxSeconds: number;
+  onText: (text: string) => void;
   onError: (message: string) => void;
 }) {
   const [state, setState] = useState<State>("idle");
@@ -35,9 +36,11 @@ export function VoiceButton({
     recorder.current = null;
     setState("processing");
     try {
-      onRecorded(await active.stop());
+      const text = await transcribe(await active.stop());
+      if (text) onText(text);
+      else onError("No speech was recognized: try again, closer to the microphone.");
     } catch (error) {
-      onError(error instanceof Error ? error.message : "The recording failed.");
+      onError(error instanceof Error ? error.message : "The transcription failed.");
     }
     setState("idle");
   };
@@ -61,7 +64,7 @@ export function VoiceButton({
     return () => clearInterval(timer);
   }, [state]);
   useEffect(() => {
-    if (state === "recording" && seconds >= MAX_SECONDS) void stop();
+    if (state === "recording" && seconds >= maxSeconds) void stop();
   });
 
   // release the microphone if the page goes away while recording
@@ -89,8 +92,8 @@ export function VoiceButton({
       onClick={start}
       disabled={disabled || working}
       className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:text-slate-300 disabled:hover:bg-transparent"
-      aria-label="Ask with your voice"
-      title={`Ask with your voice (experimental, at most ${MAX_SECONDS} s)`}
+      aria-label={state === "processing" ? "Transcribing" : "Ask with your voice"}
+      title={state === "processing" ? "Transcribing…" : `Ask with your voice (experimental, at most ${maxSeconds} s)`}
     >
       {working ? <Spinner /> : <Mic />}
     </button>

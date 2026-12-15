@@ -101,3 +101,17 @@ model_chars = 20000
 timeout_s = 60
 # Model turns of the agent for one question.
 max_iterations = 8
+
+[agent.voice]
+# Voice questions in the agent UI: EXPERIMENTAL, macOS on Apple Silicon only. The speech is
+# transcribed on the Mac (MLX on the GPU); no audio leaves it. Needs, once:
+#   uv sync --group voice
+# With enabled = false, or without the voice group, the UI shows no microphone.
+enabled = false
+# Speech-to-text model, downloaded from Hugging Face at the first start (about 0.9 GB).
+model = "CohereLabs/cohere-transcribe-2.0-nano"
+# Language of the questions (it, en, de, fr, es, ...): "auto" lets the model choose, but
+# a fixed language is more reliable on short questions.
+language = "it"
+# Longest recording accepted, in seconds.
+max_seconds = 30

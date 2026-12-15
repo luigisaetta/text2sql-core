@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-12
+Date last modified: 2026-12-15
 License: MIT
 Description: Configuration: settings from config.toml, connections and secrets from .env.
 
@@ -181,6 +181,16 @@ class EvaluationConfig:
 
 
 @dataclass(frozen=True)
+class VoiceConfig:
+    """Voice questions in the agent UI, [agent.voice] (experimental, macOS on Apple Silicon)."""
+
+    enabled: bool = False  # needs `uv sync --group voice`
+    model: str = "CohereLabs/cohere-transcribe-2.0-nano"  # speech model, from Hugging Face
+    language: str = "it"  # language of the questions; "auto" lets the model choose
+    max_seconds: int = 30  # longest recording accepted
+
+
+@dataclass(frozen=True)
 class AgentConfig:
     """Settings of the SQL agent in agent/ (the library does not use them)."""
 
@@ -189,6 +199,7 @@ class AgentConfig:
     model_chars: int = 20000  # size of the rows of a result sent to the agent LLM
     timeout_s: int = 60  # maximum time of each query
     max_iterations: int = 8  # model turns of the agent for one question
+    voice: VoiceConfig = field(default_factory=VoiceConfig)
 
 
 # sections and keys accepted in config.toml
@@ -201,6 +212,10 @@ KNOWN_KEYS = {
     "generation": set(GenerationConfig.__dataclass_fields__),
     "evaluation": set(EvaluationConfig.__dataclass_fields__),
     "agent": set(AgentConfig.__dataclass_fields__),
+}
+# subsections, e.g. [agent.voice]: section -> subsection -> accepted keys
+KNOWN_SUBSECTIONS = {
+    "agent": {"voice": set(VoiceConfig.__dataclass_fields__)},
 }
 
 
@@ -310,8 +325,22 @@ def settings_from_dict(data: dict, environment: dict[str, str | None]) -> Settin
         retrieval=RetrievalConfig(**data.get("retrieval", {})),
         generation=GenerationConfig(**data.get("generation", {})),
         evaluation=EvaluationConfig(**data.get("evaluation", {})),
-        agent=AgentConfig(**data.get("agent", {})),
+        agent=agent_config(data.get("agent", {})),
     )
+
+
+def agent_config(section: dict) -> AgentConfig:
+    """Build the [agent] settings, with the [agent.voice] subsection.
+
+    Args:
+        section: The [agent] table of config.toml.
+
+    Returns:
+        The agent settings.
+    """
+    values = dict(section)
+    voice = VoiceConfig(**values.pop("voice", {}))
+    return AgentConfig(**values, voice=voice)
 
 
 def model_settings_from_dict(data: dict, environment: dict[str, str | None]) -> ModelSettings:
@@ -463,6 +492,16 @@ def check_known_keys(data: dict) -> None:
         unknown = set(values) - KNOWN_KEYS[section]
         if unknown:
             raise ValueError(f"Unknown keys in [{section}]: {', '.join(sorted(unknown))}")
+        for subsection, keys in KNOWN_SUBSECTIONS.get(section, {}).items():
+            sub_values = values.get(subsection, {})
+            if not isinstance(sub_values, dict):
+                raise ValueError(
+                    f"[{section}] {subsection} must be a section: [{section}.{subsection}]"
+                )
+            unknown = set(sub_values) - keys
+            if unknown:
+                names = ", ".join(sorted(unknown))
+                raise ValueError(f"Unknown keys in [{section}.{subsection}]: {names}")
 
 
 def _text(value: object) -> str | None:

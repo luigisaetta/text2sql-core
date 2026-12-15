@@ -4,6 +4,21 @@ All notable changes to text2sql-core are listed here. The project follows
 [Semantic Versioning](https://semver.org/); what counts as the public API is in
 [docs/stable-api.md](docs/stable-api.md).
 
+## [Unreleased]
+
+### SQL agent and web UI
+
+- Voice questions, **experimental and macOS only** (Apple Silicon): a microphone button in
+  the UI records the question, the agent server transcribes it on the Mac with Cohere
+  Transcribe 2.0 nano and mlx-audio (`POST /transcribe`), and the text goes into the
+  question box to check before sending. Off by default: `[agent.voice] enabled`, and the uv
+  group `voice` (`uv sync --group voice`).
+
+### Configuration
+
+- New subsection `[agent.voice]` in `config.toml`: `enabled`, `model`, `language`,
+  `max_seconds`.
+
 ## [0.9.0] - 2026-12-14
 
 First release for use in other applications: a preview of 1.0. The library and the `t2sql`

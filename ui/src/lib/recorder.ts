@@ -113,3 +113,15 @@ function encodeWav(samples: Float32Array): Blob {
   });
   return new Blob([buffer], { type: "audio/wav" });
 }
+
+/**
+ * Send a recording to the agent server and return its text.
+ *
+ * Throws an Error with a message for people when the transcription fails.
+ */
+export async function transcribe(recording: Recording): Promise<string> {
+  const response = await fetch("/api/transcribe", { method: "POST", body: recording.wav });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(`Transcription failed: ${data.detail ?? response.statusText}`);
+  return String(data.text ?? "");
+}

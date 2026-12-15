@@ -17,10 +17,10 @@ it reads `config.toml` and `.env` from there. Ctrl+C stops both processes.
 ## How it works
 
 ```
-browser ──► Next.js (ui/)  /api/stream, /api/info, /api/queries/[id]   (adds the bearer key)
+browser ──► Next.js (ui/)  /api/stream, /api/info, /api/queries/[id], /api/transcribe   (adds the bearer key)
               │
               ▼
-           AgentServer (agent/, Locus)  POST /stream, GET /info, GET /queries/{id}
+           AgentServer (agent/, Locus)  POST /stream, GET /info, GET /queries/{id}, POST /transcribe
               │
               ├─ agent LLM (OCI Generative AI, Responses API)
               ├─ tool describe_tables ──► schema index (all tables, a topic, or named tables)
@@ -52,7 +52,8 @@ conversation shows the rows of the last query, the earlier ones collapsed.
 
 | File | Role |
 |---|---|
-| `text2sql_agent/server.py` | builds the agent and the `AgentServer`; adds `GET /info` and `GET /queries/{id}` |
+| `text2sql_agent/server.py` | builds the agent and the `AgentServer`; adds `GET /info`, `GET /queries/{id}` and `POST /transcribe` |
+| `text2sql_agent/voice.py` | voice questions (experimental, macOS only): checks the recording and transcribes it with the local speech model |
 | `text2sql_agent/tools.py` | the four tools |
 | `text2sql_agent/charts.py` | the checks of a chart request against the rows of a query |
 | `text2sql_agent/results.py` | read-only execution, JSON values, the bounded cache of the queries |
@@ -95,21 +96,22 @@ documents, and **PNG** downloads it.
 
 ## Voice questions (experimental, macOS only)
 
-A question can be asked by voice: the microphone button beside the question box records it
-(click to start, click to stop, at most 30 seconds). This feature is **experimental** and
-works **only on macOS with Apple Silicon** (M1 or later): the speech will be transcribed on
-the Mac itself, with no audio sent to any service, by
+A question can be asked by voice. This feature is **experimental** and works **only on
+macOS with Apple Silicon** (M1 or later). The speech is transcribed on the Mac itself, with
+no audio sent to any service, by
 [Cohere Transcribe 2.0 nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano)
-(0.45B parameters, Apache 2.0, 14 languages including Italian) running on the GPU through
+(0.45B parameters, Apache 2.0, 14 languages including Italian), running on the GPU through
 [mlx-audio](https://github.com/Blaizzy/mlx-audio).
 
-Status:
+How it works:
 
-- **Done:** the recording in the UI. The browser records, then converts the audio to a mono
-  WAV at 16 kHz (the format the model reads), so the server needs no audio converter. For
-  now the recording is only played back, to check it.
-- **Next:** the transcription on the agent server, and the text put in the question box, to
-  check and edit before sending.
+1. The microphone button beside the question box records the question: click to start,
+   click to stop (it stops by itself after `max_seconds`).
+2. The browser converts the recording to a mono WAV at 16 kHz, the format the model reads,
+   so the server needs no audio converter.
+3. The UI posts it to `POST /transcribe` on the agent server, which transcribes it.
+4. The text goes into the question box, to check and edit before sending: a wrong word
+   never becomes a query by itself.
 
 Setup, once, from the repository root:
 
@@ -117,12 +119,28 @@ Setup, once, from the repository root:
 uv sync --group voice    # mlx-audio and its dependencies (uv group voice, macOS arm64 only)
 ```
 
-`scripts/start_agent_ui.sh` keeps the group installed (`uv sync --inexact`); a plain
-`uv sync` removes it again.
+then set `enabled = true` in `[agent.voice]` of `config.toml` and start the agent with
+`scripts/start_agent_ui.sh`. The start script keeps the voice group installed
+(`uv sync --inexact`); a plain `uv sync` removes it again.
 
-The model (about 0.9 GB) is downloaded from Hugging Face at the first use. The microphone
-works on `localhost` and `127.0.0.1` (browsers allow it only on secure pages); the browser
-asks for the permission at the first recording.
+- At the first start the model (about 0.9 GB) is downloaded from Hugging Face, in the
+  background: the agent answers at once, and the first voice question waits for the model.
+  Later starts read it from the Hugging Face cache (`~/.cache/huggingface`).
+  The model is public: no Hugging Face account is needed. If the download fails because a
+  saved Hugging Face token has expired, run `hf auth logout` (or `hf auth login`).
+- The microphone appears only when the agent server can transcribe: `enabled = true`, macOS
+  on Apple Silicon and the voice group installed. Otherwise the server logs why at start.
+- The browser allows the microphone only on secure pages, such as `localhost` and
+  `127.0.0.1`, and asks for the permission at the first recording.
+
+`[agent.voice]` settings:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `enabled` | `false` | voice questions on or off |
+| `model` | `CohereLabs/cohere-transcribe-2.0-nano` | speech-to-text model, from Hugging Face (the larger `CohereLabs/cohere-transcribe-2.0` is more accurate and slower) |
+| `language` | `it` | language of the questions; `auto` lets the model choose, but a fixed language is more reliable on short questions |
+| `max_seconds` | 30 | longest recording accepted |
 
 ## The stream
 
@@ -159,7 +177,7 @@ Every turn shows two counts, and the activity panel their sum for the session:
 
 ## Settings
 
-Section `[agent]` of `config.toml` (the library ignores it):
+Section `[agent]` of `config.toml` (the library ignores it; `[agent.voice]` is described in [Voice questions](#voice-questions-experimental-macos-only)):
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -188,6 +206,10 @@ Only **OCI Generative AI** is supported for the agent LLM (`OCIResponsesModel`, 
   needs the bearer key; the key stays on the Next.js server, never in the browser.
 - Questions, the SQL, the rows of each result (up to `model_chars`) and the described
   tables (summary and DDL) are sent to the agent LLM.
+- Voice questions (experimental): the recording goes only from the browser to the agent
+  server on the same Mac, behind the bearer key. It is checked (a mono WAV at 16 kHz, at
+  most `max_seconds`), transcribed by the local model and not kept: the temporary file is
+  deleted at once. Only the text, once sent by the user, reaches the agent LLM.
 
 ## Run the parts alone
 

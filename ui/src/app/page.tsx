@@ -3,9 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { ActivityPanel } from "@/components/ActivityPanel";
 import { Database, Send, Stop } from "@/components/icons";
 import { TurnCard } from "@/components/TurnCard";
-import { VoicePreview } from "@/components/VoicePreview";
 import { VoiceButton } from "@/components/VoiceButton";
-import type { Recording } from "@/lib/recorder";
 import { SAMPLE_QUESTIONS } from "@/lib/samples";
 import { applyEvent, attachChartRows, attachRows, readEvents } from "@/lib/stream";
 import { addTokens, newTurn, NO_TOKENS, type AgentInfo, type Rows, type Turn } from "@/lib/types";
@@ -16,9 +14,9 @@ export default function Home() {
   const [busy, setBusy] = useState(false);
   const [info, setInfo] = useState<AgentInfo | null>(null);
   const [offline, setOffline] = useState(false);
-  // the last voice recording (experimental): played back until the transcription is added
-  const [recording, setRecording] = useState<Recording | null>(null);
+  // the error of the last voice question (experimental), shown above the question box
   const [voiceError, setVoiceError] = useState("");
+  const questionBox = useRef<HTMLTextAreaElement>(null);
   // one conversation of the agent; created at the first question, not during the prerender
   const threadId = useRef("");
   const abort = useRef<AbortController | null>(null);
@@ -189,9 +187,17 @@ export default function Home() {
           }}
           className="border-t border-slate-200 bg-white/80 px-4 py-4 backdrop-blur sm:px-8"
         >
-          <VoicePreview recording={recording} error={voiceError} onDiscard={() => { setRecording(null); setVoiceError(""); }} />
+          {voiceError && (
+            <p className="mx-auto mb-2 flex max-w-4xl items-center gap-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+              {voiceError}
+              <button type="button" onClick={() => setVoiceError("")} className="ml-auto rounded-md px-2 py-0.5 hover:bg-rose-100">
+                Close
+              </button>
+            </p>
+          )}
           <div className="mx-auto flex max-w-4xl items-end gap-2 rounded-2xl border border-slate-300 bg-white p-2 shadow-sm focus-within:border-indigo-400 focus-within:ring-4 focus-within:ring-indigo-100">
             <textarea
+              ref={questionBox}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => {
@@ -204,11 +210,19 @@ export default function Home() {
               placeholder="Ask a question about the data…"
               className="max-h-40 min-h-[40px] flex-1 resize-none bg-transparent px-2 py-2 text-[15px] outline-none placeholder:text-slate-400"
             />
-            <VoiceButton
-              disabled={busy}
-              onRecorded={(r) => { setVoiceError(""); setRecording(r); }}
-              onError={(message) => { setRecording(null); setVoiceError(message); }}
-            />
+            {info?.voice && (
+              <VoiceButton
+                disabled={busy}
+                maxSeconds={info.voice_max_seconds ?? 30}
+                onText={(text) => {
+                  // the text goes in the box, to check and edit before sending
+                  setVoiceError("");
+                  setInput((current) => (current.trim() ? `${current.trimEnd()} ${text}` : text));
+                  questionBox.current?.focus();
+                }}
+                onError={setVoiceError}
+              />
+            )}
             {busy ? (
               <button type="button" onClick={() => abort.current?.abort()} className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-800 text-white hover:bg-slate-700" aria-label="Stop">
                 <Stop />

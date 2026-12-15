@@ -115,6 +115,8 @@ export interface AgentInfo {
   sql_model: string;
   schema_owner: string;
   max_rows: number;
+  voice?: boolean; // voice questions available (experimental, macOS only)
+  voice_max_seconds?: number;
 }
 
 export function newTurn(question: string): Turn {
