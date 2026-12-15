@@ -1,6 +1,6 @@
 {
   "schema_owner": "TPCDS",
-  "description": "SQL test battery for the TPC-DS schema (scale factor 1), questions in Italian (same cases and SQL as sql_cases_tpcds.json). Same cases with the tables and the columns renamed to business names.",
+  "description": "SQL test battery for the TPC-DS schema (scale factor 1) with the tables and the columns renamed to business names, questions in Italian: 30 cases, as for SH. The first 20 are the cases of sql_cases_tpcds_ita.json (10 easy, 10 hard); 10 more exist only here: 5 medium (medium_*) and 5 hard (hard_*: three channels together, ratios of two aggregates, INTERSECT, LAG, comparison with an average). Each expected query selects only the columns the question asks for: the generated query may add more. Two return reasons share the description 'reason 31': the reason cases group by reason, not by description.",
   "cases": [
     {
       "id": "count_customers",
@@ -108,6 +108,59 @@
       "question": "Quali 5 articoli (id articolo) hanno avuto il maggior importo totale di resi in negozio per i resi effettuati nel 2001, con l'importo? Prima il più alto.",
       "sql": "SELECT i.PRODUCT_CODE, SUM(sr.RETURN_AMOUNT) AS returned FROM TPCDS.SHOP_RETURNS sr JOIN TPCDS.PRODUCTS i ON i.PRODUCT_KEY = sr.PRODUCT_KEY JOIN TPCDS.CALENDAR d ON d.DATE_KEY = sr.RETURNED_DATE_KEY WHERE d.YEAR = 2001 GROUP BY i.PRODUCT_CODE ORDER BY returned DESC NULLS LAST FETCH FIRST 5 ROWS ONLY",
       "ordered": true
+    },
+    {
+      "id": "medium_online_returns_by_reason_top3",
+      "question": "Quali sono i 3 motivi di reso con il maggior importo restituito nei resi online, con l'importo? Prima il più alto.",
+      "sql": "SELECT r.REASON_DESCRIPTION, SUM(o.RETURN_AMOUNT) AS amount FROM TPCDS.ONLINE_RETURNS o JOIN TPCDS.RETURN_REASONS r ON r.REASON_KEY = o.REASON_KEY GROUP BY r.REASON_KEY, r.REASON_DESCRIPTION ORDER BY amount DESC FETCH FIRST 3 ROWS ONLY",
+      "ordered": true
+    },
+    {
+      "id": "medium_shop_sales_weekend_2002",
+      "question": "Qual è stato il pagato netto delle vendite in negozio nei giorni del fine settimana del 2002?",
+      "sql": "SELECT SUM(s.NET_PAID) FROM TPCDS.SHOP_RECEIPT_LINES s JOIN TPCDS.CALENDAR c ON c.DATE_KEY = s.SOLD_DATE_KEY WHERE c.YEAR = 2002 AND c.WEEKEND = 'Y'"
+    },
+    {
+      "id": "medium_campaigns_direct_mail",
+      "question": "Quante campagne promozionali usano il canale della posta diretta?",
+      "sql": "SELECT COUNT(*) FROM TPCDS.CAMPAIGNS WHERE CHANNEL_DIRECT_MAIL = 'Y'"
+    },
+    {
+      "id": "medium_catalog_profit_by_quarter_2000",
+      "question": "Qual è stato l'utile netto delle vendite da catalogo in ciascun trimestre del 2000? Ordina per trimestre.",
+      "sql": "SELECT c.QUARTER, SUM(l.NET_PROFIT) FROM TPCDS.CATALOG_ORDER_LINES l JOIN TPCDS.CALENDAR c ON c.DATE_KEY = l.SOLD_DATE_KEY WHERE c.YEAR = 2000 GROUP BY c.QUARTER ORDER BY c.QUARTER",
+      "ordered": true
+    },
+    {
+      "id": "medium_married_clients_by_education",
+      "question": "Quanti clienti sposati ci sono per ciascun livello di istruzione, secondo il loro profilo attuale?",
+      "sql": "SELECT p.EDUCATION_STATUS, COUNT(*) FROM TPCDS.CLIENTS c JOIN TPCDS.CLIENT_PROFILES p ON p.PROFILE_KEY = c.CURRENT_CLIENT_PROFILE_KEY WHERE p.MARITAL_STATUS = 'M' GROUP BY p.EDUCATION_STATUS"
+    },
+    {
+      "id": "hard_top5_online_clients_2002",
+      "question": "Quali sono i 5 clienti che hanno speso di più online nel 2002 come clienti di fatturazione (pagato netto), con codice cliente, nome, cognome e importo? Prima chi ha speso di più.",
+      "sql": "SELECT c.CLIENT_CODE, c.FIRST_NAME, c.LAST_NAME, SUM(o.NET_PAID) AS spent FROM TPCDS.ONLINE_ORDER_LINES o JOIN TPCDS.CLIENTS c ON c.CLIENT_KEY = o.BILL_CLIENT_KEY JOIN TPCDS.CALENDAR d ON d.DATE_KEY = o.SOLD_DATE_KEY WHERE d.YEAR = 2002 GROUP BY c.CLIENT_CODE, c.FIRST_NAME, c.LAST_NAME ORDER BY spent DESC FETCH FIRST 5 ROWS ONLY",
+      "ordered": true
+    },
+    {
+      "id": "hard_shop_return_rate_by_category_2001",
+      "question": "Per ciascuna categoria di prodotto, qual è la percentuale tra la quantità resa nei negozi con resi effettuati nel 2001 e la quantità venduta nei negozi nel 2001? Ignora i prodotti senza categoria.",
+      "sql": "WITH sold AS (SELECT p.CATEGORY, SUM(s.QUANTITY) AS qty FROM TPCDS.SHOP_RECEIPT_LINES s JOIN TPCDS.PRODUCTS p ON p.PRODUCT_KEY = s.PRODUCT_KEY JOIN TPCDS.CALENDAR d ON d.DATE_KEY = s.SOLD_DATE_KEY WHERE d.YEAR = 2001 AND p.CATEGORY IS NOT NULL GROUP BY p.CATEGORY), returned AS (SELECT p.CATEGORY, SUM(r.RETURN_QUANTITY) AS qty FROM TPCDS.SHOP_RETURNS r JOIN TPCDS.PRODUCTS p ON p.PRODUCT_KEY = r.PRODUCT_KEY JOIN TPCDS.CALENDAR d ON d.DATE_KEY = r.RETURNED_DATE_KEY WHERE d.YEAR = 2001 AND p.CATEGORY IS NOT NULL GROUP BY p.CATEGORY) SELECT sold.CATEGORY, 100 * returned.qty / sold.qty AS return_pct FROM sold JOIN returned ON returned.CATEGORY = sold.CATEGORY"
+    },
+    {
+      "id": "hard_clients_all_channels_2001",
+      "question": "Quanti clienti hanno acquistato nel 2001 in tutti e tre i canali: negozio, catalogo e online (per catalogo e online come clienti di fatturazione)?",
+      "sql": "SELECT COUNT(*) FROM (SELECT s.CLIENT_KEY FROM TPCDS.SHOP_RECEIPT_LINES s JOIN TPCDS.CALENDAR d ON d.DATE_KEY = s.SOLD_DATE_KEY WHERE d.YEAR = 2001 AND s.CLIENT_KEY IS NOT NULL INTERSECT SELECT l.BILL_CLIENT_KEY FROM TPCDS.CATALOG_ORDER_LINES l JOIN TPCDS.CALENDAR d ON d.DATE_KEY = l.SOLD_DATE_KEY WHERE d.YEAR = 2001 INTERSECT SELECT o.BILL_CLIENT_KEY FROM TPCDS.ONLINE_ORDER_LINES o JOIN TPCDS.CALENDAR d ON d.DATE_KEY = o.SOLD_DATE_KEY WHERE d.YEAR = 2001)"
+    },
+    {
+      "id": "hard_online_best_month_increase_2001",
+      "question": "Nel 2001, quale mese ha avuto il maggiore aumento delle vendite online (prezzo di vendita esteso) rispetto al mese precedente, e di quanto?",
+      "sql": "SELECT month, increase FROM (SELECT month, total - LAG(total) OVER (ORDER BY month) AS increase FROM (SELECT d.MONTH AS month, SUM(o.EXTENDED_SALES_PRICE) AS total FROM TPCDS.ONLINE_ORDER_LINES o JOIN TPCDS.CALENDAR d ON d.DATE_KEY = o.SOLD_DATE_KEY WHERE d.YEAR = 2001 GROUP BY d.MONTH)) WHERE increase IS NOT NULL ORDER BY increase DESC FETCH FIRST 1 ROW ONLY"
+    },
+    {
+      "id": "hard_shops_above_average_profit_2002",
+      "question": "Quali negozi (codice negozio) hanno avuto nel 2002 un utile netto superiore alla media dei negozi, con il loro utile?",
+      "sql": "WITH profit AS (SELECT h.SHOP_CODE, SUM(s.NET_PROFIT) AS profit FROM TPCDS.SHOP_RECEIPT_LINES s JOIN TPCDS.SHOPS h ON h.SHOP_KEY = s.SHOP_KEY JOIN TPCDS.CALENDAR d ON d.DATE_KEY = s.SOLD_DATE_KEY WHERE d.YEAR = 2002 GROUP BY h.SHOP_CODE) SELECT SHOP_CODE, profit FROM profit WHERE profit > (SELECT AVG(profit) FROM profit)"
     }
   ]
 }

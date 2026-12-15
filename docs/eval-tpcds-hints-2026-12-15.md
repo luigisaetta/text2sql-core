@@ -1,8 +1,8 @@
-# TPC-DS test battery in Italian: table hints and business table names (2026-12-15)
+# TPC-DS test battery in Italian: table hints and business names (2026-12-15)
 
-Runs of the same battery in three steps: without hints, with hints on three tables, and
-with the hints and the 24 tables renamed to business names (the columns keep their TPC-DS
-names). The model, the retrieval settings and the questions are the same; `k_search` stays at 8 on
+Runs of the same battery in four steps: without hints, with hints on three tables, with
+the 24 tables renamed to business names, and with the 425 columns renamed too. A last
+run extends the battery to 30 cases, to compare it with SH. The model, the retrieval settings and the questions are the same; `k_search` stays at 8 on
 purpose, to measure the retrieval and not to hide its gaps behind a larger search.
 
 ## In short
@@ -24,6 +24,15 @@ purpose, to measure the retrieval and not to hide its gaps behind a larger searc
   the tables renamed (STORE_SALES → SHOP_RECEIPT_LINES, DATE_DIM → CALENDAR, …) two runs
   scored 20/20 and 19/20, and 38 of 39 needed tables reached the prompt (35 before). See
   [Step 3](#step-3-business-table-names).
+- **With the columns renamed too, the accuracy drops to 85% (17/20), and the drop is
+  not a loss of knowledge.** The two new failures read "id" in the question as the
+  surrogate key (`PRODUCT_KEY`, `DEPOT_KEY`) instead of the business code
+  (`PRODUCT_CODE`, `DEPOT_CODE`): with the TPC-DS names, `I_ITEM_ID` and
+  `W_WAREHOUSE_ID` matched the word "id" literally. See
+  [Step 4](#step-4-business-column-names).
+- **On 30 cases, as for SH, TPC-DS with business names scores 28/30 (93%)**, against
+  29/30 (97%) for SH with the same model and settings. See
+  [30 cases, compared with SH](#30-cases-compared-with-sh).
 - **One failure is left, and it is a data anomaly:** `I_CATEGORY_ID` and `I_CATEGORY` are
   not one to one in ITEM (30 pairs for 11 categories). It is left as a trap.
 
@@ -195,9 +204,124 @@ Probably in part, and this test cannot exclude it:
   improves. For a real customer schema, where names are like these, this is the more
   realistic setup.
 
+## Step 4: business column names
+
+The 425 columns were renamed too, with fixed rules: no table prefix, `_SK` (surrogate key)
+→ `_KEY`, `_ID` (business code) → `_CODE`, the entities named as the business tables, the
+abbreviations written out. Examples:
+
+| TPC-DS | Business name |
+|---|---|
+| `SS_EXT_SALES_PRICE` | `EXTENDED_SALES_PRICE` |
+| `SS_SOLD_DATE_SK` | `SOLD_DATE_KEY` |
+| `CS_BILL_CUSTOMER_SK` | `BILL_CLIENT_KEY` |
+| `D_MOY`, `D_QOY`, `D_DOW` | `MONTH`, `QUARTER`, `WEEKDAY_NUMBER` |
+| `I_ITEM_SK`, `I_ITEM_ID` | `PRODUCT_KEY`, `PRODUCT_CODE` |
+| `CD_DEP_COUNT` | `DEPENDENTS_COUNT` |
+| `S_REC_START_DATE` | `VALID_FROM` |
+
+The cases and the hints are the same, with the new names
+(`examples/sql_cases_tpcds_biz_ita.json`, `examples/hints_tpcds_biz.json`). With no table
+prefix and no TPC-DS abbreviation, the DDL no longer carries the signature of TPC-DS; some
+compound names (`NET_PAID_WITH_SHIP_TAX`) and the data (codes like `AAAAAAAABAAAAAAA`)
+still do.
+
+### Results of the four steps
+
+| | 1. No hints | 2. Hints | 3. + table names | 4. + column names |
+|---|---|---|---|---|
+| Passed | 16/20 (17 corrected) | 19/20 | 20/20, 19/20 | **17/20** |
+| Needed tables in the prompt | 33/39 | 35/39 | 38/39 | 37/39 |
+| Needed tables not in the 8 hits | 9 | 5 | 6 | 6 |
+| Time per case | 8.7 s | 8.3 s | 7.2 s | 7.0 s |
+| Tokens per case | 3,304 | 3,341 | 3,500 | 3,384 |
+| Reasoning tokens | 1,486 | 1,025 | 318 | 182 |
+
+One run (terminal output). The retrieval is about the same as in step 3.
+
+### The failures
+
+| Case | What the model did | Cause |
+|---|---|---|
+| `items_by_category` | grouped by `CATEGORY_CODE` and `CATEGORY` | the trap of the category id, as in every step |
+| `hard_best_catalog_item_per_category_2001` | returned `PRODUCT_KEY` as "id articolo", not `PRODUCT_CODE` | "id" matches neither name; the key is the more literal reading |
+| `hard_inventory_by_warehouse_last_date` | returned `DEPOT_KEY` as "id magazzino", not `DEPOT_CODE`, so DEPOTS was not needed (and the rerank left it out) | same |
+
+The two new failures are a **naming effect, not a lost knowledge**: the SQL is correct for
+the reading "id = key", and the totals are right. With the TPC-DS names the question said
+"item id" and the column was `I_ITEM_ID`; with the business names "id" is between
+`PRODUCT_KEY` and `PRODUCT_CODE`, and the model picks the key. A real schema has the same
+ambiguity, and a hint ("the product id that users see is `PRODUCT_CODE`") or a question
+that names the code would fix it. For `PRODUCTS` the two readings also differ in the
+result, because `PRODUCTS` keeps several versions of the same product: one code, several
+keys.
+
+### What the renamed columns show
+
+- **Without the TPC-DS signature the model still writes correct SQL** for 17 of 20
+  questions, and every query on dates joins CALENDAR and uses `YEAR` and `MONTH`: no
+  Julian day trick.
+- **The reasoning tokens keep falling** (1,486 → 182): names like `EXTENDED_SALES_PRICE`
+  and `MONTH` need no decoding.
+- **Prior knowledge helped less than expected.** Its clearest effect (the Julian day
+  trick) only showed up when the date table was missing from the prompt, which the hints
+  and the names fixed. The accuracy on this battery depends more on the retrieval and on
+  how well the names match the words of the question than on knowing TPC-DS.
+
+## 30 cases, compared with SH
+
+To compare TPC-DS with SH on the same number of cases, the Italian battery with the
+business names (`examples/sql_cases_tpcds_biz_ita.json`) has 10 more cases, written only
+in Italian and only for the business names: 5 medium (`medium_*`) and 5 hard.
+
+| Case | What it needs |
+|---|---|
+| `medium_online_returns_by_reason_top3` | top 3 reasons of online returns by amount (with the duplicated reason) |
+| `medium_shop_sales_weekend_2002` | the weekend flag of CALENDAR |
+| `medium_campaigns_direct_mail` | a channel flag of the campaigns |
+| `medium_catalog_profit_by_quarter_2000` | grouping by quarter, ordered |
+| `medium_married_clients_by_education` | client → current profile, with a filter |
+| `hard_top5_online_clients_2002` | top 5 clients with code and names, 3 tables |
+| `hard_shop_return_rate_by_category_2001` | ratio of two aggregates (returned / sold) per category, 4 tables |
+| `hard_clients_all_channels_2001` | clients in all three channels (`INTERSECT`) |
+| `hard_online_best_month_increase_2001` | increase over the previous month (`LAG`) |
+| `hard_shops_above_average_profit_2002` | comparison with an average, on a slowly changing dimension |
+
+### Result
+
+**28/30 (93%)**, all the 10 new cases passed. The two failures are the ones already
+seen: the category id trap (`items_by_category`) and "id magazzino" read as `DEPOT_KEY`
+(`hard_inventory_by_warehouse_last_date`). The other "id" case
+(`hard_best_catalog_item_per_category_2001`) passed in this run: with one run per step,
+the difference is within the noise.
+
+| | SH | TPC-DS, business names |
+|---|---|---|
+| Tables | 9 | 24 |
+| Cases (Italian) | 30 | 30 |
+| Passed | 29/30 (97%), two runs | **28/30 (93%)**, one run |
+| Needed tables in the prompt | | 62/64 |
+| Needed tables not in the 8 hits | | 10 |
+| Tokens per case | 2,456 | 3,520 |
+| Time per case | 6.0 s | 7.5 s |
+
+SH: gpt-6.1-sol, `k_search = 8`, `expand_references` on, no hints
+([eval-expansion-2026-12-12.md](eval-expansion-2026-12-12.md)). TPC-DS: the same model and
+settings, with the three hints of `examples/hints_tpcds_biz.json`.
+
+- **With 24 tables instead of 9 the accuracy is about the same.** With `k_search = 8` the
+  search sees a third of the schema instead of almost all of it, and the needed tables
+  still reach the prompt in 62 of 64 cases: CALENDAR is missing from the 8 hits in 10
+  cases, but the foreign keys bring it in every time.
+- **A TPC-DS question costs about 40% more tokens** (larger DDL: up to 34 columns per
+  table) and 1.5 s more.
+- **Neither benchmark is saturated by prior knowledge alone:** TPC-DS with business names
+  has no TPC-DS signature in the DDL, and the failures left are about the meaning of the
+  data (a non one-to-one code, "id" between key and code), not about SQL.
+
 ## Possible next steps
 
-- Rename the columns too (`SS_EXT_SALES_PRICE` → `EXTENDED_PRICE`, without the table
-  prefixes), the stronger test of prior knowledge.
-- Run the English battery again with the hints, and each step at least twice.
+- A hint on the business codes (`*_CODE` is the id users see, `*_KEY` is internal), and
+  a run to check that it fixes the two "id" cases.
+- Run each step at least twice, and the English battery too.
 - Harder questions: informal wording, business terms that the schema does not state.
