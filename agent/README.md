@@ -136,6 +136,9 @@ then set `enabled = true` in `[agent.voice]` of `config.toml` and start the agen
 - The browser allows the microphone only on secure pages, such as `localhost` and
   `127.0.0.1`, and asks for the permission at the first recording.
 
+Versions, tested models and languages:
+[docs/voice-cohere-transcribe.md](../docs/voice-cohere-transcribe.md).
+
 `[agent.voice]` settings:
 
 | Key | Default | Meaning |
