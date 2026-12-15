@@ -1,6 +1,6 @@
 {
   "schema_owner": "TPCDS",
-  "description": "Starter SQL test battery for the TPC-DS schema (scale factor 1): ten easy questions, one or two tables each. Each expected query selects only the columns the question asks for: the generated query may add more. Two return reasons share the description 'reason 31': the reason case groups by reason, not by description.",
+  "description": "SQL test battery for the TPC-DS schema (scale factor 1): 10 easy cases (one or two tables) and 10 hard ones (id hard_*: three tables, the three sales channels together, rankings per group, anti-joins, HAVING, subqueries). Each expected query selects only the columns the question asks for: the generated query may add more. Two return reasons share the description 'reason 31': the reason case groups by reason, not by description.",
   "cases": [
     {
       "id": "count_customers",
@@ -54,6 +54,60 @@
       "id": "catalog_sales_by_call_center",
       "question": "What is the total catalog sales amount (extended sales price) for each call center name?",
       "sql": "SELECT cc.cc_name, SUM(cs.cs_ext_sales_price) FROM TPCDS.CATALOG_SALES cs JOIN TPCDS.CALL_CENTER cc ON cc.cc_call_center_sk = cs.cs_call_center_sk GROUP BY cc.cc_name"
+    },
+    {
+      "id": "hard_channel_totals_2001",
+      "question": "What were the total sales (extended sales price) in 2001 of the store, the catalog and the web channels? Return the three totals as three columns of one row.",
+      "sql": "SELECT (SELECT SUM(ss.ss_ext_sales_price) FROM TPCDS.STORE_SALES ss JOIN TPCDS.DATE_DIM d ON d.d_date_sk = ss.ss_sold_date_sk WHERE d.d_year = 2001) AS store_sales, (SELECT SUM(cs.cs_ext_sales_price) FROM TPCDS.CATALOG_SALES cs JOIN TPCDS.DATE_DIM d ON d.d_date_sk = cs.cs_sold_date_sk WHERE d.d_year = 2001) AS catalog_sales, (SELECT SUM(ws.ws_ext_sales_price) FROM TPCDS.WEB_SALES ws JOIN TPCDS.DATE_DIM d ON d.d_date_sk = ws.ws_sold_date_sk WHERE d.d_year = 2001) AS web_sales FROM dual"
+    },
+    {
+      "id": "hard_monthly_store_sales_2001",
+      "question": "What was the net paid of store sales in each month of 2001? Order by month.",
+      "sql": "SELECT d.d_moy, SUM(ss.ss_net_paid) FROM TPCDS.STORE_SALES ss JOIN TPCDS.DATE_DIM d ON d.d_date_sk = ss.ss_sold_date_sk WHERE d.d_year = 2001 GROUP BY d.d_moy ORDER BY d.d_moy",
+      "ordered": true
+    },
+    {
+      "id": "hard_top3_web_categories_2000",
+      "question": "Which 3 item categories had the highest web sales revenue (extended sales price) in 2000, with the revenue? Ignore items with no category. Highest first.",
+      "sql": "SELECT i.i_category, SUM(ws.ws_ext_sales_price) AS revenue FROM TPCDS.WEB_SALES ws JOIN TPCDS.ITEM i ON i.i_item_sk = ws.ws_item_sk JOIN TPCDS.DATE_DIM d ON d.d_date_sk = ws.ws_sold_date_sk WHERE d.d_year = 2000 AND i.i_category IS NOT NULL GROUP BY i.i_category ORDER BY revenue DESC FETCH FIRST 3 ROWS ONLY",
+      "ordered": true
+    },
+    {
+      "id": "hard_avg_quantity_female_by_education",
+      "question": "For store sales to female customers (by the demographics of the sale), what is the average quantity per sale line for each education status?",
+      "sql": "SELECT cd.cd_education_status, AVG(ss.ss_quantity) FROM TPCDS.STORE_SALES ss JOIN TPCDS.CUSTOMER_DEMOGRAPHICS cd ON cd.cd_demo_sk = ss.ss_cdemo_sk WHERE cd.cd_gender = 'F' GROUP BY cd.cd_education_status"
+    },
+    {
+      "id": "hard_customers_never_bought_web",
+      "question": "How many customers never bought anything on the web as billing customer?",
+      "sql": "SELECT COUNT(*) FROM TPCDS.CUSTOMER c WHERE NOT EXISTS (SELECT 1 FROM TPCDS.WEB_SALES ws WHERE ws.ws_bill_customer_sk = c.c_customer_sk)"
+    },
+    {
+      "id": "hard_best_catalog_item_per_category_2001",
+      "question": "For each item category, which item (item id) had the highest catalog sales revenue (extended sales price) in 2001, and how much? Ignore items with no category.",
+      "sql": "SELECT i_category, i_item_id, revenue FROM (SELECT i.i_category, i.i_item_id, SUM(cs.cs_ext_sales_price) AS revenue, RANK() OVER (PARTITION BY i.i_category ORDER BY SUM(cs.cs_ext_sales_price) DESC) AS rnk FROM TPCDS.CATALOG_SALES cs JOIN TPCDS.ITEM i ON i.i_item_sk = cs.cs_item_sk JOIN TPCDS.DATE_DIM d ON d.d_date_sk = cs.cs_sold_date_sk WHERE d.d_year = 2001 AND i.i_category IS NOT NULL GROUP BY i.i_category, i.i_item_id) WHERE rnk = 1"
+    },
+    {
+      "id": "hard_inventory_by_warehouse_last_date",
+      "question": "On the most recent inventory date, what is the total quantity on hand in each warehouse (warehouse id)?",
+      "sql": "SELECT w.w_warehouse_id, SUM(inv.inv_quantity_on_hand) FROM TPCDS.INVENTORY inv JOIN TPCDS.WAREHOUSE w ON w.w_warehouse_sk = inv.inv_warehouse_sk WHERE inv.inv_date_sk = (SELECT MAX(inv_date_sk) FROM TPCDS.INVENTORY) GROUP BY w.w_warehouse_id"
+    },
+    {
+      "id": "hard_store_sales_by_hour",
+      "question": "How many store sale lines were sold in each hour of the day? Order by hour.",
+      "sql": "SELECT t.t_hour, COUNT(*) FROM TPCDS.STORE_SALES ss JOIN TPCDS.TIME_DIM t ON t.t_time_sk = ss.ss_sold_time_sk GROUP BY t.t_hour ORDER BY t.t_hour",
+      "ordered": true
+    },
+    {
+      "id": "hard_customers_many_web_orders",
+      "question": "How many customers placed at least 3 different web orders as billing customer?",
+      "sql": "SELECT COUNT(*) FROM (SELECT ws.ws_bill_customer_sk FROM TPCDS.WEB_SALES ws WHERE ws.ws_bill_customer_sk IS NOT NULL GROUP BY ws.ws_bill_customer_sk HAVING COUNT(DISTINCT ws.ws_order_number) >= 3)"
+    },
+    {
+      "id": "hard_top5_returned_items_2001",
+      "question": "Which 5 items (item id) had the highest total store return amount for returns made in 2001, with the amount? Highest first.",
+      "sql": "SELECT i.i_item_id, SUM(sr.sr_return_amt) AS returned FROM TPCDS.STORE_RETURNS sr JOIN TPCDS.ITEM i ON i.i_item_sk = sr.sr_item_sk JOIN TPCDS.DATE_DIM d ON d.d_date_sk = sr.sr_returned_date_sk WHERE d.d_year = 2001 GROUP BY i.i_item_id ORDER BY returned DESC NULLS LAST FETCH FIRST 5 ROWS ONLY",
+      "ordered": true
     }
   ]
 }

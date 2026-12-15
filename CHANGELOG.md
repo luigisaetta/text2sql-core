@@ -8,8 +8,9 @@ All notable changes to text2sql-core are listed here. The project follows
 
 ### SQL test battery
 
-- `examples/sql_cases_tpcds.json`: 10 easy cases for the TPC-DS schema, a first step
-  beyond SH.
+- `examples/sql_cases_tpcds.json`: 20 cases for the TPC-DS schema, 10 easy and 10 hard
+  (`hard_*`), a first step beyond SH.
+- `examples/sql_cases_tpcds_ita.json`: the same 20 TPC-DS cases with the questions in Italian.
 
 ### SQL agent and web UI
 

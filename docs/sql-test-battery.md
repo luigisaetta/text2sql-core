@@ -65,10 +65,13 @@ the same questions as few-shot examples, or the score is inflated.
 
 ## The TPC-DS cases
 
-[`examples/sql_cases_tpcds.json`](../examples/sql_cases_tpcds.json) has 10 easy cases for
-the **TPC-DS** schema (24 tables, scale factor 1, loaded in a schema `TPCDS`): counts,
-lists and groupings on one table, and sales or returns joined to one dimension. It is a
-starting point for a schema harder than SH. Index TPCDS (`[index] schema_owner = "TPCDS"`,
+[`examples/sql_cases_tpcds.json`](../examples/sql_cases_tpcds.json) has 20 cases for the
+**TPC-DS** schema (24 tables, scale factor 1, loaded in a schema `TPCDS`): 10 easy ones
+(counts, lists and groupings on one table, sales or returns joined to one dimension) and 10
+hard ones (id `hard_*`: three tables, the three sales channels together, rankings per group,
+anti-joins, `HAVING`, subqueries). It is a starting point for a schema harder than SH.
+[`examples/sql_cases_tpcds_ita.json`](../examples/sql_cases_tpcds_ita.json) has the same
+cases with the questions in Italian (same SQL). Index TPCDS (`[index] schema_owner = "TPCDS"`,
 with its own `table_prefix` to keep the SH index) and pass the file to `t2sql eval`.
 
 ## Reports
