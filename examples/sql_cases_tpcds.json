@@ -1,0 +1,59 @@
+{
+  "schema_owner": "TPCDS",
+  "description": "Starter SQL test battery for the TPC-DS schema (scale factor 1): ten easy questions, one or two tables each. Each expected query selects only the columns the question asks for: the generated query may add more. Two return reasons share the description 'reason 31': the reason case groups by reason, not by description.",
+  "cases": [
+    {
+      "id": "count_customers",
+      "question": "How many customers are there?",
+      "sql": "SELECT COUNT(*) FROM TPCDS.CUSTOMER"
+    },
+    {
+      "id": "warehouse_names",
+      "question": "List the name of every warehouse.",
+      "sql": "SELECT w_warehouse_name FROM TPCDS.WAREHOUSE"
+    },
+    {
+      "id": "stores_by_state",
+      "question": "How many stores are there in each state?",
+      "sql": "SELECT s_state, COUNT(*) FROM TPCDS.STORE GROUP BY s_state"
+    },
+    {
+      "id": "items_by_category",
+      "question": "How many items are there in each item category?",
+      "sql": "SELECT i_category, COUNT(*) FROM TPCDS.ITEM GROUP BY i_category"
+    },
+    {
+      "id": "ship_mode_types",
+      "question": "List the distinct types of ship mode.",
+      "sql": "SELECT DISTINCT sm_type FROM TPCDS.SHIP_MODE"
+    },
+    {
+      "id": "customers_by_birth_country_top5",
+      "question": "Which are the 5 birth countries with the most customers, with the number of customers? Ignore customers with no birth country. Most customers first.",
+      "sql": "SELECT c_birth_country, COUNT(*) AS customers FROM TPCDS.CUSTOMER WHERE c_birth_country IS NOT NULL GROUP BY c_birth_country ORDER BY customers DESC, c_birth_country FETCH FIRST 5 ROWS ONLY",
+      "ordered": true
+    },
+    {
+      "id": "store_sales_by_year",
+      "question": "What is the total net paid of store sales in each calendar year? Order by year.",
+      "sql": "SELECT d.d_year, SUM(ss.ss_net_paid) FROM TPCDS.STORE_SALES ss JOIN TPCDS.DATE_DIM d ON d.d_date_sk = ss.ss_sold_date_sk GROUP BY d.d_year ORDER BY d.d_year",
+      "ordered": true
+    },
+    {
+      "id": "web_sales_quantity_2001",
+      "question": "How many units were sold on the web in 2001?",
+      "sql": "SELECT SUM(ws.ws_quantity) FROM TPCDS.WEB_SALES ws JOIN TPCDS.DATE_DIM d ON d.d_date_sk = ws.ws_sold_date_sk WHERE d.d_year = 2001"
+    },
+    {
+      "id": "store_returns_by_reason_top5",
+      "question": "Which are the 5 return reasons with the most store returns, with the number of returns? Most returns first.",
+      "sql": "SELECT r.r_reason_desc, COUNT(*) AS returns FROM TPCDS.STORE_RETURNS sr JOIN TPCDS.REASON r ON r.r_reason_sk = sr.sr_reason_sk GROUP BY r.r_reason_sk, r.r_reason_desc ORDER BY returns DESC, r.r_reason_sk FETCH FIRST 5 ROWS ONLY",
+      "ordered": true
+    },
+    {
+      "id": "catalog_sales_by_call_center",
+      "question": "What is the total catalog sales amount (extended sales price) for each call center name?",
+      "sql": "SELECT cc.cc_name, SUM(cs.cs_ext_sales_price) FROM TPCDS.CATALOG_SALES cs JOIN TPCDS.CALL_CENTER cc ON cc.cc_call_center_sk = cs.cs_call_center_sk GROUP BY cc.cc_name"
+    }
+  ]
+}

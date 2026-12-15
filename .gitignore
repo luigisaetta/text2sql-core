@@ -27,3 +27,6 @@ build/
 .idea/
 .vscode/
 .DS_Store
+
+# local work not to commit (e.g. benchmark loaders with secrets)
+local/

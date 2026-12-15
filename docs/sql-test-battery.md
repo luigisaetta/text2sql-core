@@ -63,6 +63,14 @@ anti-joins). Run only the hard ones with `--only hard_`.
 the questions in Italian (same SQL), to measure questions in another language. Do not load
 the same questions as few-shot examples, or the score is inflated.
 
+## The TPC-DS cases
+
+[`examples/sql_cases_tpcds.json`](../examples/sql_cases_tpcds.json) has 10 easy cases for
+the **TPC-DS** schema (24 tables, scale factor 1, loaded in a schema `TPCDS`): counts,
+lists and groupings on one table, and sales or returns joined to one dimension. It is a
+starting point for a schema harder than SH. Index TPCDS (`[index] schema_owner = "TPCDS"`,
+with its own `table_prefix` to keep the SH index) and pass the file to `t2sql eval`.
+
 ## Reports
 
 `--report` saves the run as JSON, to compare runs (models, settings) later: the settings

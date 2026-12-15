@@ -6,6 +6,11 @@ All notable changes to text2sql-core are listed here. The project follows
 
 ## [Unreleased]
 
+### SQL test battery
+
+- `examples/sql_cases_tpcds.json`: 10 easy cases for the TPC-DS schema, a first step
+  beyond SH.
+
 ### SQL agent and web UI
 
 - Voice questions, **experimental and macOS only** (Apple Silicon): a microphone button in
