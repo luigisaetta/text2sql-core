@@ -1,0 +1,113 @@
+{
+  "schema_owner": "TPCDS",
+  "description": "SQL test battery for the TPC-DS schema (scale factor 1), questions in Italian (same cases and SQL as sql_cases_tpcds.json). Same cases with the tables and the columns renamed to business names.",
+  "cases": [
+    {
+      "id": "count_customers",
+      "question": "Quanti clienti ci sono?",
+      "sql": "SELECT COUNT(*) FROM TPCDS.CLIENTS"
+    },
+    {
+      "id": "warehouse_names",
+      "question": "Elenca il nome di ogni magazzino.",
+      "sql": "SELECT DEPOT_NAME FROM TPCDS.DEPOTS"
+    },
+    {
+      "id": "stores_by_state",
+      "question": "Quanti negozi ci sono in ciascuno stato?",
+      "sql": "SELECT STATE, COUNT(DISTINCT SHOP_CODE) FROM TPCDS.SHOPS GROUP BY STATE"
+    },
+    {
+      "id": "items_by_category",
+      "question": "Quanti articoli ci sono in ciascuna categoria di articoli?",
+      "sql": "SELECT CATEGORY, COUNT(*) FROM TPCDS.PRODUCTS GROUP BY CATEGORY"
+    },
+    {
+      "id": "ship_mode_types",
+      "question": "Elenca i tipi distinti di modalità di spedizione.",
+      "sql": "SELECT DISTINCT TYPE FROM TPCDS.DELIVERY_METHODS"
+    },
+    {
+      "id": "customers_by_birth_country_top5",
+      "question": "Quali sono i 5 paesi di nascita con più clienti, con il numero di clienti? Ignora i clienti senza paese di nascita. Prima quelli con più clienti.",
+      "sql": "SELECT BIRTH_COUNTRY, COUNT(*) AS customers FROM TPCDS.CLIENTS WHERE BIRTH_COUNTRY IS NOT NULL GROUP BY BIRTH_COUNTRY ORDER BY customers DESC, BIRTH_COUNTRY FETCH FIRST 5 ROWS ONLY",
+      "ordered": true
+    },
+    {
+      "id": "store_sales_by_year",
+      "question": "Qual è il totale pagato netto delle vendite in negozio per ciascun anno solare? Ordina per anno.",
+      "sql": "SELECT d.YEAR, SUM(ss.NET_PAID) FROM TPCDS.SHOP_RECEIPT_LINES ss JOIN TPCDS.CALENDAR d ON d.DATE_KEY = ss.SOLD_DATE_KEY GROUP BY d.YEAR ORDER BY d.YEAR",
+      "ordered": true
+    },
+    {
+      "id": "web_sales_quantity_2001",
+      "question": "Quante unità sono state vendute sul web nel 2001?",
+      "sql": "SELECT SUM(ws.QUANTITY) FROM TPCDS.ONLINE_ORDER_LINES ws JOIN TPCDS.CALENDAR d ON d.DATE_KEY = ws.SOLD_DATE_KEY WHERE d.YEAR = 2001"
+    },
+    {
+      "id": "store_returns_by_reason_top5",
+      "question": "Quali sono i 5 motivi di reso con più resi in negozio, con il numero di resi? Prima quelli con più resi.",
+      "sql": "SELECT r.REASON_DESCRIPTION, COUNT(*) AS returns FROM TPCDS.SHOP_RETURNS sr JOIN TPCDS.RETURN_REASONS r ON r.REASON_KEY = sr.REASON_KEY GROUP BY r.REASON_KEY, r.REASON_DESCRIPTION ORDER BY returns DESC, r.REASON_KEY FETCH FIRST 5 ROWS ONLY",
+      "ordered": true
+    },
+    {
+      "id": "catalog_sales_by_call_center",
+      "question": "Qual è l'importo totale delle vendite da catalogo (prezzo di vendita esteso) per ciascun nome di call center?",
+      "sql": "SELECT cc.NAME, SUM(cs.EXTENDED_SALES_PRICE) FROM TPCDS.CATALOG_ORDER_LINES cs JOIN TPCDS.CONTACT_CENTERS cc ON cc.CONTACT_CENTER_KEY = cs.CONTACT_CENTER_KEY GROUP BY cc.NAME"
+    },
+    {
+      "id": "hard_channel_totals_2001",
+      "question": "Quali sono state nel 2001 le vendite totali (prezzo di vendita esteso) dei canali negozio, catalogo e web? Restituisci i tre totali come tre colonne di un'unica riga.",
+      "sql": "SELECT (SELECT SUM(ss.EXTENDED_SALES_PRICE) FROM TPCDS.SHOP_RECEIPT_LINES ss JOIN TPCDS.CALENDAR d ON d.DATE_KEY = ss.SOLD_DATE_KEY WHERE d.YEAR = 2001) AS store_sales, (SELECT SUM(cs.EXTENDED_SALES_PRICE) FROM TPCDS.CATALOG_ORDER_LINES cs JOIN TPCDS.CALENDAR d ON d.DATE_KEY = cs.SOLD_DATE_KEY WHERE d.YEAR = 2001) AS catalog_sales, (SELECT SUM(ws.EXTENDED_SALES_PRICE) FROM TPCDS.ONLINE_ORDER_LINES ws JOIN TPCDS.CALENDAR d ON d.DATE_KEY = ws.SOLD_DATE_KEY WHERE d.YEAR = 2001) AS web_sales FROM dual"
+    },
+    {
+      "id": "hard_monthly_store_sales_2001",
+      "question": "Qual è stato il pagato netto delle vendite in negozio in ciascun mese del 2001? Ordina per mese.",
+      "sql": "SELECT d.MONTH, SUM(ss.NET_PAID) FROM TPCDS.SHOP_RECEIPT_LINES ss JOIN TPCDS.CALENDAR d ON d.DATE_KEY = ss.SOLD_DATE_KEY WHERE d.YEAR = 2001 GROUP BY d.MONTH ORDER BY d.MONTH",
+      "ordered": true
+    },
+    {
+      "id": "hard_top3_web_categories_2000",
+      "question": "Quali 3 categorie di articoli hanno avuto il maggior ricavo delle vendite web (prezzo di vendita esteso) nel 2000, con il ricavo? Ignora gli articoli senza categoria. Prima la più alta.",
+      "sql": "SELECT i.CATEGORY, SUM(ws.EXTENDED_SALES_PRICE) AS revenue FROM TPCDS.ONLINE_ORDER_LINES ws JOIN TPCDS.PRODUCTS i ON i.PRODUCT_KEY = ws.PRODUCT_KEY JOIN TPCDS.CALENDAR d ON d.DATE_KEY = ws.SOLD_DATE_KEY WHERE d.YEAR = 2000 AND i.CATEGORY IS NOT NULL GROUP BY i.CATEGORY ORDER BY revenue DESC FETCH FIRST 3 ROWS ONLY",
+      "ordered": true
+    },
+    {
+      "id": "hard_avg_quantity_female_by_education",
+      "question": "Per le vendite in negozio a clienti donne (secondo i dati demografici della vendita), qual è la quantità media per riga di vendita per ciascun livello di istruzione?",
+      "sql": "SELECT cd.EDUCATION_STATUS, AVG(ss.QUANTITY) FROM TPCDS.SHOP_RECEIPT_LINES ss JOIN TPCDS.CLIENT_PROFILES cd ON cd.PROFILE_KEY = ss.CLIENT_PROFILE_KEY WHERE cd.GENDER = 'F' GROUP BY cd.EDUCATION_STATUS"
+    },
+    {
+      "id": "hard_customers_never_bought_web",
+      "question": "Quanti clienti non hanno mai acquistato nulla sul web come cliente di fatturazione?",
+      "sql": "SELECT COUNT(*) FROM TPCDS.CLIENTS c WHERE NOT EXISTS (SELECT 1 FROM TPCDS.ONLINE_ORDER_LINES ws WHERE ws.BILL_CLIENT_KEY = c.CLIENT_KEY)"
+    },
+    {
+      "id": "hard_best_catalog_item_per_category_2001",
+      "question": "Per ciascuna categoria di articoli, quale articolo (id articolo) ha avuto il maggior ricavo delle vendite da catalogo (prezzo di vendita esteso) nel 2001, e quanto? Ignora gli articoli senza categoria.",
+      "sql": "SELECT CATEGORY, PRODUCT_CODE, revenue FROM (SELECT i.CATEGORY, i.PRODUCT_CODE, SUM(cs.EXTENDED_SALES_PRICE) AS revenue, RANK() OVER (PARTITION BY i.CATEGORY ORDER BY SUM(cs.EXTENDED_SALES_PRICE) DESC) AS rnk FROM TPCDS.CATALOG_ORDER_LINES cs JOIN TPCDS.PRODUCTS i ON i.PRODUCT_KEY = cs.PRODUCT_KEY JOIN TPCDS.CALENDAR d ON d.DATE_KEY = cs.SOLD_DATE_KEY WHERE d.YEAR = 2001 AND i.CATEGORY IS NOT NULL GROUP BY i.CATEGORY, i.PRODUCT_CODE) WHERE rnk = 1"
+    },
+    {
+      "id": "hard_inventory_by_warehouse_last_date",
+      "question": "Alla data di inventario più recente, qual è la quantità totale disponibile in ciascun magazzino (id magazzino)?",
+      "sql": "SELECT w.DEPOT_CODE, SUM(inv.QUANTITY_ON_HAND) FROM TPCDS.STOCK_SNAPSHOTS inv JOIN TPCDS.DEPOTS w ON w.DEPOT_KEY = inv.DEPOT_KEY WHERE inv.DATE_KEY = (SELECT MAX(DATE_KEY) FROM TPCDS.STOCK_SNAPSHOTS) GROUP BY w.DEPOT_CODE"
+    },
+    {
+      "id": "hard_store_sales_by_hour",
+      "question": "Quante righe di vendita in negozio sono state vendute in ciascuna ora del giorno? Ordina per ora.",
+      "sql": "SELECT t.HOUR, COUNT(*) FROM TPCDS.SHOP_RECEIPT_LINES ss JOIN TPCDS.TIME_OF_DAY t ON t.TIME_KEY = ss.SOLD_TIME_KEY GROUP BY t.HOUR ORDER BY t.HOUR",
+      "ordered": true
+    },
+    {
+      "id": "hard_customers_many_web_orders",
+      "question": "Quanti clienti hanno effettuato almeno 3 ordini web diversi come cliente di fatturazione?",
+      "sql": "SELECT COUNT(*) FROM (SELECT ws.BILL_CLIENT_KEY FROM TPCDS.ONLINE_ORDER_LINES ws WHERE ws.BILL_CLIENT_KEY IS NOT NULL GROUP BY ws.BILL_CLIENT_KEY HAVING COUNT(DISTINCT ws.ORDER_NUMBER) >= 3)"
+    },
+    {
+      "id": "hard_top5_returned_items_2001",
+      "question": "Quali 5 articoli (id articolo) hanno avuto il maggior importo totale di resi in negozio per i resi effettuati nel 2001, con l'importo? Prima il più alto.",
+      "sql": "SELECT i.PRODUCT_CODE, SUM(sr.RETURN_AMOUNT) AS returned FROM TPCDS.SHOP_RETURNS sr JOIN TPCDS.PRODUCTS i ON i.PRODUCT_KEY = sr.PRODUCT_KEY JOIN TPCDS.CALENDAR d ON d.DATE_KEY = sr.RETURNED_DATE_KEY WHERE d.YEAR = 2001 GROUP BY i.PRODUCT_CODE ORDER BY returned DESC NULLS LAST FETCH FIRST 5 ROWS ONLY",
+      "ordered": true
+    }
+  ]
+}

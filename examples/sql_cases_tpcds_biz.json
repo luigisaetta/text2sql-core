@@ -1,0 +1,113 @@
+{
+  "schema_owner": "TPCDS",
+  "description": "SQL test battery for the TPC-DS schema (scale factor 1): 10 easy cases (one or two tables) and 10 hard ones (id hard_*: three tables, the three sales channels together, rankings per group, anti-joins, HAVING, subqueries). Each expected query selects only the columns the question asks for: the generated query may add more. Two return reasons share the description 'reason 31': the reason case groups by reason, not by description. Same cases with the tables and the columns renamed to business names.",
+  "cases": [
+    {
+      "id": "count_customers",
+      "question": "How many customers are there?",
+      "sql": "SELECT COUNT(*) FROM TPCDS.CLIENTS"
+    },
+    {
+      "id": "warehouse_names",
+      "question": "List the name of every warehouse.",
+      "sql": "SELECT DEPOT_NAME FROM TPCDS.DEPOTS"
+    },
+    {
+      "id": "stores_by_state",
+      "question": "How many stores are there in each state?",
+      "sql": "SELECT STATE, COUNT(DISTINCT SHOP_CODE) FROM TPCDS.SHOPS GROUP BY STATE"
+    },
+    {
+      "id": "items_by_category",
+      "question": "How many items are there in each item category?",
+      "sql": "SELECT CATEGORY, COUNT(*) FROM TPCDS.PRODUCTS GROUP BY CATEGORY"
+    },
+    {
+      "id": "ship_mode_types",
+      "question": "List the distinct types of ship mode.",
+      "sql": "SELECT DISTINCT TYPE FROM TPCDS.DELIVERY_METHODS"
+    },
+    {
+      "id": "customers_by_birth_country_top5",
+      "question": "Which are the 5 birth countries with the most customers, with the number of customers? Ignore customers with no birth country. Most customers first.",
+      "sql": "SELECT BIRTH_COUNTRY, COUNT(*) AS customers FROM TPCDS.CLIENTS WHERE BIRTH_COUNTRY IS NOT NULL GROUP BY BIRTH_COUNTRY ORDER BY customers DESC, BIRTH_COUNTRY FETCH FIRST 5 ROWS ONLY",
+      "ordered": true
+    },
+    {
+      "id": "store_sales_by_year",
+      "question": "What is the total net paid of store sales in each calendar year? Order by year.",
+      "sql": "SELECT d.YEAR, SUM(ss.NET_PAID) FROM TPCDS.SHOP_RECEIPT_LINES ss JOIN TPCDS.CALENDAR d ON d.DATE_KEY = ss.SOLD_DATE_KEY GROUP BY d.YEAR ORDER BY d.YEAR",
+      "ordered": true
+    },
+    {
+      "id": "web_sales_quantity_2001",
+      "question": "How many units were sold on the web in 2001?",
+      "sql": "SELECT SUM(ws.QUANTITY) FROM TPCDS.ONLINE_ORDER_LINES ws JOIN TPCDS.CALENDAR d ON d.DATE_KEY = ws.SOLD_DATE_KEY WHERE d.YEAR = 2001"
+    },
+    {
+      "id": "store_returns_by_reason_top5",
+      "question": "Which are the 5 return reasons with the most store returns, with the number of returns? Most returns first.",
+      "sql": "SELECT r.REASON_DESCRIPTION, COUNT(*) AS returns FROM TPCDS.SHOP_RETURNS sr JOIN TPCDS.RETURN_REASONS r ON r.REASON_KEY = sr.REASON_KEY GROUP BY r.REASON_KEY, r.REASON_DESCRIPTION ORDER BY returns DESC, r.REASON_KEY FETCH FIRST 5 ROWS ONLY",
+      "ordered": true
+    },
+    {
+      "id": "catalog_sales_by_call_center",
+      "question": "What is the total catalog sales amount (extended sales price) for each call center name?",
+      "sql": "SELECT cc.NAME, SUM(cs.EXTENDED_SALES_PRICE) FROM TPCDS.CATALOG_ORDER_LINES cs JOIN TPCDS.CONTACT_CENTERS cc ON cc.CONTACT_CENTER_KEY = cs.CONTACT_CENTER_KEY GROUP BY cc.NAME"
+    },
+    {
+      "id": "hard_channel_totals_2001",
+      "question": "What were the total sales (extended sales price) in 2001 of the store, the catalog and the web channels? Return the three totals as three columns of one row.",
+      "sql": "SELECT (SELECT SUM(ss.EXTENDED_SALES_PRICE) FROM TPCDS.SHOP_RECEIPT_LINES ss JOIN TPCDS.CALENDAR d ON d.DATE_KEY = ss.SOLD_DATE_KEY WHERE d.YEAR = 2001) AS store_sales, (SELECT SUM(cs.EXTENDED_SALES_PRICE) FROM TPCDS.CATALOG_ORDER_LINES cs JOIN TPCDS.CALENDAR d ON d.DATE_KEY = cs.SOLD_DATE_KEY WHERE d.YEAR = 2001) AS catalog_sales, (SELECT SUM(ws.EXTENDED_SALES_PRICE) FROM TPCDS.ONLINE_ORDER_LINES ws JOIN TPCDS.CALENDAR d ON d.DATE_KEY = ws.SOLD_DATE_KEY WHERE d.YEAR = 2001) AS web_sales FROM dual"
+    },
+    {
+      "id": "hard_monthly_store_sales_2001",
+      "question": "What was the net paid of store sales in each month of 2001? Order by month.",
+      "sql": "SELECT d.MONTH, SUM(ss.NET_PAID) FROM TPCDS.SHOP_RECEIPT_LINES ss JOIN TPCDS.CALENDAR d ON d.DATE_KEY = ss.SOLD_DATE_KEY WHERE d.YEAR = 2001 GROUP BY d.MONTH ORDER BY d.MONTH",
+      "ordered": true
+    },
+    {
+      "id": "hard_top3_web_categories_2000",
+      "question": "Which 3 item categories had the highest web sales revenue (extended sales price) in 2000, with the revenue? Ignore items with no category. Highest first.",
+      "sql": "SELECT i.CATEGORY, SUM(ws.EXTENDED_SALES_PRICE) AS revenue FROM TPCDS.ONLINE_ORDER_LINES ws JOIN TPCDS.PRODUCTS i ON i.PRODUCT_KEY = ws.PRODUCT_KEY JOIN TPCDS.CALENDAR d ON d.DATE_KEY = ws.SOLD_DATE_KEY WHERE d.YEAR = 2000 AND i.CATEGORY IS NOT NULL GROUP BY i.CATEGORY ORDER BY revenue DESC FETCH FIRST 3 ROWS ONLY",
+      "ordered": true
+    },
+    {
+      "id": "hard_avg_quantity_female_by_education",
+      "question": "For store sales to female customers (by the demographics of the sale), what is the average quantity per sale line for each education status?",
+      "sql": "SELECT cd.EDUCATION_STATUS, AVG(ss.QUANTITY) FROM TPCDS.SHOP_RECEIPT_LINES ss JOIN TPCDS.CLIENT_PROFILES cd ON cd.PROFILE_KEY = ss.CLIENT_PROFILE_KEY WHERE cd.GENDER = 'F' GROUP BY cd.EDUCATION_STATUS"
+    },
+    {
+      "id": "hard_customers_never_bought_web",
+      "question": "How many customers never bought anything on the web as billing customer?",
+      "sql": "SELECT COUNT(*) FROM TPCDS.CLIENTS c WHERE NOT EXISTS (SELECT 1 FROM TPCDS.ONLINE_ORDER_LINES ws WHERE ws.BILL_CLIENT_KEY = c.CLIENT_KEY)"
+    },
+    {
+      "id": "hard_best_catalog_item_per_category_2001",
+      "question": "For each item category, which item (item id) had the highest catalog sales revenue (extended sales price) in 2001, and how much? Ignore items with no category.",
+      "sql": "SELECT CATEGORY, PRODUCT_CODE, revenue FROM (SELECT i.CATEGORY, i.PRODUCT_CODE, SUM(cs.EXTENDED_SALES_PRICE) AS revenue, RANK() OVER (PARTITION BY i.CATEGORY ORDER BY SUM(cs.EXTENDED_SALES_PRICE) DESC) AS rnk FROM TPCDS.CATALOG_ORDER_LINES cs JOIN TPCDS.PRODUCTS i ON i.PRODUCT_KEY = cs.PRODUCT_KEY JOIN TPCDS.CALENDAR d ON d.DATE_KEY = cs.SOLD_DATE_KEY WHERE d.YEAR = 2001 AND i.CATEGORY IS NOT NULL GROUP BY i.CATEGORY, i.PRODUCT_CODE) WHERE rnk = 1"
+    },
+    {
+      "id": "hard_inventory_by_warehouse_last_date",
+      "question": "On the most recent inventory date, what is the total quantity on hand in each warehouse (warehouse id)?",
+      "sql": "SELECT w.DEPOT_CODE, SUM(inv.QUANTITY_ON_HAND) FROM TPCDS.STOCK_SNAPSHOTS inv JOIN TPCDS.DEPOTS w ON w.DEPOT_KEY = inv.DEPOT_KEY WHERE inv.DATE_KEY = (SELECT MAX(DATE_KEY) FROM TPCDS.STOCK_SNAPSHOTS) GROUP BY w.DEPOT_CODE"
+    },
+    {
+      "id": "hard_store_sales_by_hour",
+      "question": "How many store sale lines were sold in each hour of the day? Order by hour.",
+      "sql": "SELECT t.HOUR, COUNT(*) FROM TPCDS.SHOP_RECEIPT_LINES ss JOIN TPCDS.TIME_OF_DAY t ON t.TIME_KEY = ss.SOLD_TIME_KEY GROUP BY t.HOUR ORDER BY t.HOUR",
+      "ordered": true
+    },
+    {
+      "id": "hard_customers_many_web_orders",
+      "question": "How many customers placed at least 3 different web orders as billing customer?",
+      "sql": "SELECT COUNT(*) FROM (SELECT ws.BILL_CLIENT_KEY FROM TPCDS.ONLINE_ORDER_LINES ws WHERE ws.BILL_CLIENT_KEY IS NOT NULL GROUP BY ws.BILL_CLIENT_KEY HAVING COUNT(DISTINCT ws.ORDER_NUMBER) >= 3)"
+    },
+    {
+      "id": "hard_top5_returned_items_2001",
+      "question": "Which 5 items (item id) had the highest total store return amount for returns made in 2001, with the amount? Highest first.",
+      "sql": "SELECT i.PRODUCT_CODE, SUM(sr.RETURN_AMOUNT) AS returned FROM TPCDS.SHOP_RETURNS sr JOIN TPCDS.PRODUCTS i ON i.PRODUCT_KEY = sr.PRODUCT_KEY JOIN TPCDS.CALENDAR d ON d.DATE_KEY = sr.RETURNED_DATE_KEY WHERE d.YEAR = 2001 GROUP BY i.PRODUCT_CODE ORDER BY returned DESC NULLS LAST FETCH FIRST 5 ROWS ONLY",
+      "ordered": true
+    }
+  ]
+}

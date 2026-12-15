@@ -74,7 +74,13 @@ anti-joins, `HAVING`, subqueries). It is a starting point for a schema harder th
 cases with the questions in Italian (same SQL).
 [`examples/hints_tpcds.json`](../examples/hints_tpcds.json) has hints for DATE_DIM, TIME_DIM and
 STORE (`t2sql index --hints examples/hints_tpcds.json`); their effect on the Italian cases
-is in [eval-tpcds-hints-2026-12-15.md](eval-tpcds-hints-2026-12-15.md). Index TPCDS (`[index] schema_owner = "TPCDS"`,
+is in [eval-tpcds-hints-2026-12-15.md](eval-tpcds-hints-2026-12-15.md).
+The files `*_tpcds_biz*` ([`sql_cases_tpcds_biz.json`](../examples/sql_cases_tpcds_biz.json),
+[`sql_cases_tpcds_biz_ita.json`](../examples/sql_cases_tpcds_biz_ita.json),
+[`hints_tpcds_biz.json`](../examples/hints_tpcds_biz.json)) are the same cases and hints for
+the TPC-DS schema with the tables and the columns renamed to business names (e.g.
+`STORE_SALES.SS_EXT_SALES_PRICE` → `SHOP_RECEIPT_LINES.EXTENDED_SALES_PRICE`), to test
+how much the model relies on its prior knowledge of TPC-DS. Index TPCDS (`[index] schema_owner = "TPCDS"`,
 with its own `table_prefix` to keep the SH index) and pass the file to `t2sql eval`.
 
 ## Reports
