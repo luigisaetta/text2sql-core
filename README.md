@@ -184,7 +184,9 @@ A conversational agent built with the **OCI Locus SDK** and served over HTTP by 
   read-only user and answers from the rows;
 - it draws charts of the results (lines, bars, stacked bars, areas, scatter, donut);
 - follow-up questions keep the context, and it answers from the rows it already has when
-  they are enough.
+  they are enough;
+- questions can also be asked by voice, transcribed on the Mac by a local model
+  (**experimental, macOS on Apple Silicon only**, off by default).
 
 The UI shows the conversation, the data and the charts in the centre, and the progress and
 the generated SQL in a panel on the left. After phase 1 (the index must exist), start both
@@ -194,7 +196,7 @@ with:
 scripts/start_agent_ui.sh
 ```
 
-Details (architecture, charts, settings, security): [agent/README.md](agent/README.md). A
+Details (architecture, charts, voice questions, settings, security): [agent/README.md](agent/README.md). A
 test conversation with charts on SH: [docs/agent-chart-test-sh.md](docs/agent-chart-test-sh.md).
 
 ## Measuring the accuracy

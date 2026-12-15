@@ -4,7 +4,10 @@ A conversational agent for the data of the schema: it **describes the tables**, 
 the SQL** with text2sql-core, **executes it** with the read-only user, **draws charts** of the
 results and **answers** from the rows, or answers directly when no tool is needed. It is built with the
 [Locus SDK](https://locusagents.ai/) (`Agent` + `AgentServer`) and has a Next.js web UI in
-[`ui/`](../ui). It is an application on top of the library, not part of it.
+[`ui/`](../ui). It is an application on top of the library, not part of it. Questions can
+also be asked by voice, transcribed on the Mac by a local model: an **experimental** feature,
+**macOS on Apple Silicon only** and off by default (see
+[Voice questions](#voice-questions-experimental-macos-only)).
 
 ```bash
 scripts/start_agent_ui.sh          # agent server on 127.0.0.1:8000, UI on http://127.0.0.1:3000

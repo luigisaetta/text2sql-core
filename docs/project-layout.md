@@ -20,7 +20,8 @@ tests/              unit tests with in-memory fakes (no DB needed)
 tests/integration/  the SQL test battery as pytest tests (DB and models needed)
 examples/           SH test battery (English, Italian), file formats, library example
 docs/               in-depth notes (configuration, test battery, errors and retries, hints)
-agent/              SQL agent: Locus Agent + AgentServer (describe, generate, execute, chart)
+agent/              SQL agent: Locus Agent + AgentServer (describe, generate, execute, chart,
+                    voice transcription)
 ui/                 Next.js web UI of the agent
 scripts/            start_agent_ui.sh: starts the agent server and the UI
 sql/                example setup of the DB users
