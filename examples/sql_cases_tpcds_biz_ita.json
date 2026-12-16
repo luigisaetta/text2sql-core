@@ -1,6 +1,6 @@
 {
   "schema_owner": "TPCDS",
-  "description": "SQL test battery for the TPC-DS schema (scale factor 1) with the tables and the columns renamed to business names, questions in Italian: 30 cases, as for SH. The first 20 are the cases of sql_cases_tpcds_ita.json (10 easy, 10 hard); 10 more exist only here: 5 medium (medium_*) and 5 hard (hard_*: three channels together, ratios of two aggregates, INTERSECT, LAG, comparison with an average). Each expected query selects only the columns the question asks for: the generated query may add more. Two return reasons share the description 'reason 31': the reason cases group by reason, not by description.",
+  "description": "SQL test battery for the TPC-DS schema (scale factor 1) with the tables and the columns renamed to business names, questions in Italian: 40 cases, the first 30 as for SH. The first 20 are the cases of sql_cases_tpcds_ita.json (10 easy, 10 hard); 20 more exist only here: 5 medium (medium_*) and 5 hard (hard_*: three channels together, ratios of two aggregates, INTERSECT, LAG, comparison with an average) and 10 expert (expert_*: business concepts defined in the question, year-over-year growth, shares, cohorts, running totals, sales net of returns). Each expected query selects only the columns the question asks for: the generated query may add more. Two return reasons share the description 'reason 31': the reason cases group by reason, not by description.",
   "cases": [
     {
       "id": "count_customers",
@@ -161,6 +161,59 @@
       "id": "hard_shops_above_average_profit_2002",
       "question": "Quali negozi (codice negozio) hanno avuto nel 2002 un utile netto superiore alla media dei negozi, con il loro utile?",
       "sql": "WITH profit AS (SELECT h.SHOP_CODE, SUM(s.NET_PROFIT) AS profit FROM TPCDS.SHOP_RECEIPT_LINES s JOIN TPCDS.SHOPS h ON h.SHOP_KEY = s.SHOP_KEY JOIN TPCDS.CALENDAR d ON d.DATE_KEY = s.SOLD_DATE_KEY WHERE d.YEAR = 2002 GROUP BY h.SHOP_CODE) SELECT SHOP_CODE, profit FROM profit WHERE profit > (SELECT AVG(profit) FROM profit)"
+    },
+    {
+      "id": "expert_online_yoy_growth_by_category_2002",
+      "question": "Per ciascuna categoria di prodotto, di quanto sono cresciute in percentuale le vendite online (prezzo di vendita esteso) nel 2002 rispetto al 2001? Ignora i prodotti senza categoria.",
+      "sql": "WITH y AS (SELECT p.CATEGORY, SUM(CASE WHEN d.YEAR = 2001 THEN o.EXTENDED_SALES_PRICE END) AS s2001, SUM(CASE WHEN d.YEAR = 2002 THEN o.EXTENDED_SALES_PRICE END) AS s2002 FROM TPCDS.ONLINE_ORDER_LINES o JOIN TPCDS.PRODUCTS p ON p.PRODUCT_KEY = o.PRODUCT_KEY JOIN TPCDS.CALENDAR d ON d.DATE_KEY = o.SOLD_DATE_KEY WHERE d.YEAR IN (2001, 2002) AND p.CATEGORY IS NOT NULL GROUP BY p.CATEGORY) SELECT CATEGORY, 100 * (s2002 - s2001) / s2001 AS growth_pct FROM y"
+    },
+    {
+      "id": "expert_average_receipt_shop_2001",
+      "question": "Qual è stato nel 2001 l'importo medio di uno scontrino nei negozi, cioè la media, sugli scontrini, della somma del pagato netto delle loro righe?",
+      "sql": "SELECT AVG(total) FROM (SELECT s.TICKET_NUMBER, SUM(s.NET_PAID) AS total FROM TPCDS.SHOP_RECEIPT_LINES s JOIN TPCDS.CALENDAR d ON d.DATE_KEY = s.SOLD_DATE_KEY WHERE d.YEAR = 2001 GROUP BY s.TICKET_NUMBER)"
+    },
+    {
+      "id": "expert_shop_sales_net_of_returns_2001",
+      "question": "Quanto valgono le vendite in negozio del 2001 al netto dei resi, cioè il pagato netto delle righe vendute nel 2001 meno l'importo restituito per quelle stesse righe, in qualunque data sia avvenuto il reso?",
+      "sql": "SELECT SUM(s.NET_PAID) - SUM(NVL(r.RETURN_AMOUNT, 0)) FROM TPCDS.SHOP_RECEIPT_LINES s JOIN TPCDS.CALENDAR d ON d.DATE_KEY = s.SOLD_DATE_KEY LEFT JOIN TPCDS.SHOP_RETURNS r ON r.TICKET_NUMBER = s.TICKET_NUMBER AND r.PRODUCT_KEY = s.PRODUCT_KEY WHERE d.YEAR = 2001"
+    },
+    {
+      "id": "expert_category_share_catalog_2001",
+      "question": "Che quota percentuale ha ciascuna categoria di prodotto sulle vendite da catalogo del 2001 (prezzo di vendita esteso)? Ignora i prodotti senza categoria, anche nel totale.",
+      "sql": "SELECT p.CATEGORY, 100 * SUM(l.EXTENDED_SALES_PRICE) / SUM(SUM(l.EXTENDED_SALES_PRICE)) OVER () AS share_pct FROM TPCDS.CATALOG_ORDER_LINES l JOIN TPCDS.PRODUCTS p ON p.PRODUCT_KEY = l.PRODUCT_KEY JOIN TPCDS.CALENDAR d ON d.DATE_KEY = l.SOLD_DATE_KEY WHERE d.YEAR = 2001 AND p.CATEGORY IS NOT NULL GROUP BY p.CATEGORY"
+    },
+    {
+      "id": "expert_shop_cohort_2000_returning_2001",
+      "question": "Quanti clienti hanno fatto il loro primo acquisto in negozio nel 2000 e hanno poi acquistato di nuovo in negozio nel 2001?",
+      "sql": "WITH first_year AS (SELECT s.CLIENT_KEY, MIN(d.YEAR) AS first_year FROM TPCDS.SHOP_RECEIPT_LINES s JOIN TPCDS.CALENDAR d ON d.DATE_KEY = s.SOLD_DATE_KEY WHERE s.CLIENT_KEY IS NOT NULL GROUP BY s.CLIENT_KEY) SELECT COUNT(*) FROM first_year f WHERE f.first_year = 2000 AND EXISTS (SELECT 1 FROM TPCDS.SHOP_RECEIPT_LINES s JOIN TPCDS.CALENDAR d ON d.DATE_KEY = s.SOLD_DATE_KEY WHERE s.CLIENT_KEY = f.CLIENT_KEY AND d.YEAR = 2001)"
+    },
+    {
+      "id": "expert_best_shop_per_year",
+      "question": "Per ciascun anno dal 1998 al 2002, quale negozio (codice negozio) ha avuto l'utile netto più alto, e quanto? Ordina per anno.",
+      "sql": "SELECT year, SHOP_CODE, profit FROM (SELECT d.YEAR AS year, h.SHOP_CODE, SUM(s.NET_PROFIT) AS profit, RANK() OVER (PARTITION BY d.YEAR ORDER BY SUM(s.NET_PROFIT) DESC) AS rnk FROM TPCDS.SHOP_RECEIPT_LINES s JOIN TPCDS.SHOPS h ON h.SHOP_KEY = s.SHOP_KEY JOIN TPCDS.CALENDAR d ON d.DATE_KEY = s.SOLD_DATE_KEY WHERE d.YEAR BETWEEN 1998 AND 2002 GROUP BY d.YEAR, h.SHOP_CODE) WHERE rnk = 1 ORDER BY year",
+      "ordered": true
+    },
+    {
+      "id": "expert_online_running_total_2001",
+      "question": "Qual è il totale progressivo da inizio anno delle vendite online (prezzo di vendita esteso) alla fine di ciascun mese del 2001? Ordina per mese.",
+      "sql": "SELECT month, SUM(total) OVER (ORDER BY month) AS running_total FROM (SELECT d.MONTH AS month, SUM(o.EXTENDED_SALES_PRICE) AS total FROM TPCDS.ONLINE_ORDER_LINES o JOIN TPCDS.CALENDAR d ON d.DATE_KEY = o.SOLD_DATE_KEY WHERE d.YEAR = 2001 GROUP BY d.MONTH) ORDER BY month",
+      "ordered": true
+    },
+    {
+      "id": "expert_shop_clients_not_online_2002",
+      "question": "Quanti clienti hanno acquistato in negozio nel 2002 ma non hanno fatto nessun acquisto online nel 2002 come clienti di fatturazione?",
+      "sql": "SELECT COUNT(*) FROM (SELECT s.CLIENT_KEY FROM TPCDS.SHOP_RECEIPT_LINES s JOIN TPCDS.CALENDAR d ON d.DATE_KEY = s.SOLD_DATE_KEY WHERE d.YEAR = 2002 AND s.CLIENT_KEY IS NOT NULL MINUS SELECT o.BILL_CLIENT_KEY FROM TPCDS.ONLINE_ORDER_LINES o JOIN TPCDS.CALENDAR d ON d.DATE_KEY = o.SOLD_DATE_KEY WHERE d.YEAR = 2002)"
+    },
+    {
+      "id": "expert_top5_brands_gross_margin_shop_2001",
+      "question": "Quali sono i 5 marchi con il margine lordo più alto nelle vendite in negozio del 2001, dove il margine è il prezzo di vendita esteso meno il costo all'ingrosso esteso? Ignora i prodotti senza marchio. Con il margine, prima il più alto.",
+      "sql": "SELECT p.BRAND, SUM(s.EXTENDED_SALES_PRICE) - SUM(s.EXTENDED_WHOLESALE_COST) AS margin FROM TPCDS.SHOP_RECEIPT_LINES s JOIN TPCDS.PRODUCTS p ON p.PRODUCT_KEY = s.PRODUCT_KEY JOIN TPCDS.CALENDAR d ON d.DATE_KEY = s.SOLD_DATE_KEY WHERE d.YEAR = 2001 AND p.BRAND IS NOT NULL GROUP BY p.BRAND ORDER BY margin DESC FETCH FIRST 5 ROWS ONLY",
+      "ordered": true
+    },
+    {
+      "id": "expert_shop_lines_with_coupon_2001",
+      "question": "Che percentuale delle righe di vendita in negozio del 2001 ha avuto uno sconto con coupon (importo del coupon maggiore di zero)?",
+      "sql": "SELECT 100 * COUNT(CASE WHEN s.COUPON_AMOUNT > 0 THEN 1 END) / COUNT(*) FROM TPCDS.SHOP_RECEIPT_LINES s JOIN TPCDS.CALENDAR d ON d.DATE_KEY = s.SOLD_DATE_KEY WHERE d.YEAR = 2001"
     }
   ]
 }
