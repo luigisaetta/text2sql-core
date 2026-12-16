@@ -23,10 +23,10 @@ fail() {
 }
 
 [[ "$MODE" == "dev" || "$MODE" == "prod" ]] || fail "unknown mode '$MODE' (use dev or prod)"
-command -v uv >/dev/null || fail "uv not found: see SETUP.md"
+command -v uv >/dev/null || fail "uv not found: see docs/setup.md"
 command -v npm >/dev/null || fail "npm not found: install Node.js 20 or later"
 [[ -f config.toml ]] || fail "config.toml not found in $ROOT"
-[[ -f .env ]] || fail ".env not found in $ROOT: copy .env.example and fill it in (see SETUP.md)"
+[[ -f .env ]] || fail ".env not found in $ROOT: copy .env.example and fill it in (see docs/setup.md)"
 
 echo "› Python environment (uv sync)"
 # --inexact: keep the optional groups installed by hand (e.g. uv sync --group voice)

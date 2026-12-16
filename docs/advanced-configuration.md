@@ -2,7 +2,7 @@
 
 A first setup works with the defaults of `config.toml`. This page covers what you can add
 or change afterwards, to improve the accuracy on a real schema or to adapt the library to an
-application. The basic setup is in [`SETUP.md`](../SETUP.md).
+application. The basic setup is in [`setup.md`](setup.md).
 
 What improves accuracy most, roughly in order:
 

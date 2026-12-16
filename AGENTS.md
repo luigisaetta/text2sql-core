@@ -122,7 +122,7 @@ def find_tables(question: str, k: int = 10) -> list[str]:
 ## 7. Environment and tests
 
 - **uv is the only tool** for the Python version, the virtual environment and the
-  dependencies (see `SETUP.md`). No conda, no `pip install`. Run commands with `uv run`.
+  dependencies (see `docs/setup.md`). No conda, no `pip install`. Run commands with `uv run`.
 - Add dependencies with `uv add` (dev tools: `uv add --dev`) and **commit `uv.lock`**
   together with `pyproject.toml`. Never edit `uv.lock` by hand.
 - Every change in behavior comes with unit tests. Tests must run **without a database
@@ -131,7 +131,7 @@ def find_tables(question: str, k: int = 10) -> list[str]:
   database and models: `uv run pytest -m integration`.
 - Before committing:
   `uv run pytest && uv run ruff check . && uv run ruff format --check .` must pass.
-- Keep `SETUP.md` and `README.md` up to date when the setup, the configuration, the
+- Keep `docs/setup.md` and `README.md` up to date when the setup, the configuration, the
   commands or their output change.
 - CLI errors are printed by `errors.py` (one line and a hint, traceback only with `-v`):
   add a hint there for a new known error instead of catching it in the command.

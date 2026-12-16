@@ -115,9 +115,9 @@ rebuilt ([how](docs/advanced-configuration.md#changing-the-embedding-model)).
 
 ## Quick start
 
-**The full step-by-step setup is in [`SETUP.md`](SETUP.md)**: prerequisites, database users
+**The full step-by-step setup is in [`docs/setup.md`](docs/setup.md)**: prerequisites, database users
 and wallet, configuration, first run, troubleshooting. To add the library to your own
-application instead, see [`INSTALL.md`](INSTALL.md). In short:
+application instead, see [`docs/install.md`](docs/install.md). In short:
 
 1. Install [uv](https://docs.astral.sh/uv/) and run `uv sync`.
 2. Create the DB users ([`sql/setup_users.sql`](sql/setup_users.sql)): **a read-only user for
@@ -235,8 +235,8 @@ The generated SQL comes from an LLM and must be treated as untrusted input.
 
 | Document | Content |
 |---|---|
-| [SETUP.md](SETUP.md) | step-by-step setup, troubleshooting |
-| [INSTALL.md](INSTALL.md) | add the library to your own application |
+| [docs/setup.md](docs/setup.md) | step-by-step setup, troubleshooting |
+| [docs/install.md](docs/install.md) | add the library to your own application |
 | [docs/stable-api.md](docs/stable-api.md) | what an application can rely on between releases |
 | [CHANGELOG.md](CHANGELOG.md) | the changes of each release |
 | [docs/advanced-configuration.md](docs/advanced-configuration.md) | hints, relations, few-shot examples, retrieval tuning, models, library advanced use |

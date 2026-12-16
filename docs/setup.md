@@ -75,7 +75,7 @@ uv sync --no-dev
 
 ## 3. Prepare the database
 
-Two users with different roles: see [`sql/setup_users.sql`](sql/setup_users.sql), to be
+Two users with different roles: see [`sql/setup_users.sql`](../sql/setup_users.sql), to be
 adapted and run by a DBA (as ADMIN).
 
 | User | Role | Privileges |
@@ -171,12 +171,12 @@ On OCI `[embeddings] model` can also be a **Cohere** model, e.g. `cohere.embed-v
 rejected. Which models are available depends on the region (e.g.
 `cohere.embed-multilingual-v3.0` is not found in Frankfurt): check the OCI Generative AI
 documentation. Changing the embedding model requires re-indexing
-([how](docs/advanced-configuration.md#changing-the-embedding-model)).
+([how](advanced-configuration.md#changing-the-embedding-model)).
 
 Optional: `[index] schema_owner` if the tables to index are not owned by the reader
 user; `[evaluation]` for the test battery (cases file, row limit, timeout, rounding).
 Unknown keys are rejected, so typos are reported. Every key is commented in the file, and
-[docs/advanced-configuration.md](docs/advanced-configuration.md) explains them.
+[docs/advanced-configuration.md](advanced-configuration.md) explains them.
 
 Check everything with the **preflight**: one line per requirement, with a green ✔, a red
 ✘ (must be fixed) or a yellow ! (works, but check it):
@@ -206,7 +206,7 @@ init-store", "run t2sql index").
 
 ## 5. First run
 
-Phase 1, indexing (see [Two separate phases](README.md#two-separate-phases)): steps 1-3.
+Phase 1, indexing (see [Two separate phases](../README.md#two-separate-phases)): steps 1-3.
 Repeat steps 2-3 every time the target schema changes.
 Phase 2, online: steps 4-5.
 
@@ -247,7 +247,7 @@ for the Oracle SH sample schema: set `[index] schema_owner = "SH"`; the same cas
 Italian are in `examples/sql_cases_sh_ita.json`). For another schema, write a cases file
 and pass it: `uv run t2sql eval my_cases.json`. Add `--report` to save the run as JSON in
 `eval-reports/` (not committed). The file format, how results are compared and the report
-are in [docs/sql-test-battery.md](docs/sql-test-battery.md).
+are in [docs/sql-test-battery.md](sql-test-battery.md).
 
 `examples/hints.json`, `relations.json` and `few_shot.json` show the file formats, on a
 fictitious sales schema: write your own for the real schema (a complete example for the SH
@@ -270,11 +270,11 @@ scripts/start_agent_ui.sh
 It installs what is missing (`uv sync`, `npm ci` in `ui/`), starts the agent server on
 `127.0.0.1:8000` and the UI on <http://127.0.0.1:3000>; Ctrl+C stops both.
 `scripts/start_agent_ui.sh prod` serves a production build of the UI. Settings: section
-`[agent]` of `config.toml`; details in [agent/README.md](agent/README.md).
+`[agent]` of `config.toml`; details in [agent/README.md](../agent/README.md).
 
 Voice questions in the UI are **experimental and macOS only** (Apple Silicon): they need
 `uv sync --group voice` once and `enabled = true` in `[agent.voice]` of `config.toml`, see
-[agent/README.md](agent/README.md#voice-questions-experimental-macos-only).
+[agent/README.md](../agent/README.md#voice-questions-experimental-macos-only).
 
 ## Working on the code
 
@@ -322,7 +322,7 @@ case; 2 configuration missing or invalid; 3 database or model error; 130 interru
 | `Compartment ID must be provided` | OCI principal without `T2S_OCI_COMPARTMENT_ID` |
 | HTTP 401 / 403 with an OCI principal | key, profile or policies: the user or the resource must be allowed to use Generative AI in the compartment |
 | error about `temperature` | the model rejects it: set `temperature = "none"` in `[llm]` |
-| vector errors after changing `[embeddings] model` | old vectors from another model: follow [Changing the embedding model](docs/advanced-configuration.md#changing-the-embedding-model) |
+| vector errors after changing `[embeddings] model` | old vectors from another model: follow [Changing the embedding model](advanced-configuration.md#changing-the-embedding-model) |
 | `Cases file error: ... is written for schema SH` | the cases file and `[index] schema_owner` name different schemas |
 | `more than 1000 rows` in `t2sql eval` | a query of the case returns too many rows: make the question narrower, or raise `[evaluation] max_rows` |
 | `the expected SQL fails` in `t2sql eval` | the expected query of the case is wrong or the schema changed: run it in a SQL client |
