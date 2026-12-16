@@ -21,7 +21,7 @@ line, which has everything needed to set it up:
 In an application you call it with a few lines of Python (see [Use as a library](#use-as-a-library)).
 
 **2. A SQL agent with a web UI: a complete application built on the library.** The agent,
-in [`agent/`](agent/README.md), is made with the **OCI Locus SDK**, and has a Next.js web UI
+in [`agent/`](agent/README.md), is made with the **[OCI Locus SDK](https://locusagents.ai)**, and has a Next.js web UI
 in `ui/`. You talk to it about the data: it describes the tables, writes and runs the
 queries, answers from the results and draws charts of them. It is ready to explore the
 Oracle **SH** sample schema, and works on any schema indexed by the library.
@@ -181,7 +181,7 @@ application. The pools are closed at the end of the `with` block (or call `t2sql
 
 ## SQL agent and web UI
 
-A conversational agent built with the **OCI Locus SDK** and served over HTTP by its
+A conversational agent built with the **[OCI Locus SDK](https://locusagents.ai)** and served over HTTP by its
 `AgentServer`, with a Next.js web UI. Ask it about the data in plain language:
 
 - it describes the available tables;
