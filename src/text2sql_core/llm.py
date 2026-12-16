@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-12
+Date last modified: 2026-12-16
 License: MIT
 Description: Minimal LLM / embedding interfaces and implementations.
 
@@ -8,8 +8,10 @@ Only LLM and embedding models accessible via API are supported. Included, both w
 OpenAI Python SDK on OCI Generative AI or OpenAI:
 - LLM: Responses API (client.responses.create);
 - embeddings: Embeddings API (client.embeddings.create), not covered by the Responses API.
-One SDK client, built by create_openai_client, serves both. Other API providers can be
-plugged in by implementing the two Protocols.
+One SDK client, built by create_openai_client, serves both. The exception: the Cohere
+embedding models of OCI (cohere.*) are not served by the OpenAI-compatible endpoint, so
+they are called with the OCI Python SDK (GenerativeAiInferenceClient.embed_text). Other
+API providers can be plugged in by implementing the two Protocols.
 
 Token usage: inside `with track_usage() as usage:` every Responses call adds its tokens to
 `usage`. The meter lives in a context variable, so concurrent requests (threads, asyncio
@@ -85,16 +87,31 @@ class LLMClient(Protocol):
 
 
 class Embedder(Protocol):
-    """Anything that can turn texts into embeddings."""
+    """Anything that can turn texts into embeddings.
+
+    Two methods because some models (e.g. Cohere) embed differently what is stored and
+    searched (table summaries, few-shot examples) and what searches (the question).
+    """
 
     def embed(self, texts: list[str]) -> list[list[float]]:
-        """Return one embedding per text, in the same order.
+        """Return one embedding per text to store and search, in the same order.
 
         Args:
-            texts: The texts.
+            texts: The texts (table summaries, few-shot example questions).
 
         Returns:
             The embeddings.
+        """
+        ...
+
+    def embed_query(self, text: str) -> list[float]:
+        """Return the embedding of a question, to search the stored texts with.
+
+        Args:
+            text: The user question.
+
+        Returns:
+            The embedding.
         """
         ...
 
@@ -143,6 +160,30 @@ def oci_request_signer(provider: ProviderSettings) -> Any:
     if provider.auth == "resource_principal":
         return oci_genai_auth.OciResourcePrincipalAuth()
     return oci_genai_auth.OciInstancePrincipalAuth()
+
+
+def create_oci_inference_client(provider: ProviderSettings) -> Any:
+    """Create the OCI SDK client of Generative AI inference, for the Cohere embeddings.
+
+    Args:
+        provider: The OCI provider settings (auth: user, resource or instance principal).
+
+    Returns:
+        An oci.generative_ai_inference.GenerativeAiInferenceClient.
+    """
+    # imported only when used: the OCI SDK is slow to import
+    import oci
+    from oci.generative_ai_inference import GenerativeAiInferenceClient
+
+    endpoint = provider.oci_endpoint
+    if provider.auth == "user_principal":
+        config = oci.config.from_file(profile_name=provider.profile)
+        return GenerativeAiInferenceClient(config, service_endpoint=endpoint)
+    if provider.auth == "resource_principal":
+        signer = oci.auth.signers.get_resource_principals_signer()
+    else:
+        signer = oci.auth.signers.InstancePrincipalsSecurityTokenSigner()
+    return GenerativeAiInferenceClient({}, signer=signer, service_endpoint=endpoint)
 
 
 def to_responses_input(messages: list[dict[str, str]]) -> tuple[str | None, list[dict]]:
@@ -254,4 +295,92 @@ class OpenAICompatibleEmbedder:
             # the API returns an index per item: don't rely on the order of the list
             for item in sorted(response.data, key=lambda d: d.index):
                 vectors.append(item.embedding)
+        return vectors
+
+    def embed_query(self, text: str) -> list[float]:
+        """Return the embedding of a question (the same as for the stored texts).
+
+        Args:
+            text: The user question.
+
+        Returns:
+            The embedding.
+        """
+        return self.embed([text])[0]
+
+
+# Cohere on OCI accepts at most 96 texts per embed_text call
+COHERE_MAX_BATCH = 96
+
+
+class OCICohereEmbedder:
+    """Embeddings from a Cohere model of OCI Generative AI, with the OCI SDK (embed_text)."""
+
+    def __init__(
+        self,
+        model: str,
+        client: Any,
+        compartment_id: str,
+        batch_size: int = COHERE_MAX_BATCH,
+    ):
+        """Create the embedder.
+
+        Args:
+            model: Embedding model id, e.g. cohere.embed-v4.0.
+            client: The OCI SDK client (see create_oci_inference_client).
+            compartment_id: The OCI compartment billed for the calls.
+            batch_size: Texts sent per request; at most COHERE_MAX_BATCH are sent.
+        """
+        self.client = client
+        self.model = model
+        self.compartment_id = compartment_id
+        self.batch_size = min(batch_size, COHERE_MAX_BATCH)
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        """Return one embedding per text to store and search, in the same order.
+
+        Args:
+            texts: The texts (table summaries, few-shot example questions).
+
+        Returns:
+            The embeddings (Cohere input type SEARCH_DOCUMENT).
+        """
+        return self._embed(texts, "SEARCH_DOCUMENT")
+
+    def embed_query(self, text: str) -> list[float]:
+        """Return the embedding of a question, to search the stored texts with.
+
+        Args:
+            text: The user question.
+
+        Returns:
+            The embedding (Cohere input type SEARCH_QUERY).
+        """
+        return self._embed([text], "SEARCH_QUERY")[0]
+
+    def _embed(self, texts: list[str], input_type: str) -> list[list[float]]:
+        """Call embed_text in batches.
+
+        Args:
+            texts: The texts.
+            input_type: SEARCH_DOCUMENT or SEARCH_QUERY.
+
+        Returns:
+            The embeddings, in the order of the texts.
+        """
+        from oci.generative_ai_inference.models import EmbedTextDetails, OnDemandServingMode
+
+        vectors: list[list[float]] = []
+        for start in range(0, len(texts), self.batch_size):
+            details = EmbedTextDetails(
+                inputs=texts[start : start + self.batch_size],
+                serving_mode=OnDemandServingMode(model_id=self.model),
+                compartment_id=self.compartment_id,
+                input_type=input_type,
+                # a text longer than the model limit is cut, not rejected
+                truncate="END",
+            )
+            response = self.client.embed_text(details)
+            # the embeddings come back in the order of the inputs
+            vectors.extend(response.data.embeddings)
         return vectors

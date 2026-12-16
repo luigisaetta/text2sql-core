@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-12
+Date last modified: 2026-12-16
 License: MIT
 Description: Select the portion of the schema relevant to a question.
 
@@ -228,7 +228,7 @@ class SchemaRetriever:
             The selected tables, most relevant first, then the bridge tables.
         """
         if embedding is None:
-            embedding = self.embedder.embed([question])[0]
+            embedding = self.embedder.embed_query(question)
 
         ranking = self.search(question, embedding)
         if not ranking:
@@ -317,7 +317,7 @@ class SchemaRetriever:
             (table name, score), best first, at most k_search tables per search.
         """
         if embedding is None:
-            embedding = self.embedder.embed([question])[0]
+            embedding = self.embedder.embed_query(question)
         k = self.config.k_search
         vector_hits = self.store.vector_search(self.owner, embedding, k)
         if not self.config.text_search:

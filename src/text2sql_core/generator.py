@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-12
+Date last modified: 2026-12-16
 License: MIT
 Description: Question -> relevant schema -> SQL, validated with a self-correction loop.
 
@@ -78,7 +78,7 @@ class SQLGenerator:
             The result, without the token usage.
         """
         start = time.perf_counter()
-        embedding = self.retriever.embedder.embed([question])[0]
+        embedding = self.retriever.embedder.embed_query(question)
         contexts = self.retriever.retrieve(question, embedding=embedding)
         tables = [c.name for c in contexts]
         if not contexts:

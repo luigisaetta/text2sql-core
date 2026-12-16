@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-12
+Date last modified: 2026-12-16
 License: MIT
 Description: Test doubles: in-memory store, deterministic embedder, scripted LLM.
 """
@@ -37,6 +37,10 @@ class BagOfWordsEmbedder:
             norm = math.sqrt(sum(x * x for x in v)) or 1.0
             out.append([x / norm for x in v])
         return out
+
+    def embed_query(self, text):
+        """Return the vector of a question (the same as for the stored texts)."""
+        return self.embed([text])[0]
 
 
 def cosine(a, b):

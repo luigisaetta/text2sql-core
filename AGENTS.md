@@ -85,6 +85,10 @@ def find_tables(question: str, k: int = 10) -> list[str]:
   Protocols in `llm.py`.
 - LLM calls use the **OpenAI Responses API** (`client.responses.create`); embeddings use
   the **Embeddings API** (`client.embeddings.create`). Do not use Chat Completions.
+  One exception: the **Cohere embedding models of OCI** (`cohere.*`) are not served by the
+  OpenAI-compatible endpoint, so they use the **OCI Python SDK** (`oci`,
+  `GenerativeAiInferenceClient.embed_text`). `factory.make_embedder` picks the
+  implementation from the first part of `[embeddings] model` (`openai.` or `cohere.`).
 
 ## 6. Security (non-negotiable)
 

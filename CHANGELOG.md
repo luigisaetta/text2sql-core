@@ -6,6 +6,20 @@ All notable changes to text2sql-core are listed here. The project follows
 
 ## [Unreleased]
 
+### Library
+
+- Cohere embedding models of OCI Generative AI (e.g. `cohere.embed-v4.0`), next to the
+  OpenAI ones. The first part of `[embeddings] model` picks the implementation
+  (`factory.make_embedder`): `openai.` the Embeddings API as before, `cohere.` the OCI
+  Python SDK (`embed_text`), with an OCI principal. Stored texts are embedded as
+  `SEARCH_DOCUMENT`, questions as `SEARCH_QUERY`; at most 96 texts per request. Any other
+  prefix on OCI is rejected when the configuration is loaded, with a hint. Changing the
+  model requires re-indexing and reloading the few-shot examples.
+- `oci` is now a declared dependency (it was already installed with `oci-genai-auth`).
+- The `Embedder` Protocol has a second method, `embed_query(text)`, for the question; a
+  custom embedder must add it (for most models: `return self.embed([text])[0]`).
+- OCI SDK errors get the hint of their HTTP status (e.g. 404: model not found).
+
 ### SQL test battery
 
 - `examples/sql_cases_tpcds.json`: 20 cases for the TPC-DS schema, 10 easy and 10 hard

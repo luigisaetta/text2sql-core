@@ -181,7 +181,13 @@ prompt only if there is room within `max_tables`.
   generation attempts. What happens on a failure: [errors-and-retries.md](errors-and-retries.md).
 - `[llm]`: `model`, `temperature` (`"none"` = not sent, for models that reject it),
   `max_output_tokens` (reasoning included). Requests are sent with `store=false`.
-- `[embeddings]`: `model`, `batch_size`.
+- `[embeddings]`: `model`, `batch_size`. On OCI the first part of `model` picks the API:
+  `openai.*` (e.g. `openai.text-embedding-3-large`) the OpenAI-compatible Embeddings API,
+  `cohere.*` (e.g. `cohere.embed-v4.0`) the OCI Python SDK (`embed_text`), with an OCI
+  principal (not `api_key`). For Cohere, the table summaries and the few-shot examples are
+  embedded as `SEARCH_DOCUMENT` and the question as `SEARCH_QUERY`, and at most 96 texts
+  are sent per request whatever `batch_size` says. Model availability depends on the
+  region.
 - `[index]`: `schema_owner` (default: the data DB user), `table_prefix` of the index tables.
 
 The LLM cost of phase 1 grows with the number of tables (one call per new or changed table);
@@ -191,8 +197,9 @@ call per attempt).
 ### Changing the embedding model
 
 The index, the questions and the few-shot examples must use the same embedding model
-(vectors of different models are not comparable, and may even have a different size). After
-changing `[embeddings] model`:
+(vectors of different models are not comparable, and may even have a different size: e.g.
+3072 for `openai.text-embedding-3-large`, 1536 for `cohere.embed-v4.0`). After changing
+`[embeddings] model`:
 
 1. `t2sql index --force` to re-embed every table;
 2. delete the old examples (`DELETE FROM T2S_EXAMPLES`, as the store user);
@@ -202,7 +209,8 @@ changing `[embeddings] model`:
 
 Only LLM and embedding models accessible via API are supported; OCI Generative AI and OpenAI
 are built in. For another API provider, implement the two small Protocols in `llm.py`
-(`LLMClient.complete`, `Embedder.embed`).
+(`LLMClient.complete`, `Embedder.embed` and `Embedder.embed_query`: the first embeds the
+texts to store, the second the question).
 
 ## Configuration file
 

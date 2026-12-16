@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-12
+Date last modified: 2026-12-16
 License: MIT
 Description: Turn database, model and OCI errors into a short message with a hint for the CLI.
 
@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import openai
 import oracledb
+
+from .config import EmbeddingModelError
 
 # Oracle error code -> what to check
 ORACLE_HINTS = {
@@ -56,11 +58,14 @@ def explain_error(error: BaseException) -> str:
         return _database_error(error)
     if isinstance(error, openai.APIError):
         return _model_error(error)
-    if type(error).__module__.startswith("oci"):
+    if isinstance(error, EmbeddingModelError):
         return _with_hint(
-            f"OCI error: {_first_line(str(error))}",
-            "check ~/.oci/config and the [provider] profile in config.toml",
+            f"Error: {_first_line(str(error))}",
+            "use an openai.* or cohere.* embedding model of OCI Generative AI (e.g. "
+            "openai.text-embedding-3-large, cohere.embed-v4.0), then re-index",
         )
+    if type(error).__module__.startswith("oci"):
+        return _oci_error(error)
     return _with_hint(f"Error: {type(error).__name__}: {_first_line(str(error))}", None)
 
 
@@ -95,6 +100,22 @@ def _model_error(error: openai.APIError) -> str:
     else:
         hint = HTTP_HINTS.get(getattr(error, "status_code", None))
     return _with_hint(f"Model error: {_first_line(error.message)}", hint)
+
+
+def _oci_error(error: BaseException) -> str:
+    """Describe an error of the OCI SDK (e.g. a Cohere embedding call).
+
+    Args:
+        error: The error.
+
+    Returns:
+        The message, with the hint of its HTTP status or, without one, about the OCI key.
+    """
+    # oci.exceptions.ServiceError has the HTTP status and a short message
+    status = getattr(error, "status", None)
+    message = getattr(error, "message", None) or str(error)
+    hint = HTTP_HINTS.get(status) or "check ~/.oci/config and the [provider] profile in config.toml"
+    return _with_hint(f"OCI error: {_first_line(message)}", hint)
 
 
 def _with_hint(message: str, hint: str | None) -> str:

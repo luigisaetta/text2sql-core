@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-15
+Date last modified: 2026-12-16
 License: MIT
 Description: Configuration: settings from config.toml, connections and secrets from .env.
 
@@ -9,7 +9,9 @@ Description: Configuration: settings from config.toml, connections and secrets f
   compartment and the secrets (passwords, API key).
 
 The models are reached through one provider, OCI Generative AI or OpenAI, with the
-OpenAI Python SDK; the same client serves the LLM and the embeddings.
+OpenAI Python SDK; the same client serves the LLM and the embeddings. The one exception:
+the Cohere embedding models of OCI (`cohere.*`) are called with the OCI Python SDK (see
+embedding_api).
 """
 
 from __future__ import annotations
@@ -124,8 +126,17 @@ class ProviderSettings:
             The OCI Generative AI endpoint of the region, or None for OpenAI.
         """
         if self.name == "oci":
-            return f"https://inference.generativeai.{self.region}.oci.oraclecloud.com/openai/v1"
+            return f"{self.oci_endpoint}/openai/v1"
         return None
+
+    @property
+    def oci_endpoint(self) -> str:
+        """Return the OCI Generative AI inference endpoint of the region (OCI SDK).
+
+        Returns:
+            The endpoint URL, without the OpenAI-compatible path.
+        """
+        return f"https://inference.generativeai.{self.region}.oci.oraclecloud.com"
 
 
 @dataclass(frozen=True)
@@ -139,7 +150,7 @@ class LLMSettings:
 
 @dataclass(frozen=True)
 class EmbeddingSettings:
-    """Embedding model called with the Embeddings API."""
+    """Embedding model: Embeddings API, or the OCI SDK for Cohere (see embedding_api)."""
 
     model: str
     batch_size: int = 64
@@ -371,6 +382,7 @@ def model_settings_from_dict(data: dict, environment: dict[str, str | None]) -> 
         batch_size=int(embed_section.get("batch_size", 64)),
     )
     _check_models(llm, embeddings)
+    embedding_api(provider, embeddings.model)  # an unsupported model fails here, early
     return ModelSettings(provider, llm, embeddings)
 
 
@@ -475,6 +487,46 @@ def _check_models(llm: LLMSettings, embeddings: EmbeddingSettings) -> None:
         missing.append("[embeddings] model in config.toml")
     if missing:
         raise ValueError(f"Missing settings: {', '.join(missing)}")
+
+
+class EmbeddingModelError(ValueError):
+    """The [embeddings] model cannot be used with the [provider] settings."""
+
+
+def embedding_api(provider: ProviderSettings, model: str) -> str:
+    """Pick the API that serves an embedding model, from the first part of its name.
+
+    On OCI the model name says who made the model: `openai.*` models are served by the
+    OpenAI-compatible Embeddings API, `cohere.*` models only by the OCI SDK (embed_text).
+    OpenAI model ids have no prefix (e.g. text-embedding-3-large).
+
+    Args:
+        provider: The provider settings.
+        model: The [embeddings] model.
+
+    Returns:
+        "openai" (OpenAI SDK, Embeddings API) or "cohere" (OCI SDK, embed_text).
+
+    Raises:
+        EmbeddingModelError: If the model is not supported with this provider.
+    """
+    if provider.name == "openai":
+        if model.startswith("cohere."):
+            raise EmbeddingModelError(f'[embeddings] model {model!r} needs [provider] name = "oci"')
+        return "openai"
+    if model.startswith("openai."):
+        return "openai"
+    if model.startswith("cohere."):
+        if provider.auth == "api_key":
+            raise EmbeddingModelError(
+                f"[embeddings] model {model!r} needs an OCI principal: [provider] auth "
+                "user_principal, resource_principal or instance_principal, not api_key"
+            )
+        return "cohere"
+    raise EmbeddingModelError(
+        f"[embeddings] model {model!r} is not supported on OCI: the name must start with "
+        "'openai.' or 'cohere.'"
+    )
 
 
 def check_known_keys(data: dict) -> None:

@@ -33,7 +33,9 @@ Oracle Instant Client (python-oracledb runs in thin mode).
 - An **Oracle Database 23ai** (e.g. Autonomous Database) with the schema to query.
 - Access to the models on **OCI Generative AI** (default) or **OpenAI**:
   - an LLM that supports the **Responses API**;
-  - an embedding model that supports the **Embeddings API**.
+  - an embedding model that supports the **Embeddings API** (`openai.*` on OCI), or a
+    **Cohere** embedding model of OCI (`cohere.*`, e.g. `cohere.embed-v4.0`), called with
+    the OCI Python SDK.
 
   With OCI and the default `user_principal` authentication: an OCI API signing key
   configured in `~/.oci/config` (the same used by the OCI CLI) and the OCID of a
@@ -162,6 +164,15 @@ not covered here.
 On OCI the OpenAI models are named `openai.<model>`; with `name = "openai"` use the plain
 OpenAI ids (e.g. `gpt-...`, `text-embedding-3-large`).
 
+On OCI `[embeddings] model` can also be a **Cohere** model, e.g. `cohere.embed-v4.0`
+(1536 dimensions). The first part of the name picks the API: `openai.` the Embeddings API,
+`cohere.` the OCI SDK (`embed_text`). Cohere needs an OCI principal (`user_principal`,
+`resource_principal` or `instance_principal`, not `api_key`); any other prefix is
+rejected. Which models are available depends on the region (e.g.
+`cohere.embed-multilingual-v3.0` is not found in Frankfurt): check the OCI Generative AI
+documentation. Changing the embedding model requires re-indexing
+([how](docs/advanced-configuration.md#changing-the-embedding-model)).
+
 Optional: `[index] schema_owner` if the tables to index are not owned by the reader
 user; `[evaluation]` for the test battery (cases file, row limit, timeout, rounding).
 Unknown keys are rejected, so typos are reported. Every key is commented in the file, and
@@ -182,7 +193,7 @@ uv run t2sql preflight           # also databases and models
 | .env | user, password and DSN of each DB user, wallet directory with `tnsnames.ora`, separate store user, `T2S_API_KEY` or `T2S_OCI_COMPARTMENT_ID` as the auth mode needs |
 | Settings | the model settings alone (with the models endpoint), then all the settings as the other commands load them |
 | Database | both connections; the data user sees the schema and is read-only (best effort: direct grants); the store DB is 23ai or later, the index tables exist (or can be created), the schema is indexed, few-shot examples; `CTXAPP` if `text_search = true` |
-| Models | one short request to the LLM (Responses API) and one to the embedding model (Embeddings API); the embedding size matches the vectors already in the index |
+| Models | one short request to the LLM (Responses API) and one to the embedding model (Embeddings API, or OCI SDK `embed_text` for `cohere.*`); the embedding size matches the vectors already in the index |
 
 The database and model checks are independent: the models are called as soon as
 `[provider]`, `[llm]`, `[embeddings]` and their variable in `.env` are complete, even if

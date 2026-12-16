@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-12
+Date last modified: 2026-12-16
 License: MIT
 Description: Text2SQL, the entry point of the library: retrieve the schema, generate SQL, index.
 
@@ -20,12 +20,19 @@ from typing import Any
 import oracledb
 from dotenv import load_dotenv
 
-from .config import EmbeddingSettings, LLMSettings, Settings
+from .config import EmbeddingSettings, LLMSettings, ProviderSettings, Settings, embedding_api
 from .db import create_pool
 from .generator import SQLGenerator
 from .indexer import IndexReport, Progress, SchemaIndexer
 from .introspection import SchemaReader
-from .llm import OpenAICompatibleEmbedder, OpenAIResponsesLLM, create_openai_client
+from .llm import (
+    Embedder,
+    OCICohereEmbedder,
+    OpenAICompatibleEmbedder,
+    OpenAIResponsesLLM,
+    create_oci_inference_client,
+    create_openai_client,
+)
 from .models import ForeignKey, GenerationResult, TableContext
 from .retriever import SchemaRetriever
 from .sql_guard import SQLValidator
@@ -45,7 +52,7 @@ class Text2SQL:
     store_pool: oracledb.ConnectionPool
     store: OracleSchemaStore
     llm: OpenAIResponsesLLM
-    embedder: OpenAICompatibleEmbedder
+    embedder: Embedder
     retriever: SchemaRetriever
     generator: SQLGenerator
 
@@ -187,16 +194,32 @@ def make_llm(llm: LLMSettings, client: Any) -> OpenAIResponsesLLM:
     )
 
 
-def make_embedder(embeddings: EmbeddingSettings, client: Any) -> OpenAICompatibleEmbedder:
-    """Create the embedder.
+def make_embedder(
+    embeddings: EmbeddingSettings, provider: ProviderSettings, client: Any
+) -> Embedder:
+    """Create the embedder, chosen by the first part of the model name (see embedding_api).
+
+    `openai.*` models (and OpenAI ids) use the OpenAI SDK client; `cohere.*` models of OCI
+    use a client of the OCI SDK, created here.
 
     Args:
         embeddings: The [embeddings] settings.
-        client: The SDK client (see llm.create_openai_client).
+        provider: The provider settings.
+        client: The OpenAI SDK client (see llm.create_openai_client).
 
     Returns:
         The [embeddings] model.
+
+    Raises:
+        EmbeddingModelError: If the model is not supported with this provider.
     """
+    if embedding_api(provider, embeddings.model) == "cohere":
+        return OCICohereEmbedder(
+            embeddings.model,
+            create_oci_inference_client(provider),
+            provider.compartment_id or "",
+            batch_size=embeddings.batch_size,
+        )
     return OpenAICompatibleEmbedder(
         embeddings.model,
         client,
@@ -224,7 +247,7 @@ def build(settings: Settings) -> Text2SQL:
     # one SDK client for the LLM and the embeddings: same provider, same authentication
     client = create_openai_client(settings.provider)
     llm = make_llm(settings.llm, client)
-    embedder = make_embedder(settings.embeddings, client)
+    embedder = make_embedder(settings.embeddings, settings.provider, client)
     retriever = SchemaRetriever(store, embedder, settings.schema_owner, llm, settings.retrieval)
     generator = SQLGenerator(
         retriever,

@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-12
+Date last modified: 2026-12-16
 License: MIT
 Description: Tests for config.toml + .env loading and identifier validation.
 """
@@ -12,7 +12,10 @@ import pytest
 
 from text2sql_core.config import (
     ENV_VARIABLES,
+    EmbeddingModelError,
+    ProviderSettings,
     Settings,
+    embedding_api,
     parse_temperature,
     read_environment,
     safe_identifier,
@@ -32,7 +35,7 @@ def _repo_config() -> dict:
     """Return the committed config.toml, parsed, with the two model names filled in."""
     data = tomllib.loads(REPO_CONFIG.read_text(encoding="utf-8"))
     data["llm"]["model"] = "llm-model"
-    data["embeddings"]["model"] = "embedding-model"
+    data["embeddings"]["model"] = "openai.embedding-model"
     return data
 
 
@@ -172,7 +175,7 @@ def test_load_reads_file_and_environment(tmp_path, monkeypatch):
     config = tmp_path / "config.toml"
     config.write_text(
         '[provider]\nregion = "eu-frankfurt-1"\n[index]\nschema_owner = "sales"\n'
-        '[llm]\nmodel = "m"\n[embeddings]\nmodel = "e"\n',
+        '[llm]\nmodel = "m"\n[embeddings]\nmodel = "openai.e"\n',
         encoding="utf-8",
     )
     monkeypatch.setenv("T2S_DATA_DB_USER", "reader")
@@ -199,3 +202,36 @@ def test_safe_identifier_rejects_injection():
     assert safe_identifier("t2s_") == "T2S_"
     with pytest.raises(ValueError):
         safe_identifier("X; DROP TABLE Y")
+
+
+def test_embedding_api_from_the_model_name():
+    """On OCI the prefix picks the API; OpenAI ids have no prefix."""
+    oci = ProviderSettings("oci", "user_principal", region="eu-frankfurt-1")
+    assert embedding_api(oci, "openai.text-embedding-3-large") == "openai"
+    assert embedding_api(oci, "cohere.embed-v4.0") == "cohere"
+    openai = ProviderSettings("openai", "api_key", api_key="k")
+    assert embedding_api(openai, "text-embedding-3-large") == "openai"
+
+
+@pytest.mark.parametrize(
+    ("name", "auth", "model", "message"),
+    [
+        ("oci", "user_principal", "meta.embed-x", "must start with"),
+        ("oci", "api_key", "cohere.embed-v4.0", "needs an OCI principal"),
+        ("openai", "api_key", "cohere.embed-v4.0", 'name = "oci"'),
+    ],
+)
+def test_unsupported_embedding_model_is_rejected(name, auth, model, message):
+    """An unknown prefix, or Cohere without an OCI principal, is a clear error."""
+    provider = ProviderSettings(name, auth, region="eu-frankfurt-1", api_key="k")
+    with pytest.raises(EmbeddingModelError, match=message):
+        embedding_api(provider, model)
+
+
+def test_config_with_an_unknown_embedding_prefix_fails_early():
+    """settings_from_dict rejects the model before any client is created."""
+    data = _repo_config()
+    data["provider"] = {"name": "oci", "auth": "user_principal", "region": "eu-frankfurt-1"}
+    data["embeddings"]["model"] = "text-embedding-3-large"
+    with pytest.raises(EmbeddingModelError):
+        settings_from_dict(data, ENVIRONMENT)

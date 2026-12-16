@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-12
+Date last modified: 2026-12-16
 License: MIT
 Description: Preflight checks: verify the configuration, the databases and the models, one by one.
 
@@ -29,6 +29,7 @@ from .config import (
     ModelSettings,
     Settings,
     check_known_keys,
+    embedding_api,
     model_settings_from_dict,
     provider_choice,
     safe_identifier,
@@ -748,16 +749,20 @@ def check_models(
         provider = settings.provider
         try:
             client = create_openai_client(provider)
+            llm = llm or make_llm(settings.llm, client)
+            # a Cohere model creates its own OCI SDK client here
+            embedder = embedder or make_embedder(settings.embeddings, provider, client)
         except Exception as e:  # e.g. an OCI key that cannot be read
             report.add(FAIL, f"{provider.name} client (auth = {provider.auth})", _one_line(e))
             return
-        llm = llm or make_llm(settings.llm, client)
-        embedder = embedder or make_embedder(settings.embeddings, client)
 
     name = f"LLM {settings.llm.model} (Responses API)"
     _safely(report, name, _check_llm, llm, name)
 
-    name = f"embedding model {settings.embeddings.model} (Embeddings API)"
+    api = "Embeddings API"
+    if embedding_api(settings.provider, settings.embeddings.model) == "cohere":
+        api = "OCI SDK embed_text"
+    name = f"embedding model {settings.embeddings.model} ({api})"
     dimension = _safely(report, name, _check_embedder, embedder, name)
 
     if dimension is not None and index_dimension is not None:

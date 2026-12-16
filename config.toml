@@ -30,10 +30,12 @@ max_output_tokens = 8192
 
 [embeddings]
 # Changing the model requires re-indexing and reloading the few-shot examples (see README).
-# Called with the Embeddings API, on the same provider as the LLM.
-# 3072 dimensions (openai.text-embedding-3-small: 1536).
+# On the same provider as the LLM. On OCI the first part of the name picks the API:
+#   openai.* -> Embeddings API, e.g. openai.text-embedding-3-large (3072 dimensions);
+#   cohere.* -> OCI Python SDK (embed_text), e.g. cohere.embed-v4.0 (1536 dimensions),
+#               with an OCI principal (not api_key). Availability depends on the region.
 model = "openai.text-embedding-3-large"
-# Texts sent per request.
+# Texts sent per request (Cohere: at most 96).
 batch_size = 64
 
 [index]

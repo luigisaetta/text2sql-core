@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-12
+Date last modified: 2026-12-16
 License: MIT
 Description: Tests of Text2SQL: build() wiring, from_config, delegation, closing (no DB).
 """
@@ -153,3 +153,21 @@ def test_index_uses_the_configured_owner(monkeypatch):
     assert report == "report"
     assert reader.calls == [((t2sql.data_pool, "SALES", "^S", None, False), {})]
     assert indexer.run.calls == [((None, None), {"force": True, "progress": print})]
+
+
+def test_make_embedder_picks_the_implementation(monkeypatch):
+    """openai.* models use the OpenAI SDK client, cohere.* models an OCI SDK client."""
+    oci = ProviderSettings("oci", "user_principal", region="eu-frankfurt-1", compartment_id="c")
+    monkeypatch.setattr(factory, "create_oci_inference_client", lambda provider: "oci-client")
+
+    openai_model = EmbeddingSettings(model="openai.text-embedding-3-large")
+    embedder = factory.make_embedder(openai_model, oci, "openai-client")
+    assert isinstance(embedder, factory.OpenAICompatibleEmbedder)
+    assert embedder.client == "openai-client"
+
+    cohere_model = EmbeddingSettings(model="cohere.embed-v4.0", batch_size=64)
+    embedder = factory.make_embedder(cohere_model, oci, "openai-client")
+    assert isinstance(embedder, factory.OCICohereEmbedder)
+    assert embedder.client == "oci-client"
+    assert embedder.compartment_id == "c"
+    assert embedder.batch_size == 64

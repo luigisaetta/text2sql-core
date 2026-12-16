@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-12
+Date last modified: 2026-12-16
 License: MIT
 Description: Tests for the Responses API LLM client and the embeddings client (fake SDK).
 """
@@ -13,8 +13,10 @@ import httpx
 
 from text2sql_core.config import ProviderSettings
 from text2sql_core.llm import (
+    OCICohereEmbedder,
     OpenAICompatibleEmbedder,
     OpenAIResponsesLLM,
+    create_oci_inference_client,
     create_openai_client,
     record_usage,
     to_responses_input,
@@ -100,6 +102,44 @@ def test_embeddings_batched_and_ordered():
     emb = OpenAICompatibleEmbedder("e", SimpleNamespace(embeddings=embeddings), batch_size=2)
     assert emb.embed(["a", "bb", "ccc"]) == [[1.0], [2.0], [3.0]]
     assert embeddings.calls == [["a", "bb"], ["ccc"]]
+    assert emb.embed_query("dd") == [2.0]
+
+
+class FakeEmbedText:
+    """Stand-in for the OCI SDK client: records each embed_text call."""
+
+    def __init__(self):
+        """Start with no calls."""
+        self.calls = []
+
+    def embed_text(self, details):
+        """Answer one vector per input: its length and its position in the call."""
+        self.calls.append(details)
+        vectors = [[float(len(text)), float(i)] for i, text in enumerate(details.inputs)]
+        return SimpleNamespace(data=SimpleNamespace(embeddings=vectors))
+
+
+def test_cohere_embeddings_batched_with_input_type():
+    """Stored texts are SEARCH_DOCUMENT, questions SEARCH_QUERY, in batches of batch_size."""
+    client = FakeEmbedText()
+    emb = OCICohereEmbedder("cohere.embed-v4.0", client, "cmp", batch_size=2)
+    assert emb.embed(["a", "bb", "ccc"]) == [[1.0, 0.0], [2.0, 1.0], [3.0, 0.0]]
+    assert emb.embed_query("dddd") == [4.0, 0.0]
+
+    assert [call.inputs for call in client.calls] == [["a", "bb"], ["ccc"], ["dddd"]]
+    types = [call.input_type for call in client.calls]
+    assert types == ["SEARCH_DOCUMENT", "SEARCH_DOCUMENT", "SEARCH_QUERY"]
+    first = client.calls[0]
+    assert first.compartment_id == "cmp"
+    assert first.serving_mode.model_id == "cohere.embed-v4.0"
+
+
+def test_cohere_batch_size_is_capped():
+    """Cohere on OCI accepts at most 96 texts per call."""
+    client = FakeEmbedText()
+    emb = OCICohereEmbedder("cohere.embed-v4.0", client, "cmp", batch_size=200)
+    emb.embed([f"t{i}" for i in range(100)])
+    assert [len(call.inputs) for call in client.calls] == [96, 4]
 
 
 class FakeSigner(httpx.Auth):
@@ -202,3 +242,41 @@ def test_meters_of_concurrent_threads_are_separate():
     for thread in threads:
         thread.join()
     assert results == {"a": 3, "b": 5}
+
+
+class FakeInferenceClient:
+    """Stand-in for GenerativeAiInferenceClient: records its arguments."""
+
+    def __init__(self, config, **kwargs):
+        """Record the config and the keyword arguments."""
+        self.config = config
+        self.kwargs = kwargs
+
+
+def _fake_oci_sdk(monkeypatch):
+    """Replace the OCI SDK with fakes: config file, signers and the inference client."""
+    signers = SimpleNamespace(
+        get_resource_principals_signer=lambda: "resource-signer",
+        InstancePrincipalsSecurityTokenSigner=lambda: "instance-signer",
+    )
+    oci = SimpleNamespace(
+        config=SimpleNamespace(from_file=lambda profile_name: {"profile": profile_name}),
+        auth=SimpleNamespace(signers=signers),
+    )
+    inference = SimpleNamespace(GenerativeAiInferenceClient=FakeInferenceClient)
+    monkeypatch.setitem(sys.modules, "oci", oci)
+    monkeypatch.setitem(sys.modules, "oci.generative_ai_inference", inference)
+
+
+def test_oci_inference_client_per_principal(monkeypatch):
+    """The OCI SDK client uses the profile or the signer, and the region endpoint."""
+    _fake_oci_sdk(monkeypatch)
+    endpoint = "https://inference.generativeai.eu-frankfurt-1.oci.oraclecloud.com"
+    clients = {}
+    for auth in ("user_principal", "resource_principal", "instance_principal"):
+        provider = ProviderSettings("oci", auth, region="eu-frankfurt-1", profile="FRA")
+        clients[auth] = create_oci_inference_client(provider)
+        assert clients[auth].kwargs["service_endpoint"] == endpoint
+    assert clients["user_principal"].config == {"profile": "FRA"}
+    assert clients["resource_principal"].kwargs["signer"] == "resource-signer"
+    assert clients["instance_principal"].kwargs["signer"] == "instance-signer"

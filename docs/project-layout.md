@@ -8,7 +8,7 @@ src/text2sql_core/   the library
   retriever.py      vector (+ optional keyword) search, referenced tables, rerank, join paths
   generator.py      prompt, self-correction loop
   sql_guard.py      read-only check, EXPLAIN PLAN validation
-  llm.py            LLM (Responses API) and embedding (Embeddings API) clients
+  llm.py            LLM (Responses API) and embedding clients (Embeddings API; OCI SDK for Cohere)
   prompts.py        all prompts
   preflight.py      checks configuration, databases and models, one line each
   evaluation.py     SQL test battery: executes expected and generated SQL, compares results

@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-12
+Date last modified: 2026-12-16
 License: MIT
 Description: Tests of the error messages of the command line (no DB, no network).
 """
@@ -11,6 +11,7 @@ import httpx
 import openai
 import oracledb
 
+from text2sql_core.config import EmbeddingModelError
 from text2sql_core.errors import explain_error
 
 REQUEST = httpx.Request("POST", "https://example.invalid/v1/responses")
@@ -57,3 +58,20 @@ def test_model_errors_by_status_and_connection():
 def test_other_errors_keep_their_type():
     """Any other error shows its type and message."""
     assert explain_error(RuntimeError("boom")) == "Error: RuntimeError: boom"
+
+
+def test_unsupported_embedding_model_has_a_hint():
+    """An unsupported [embeddings] model says which models can be used."""
+    text = explain_error(EmbeddingModelError("[embeddings] model 'x' is not supported"))
+    assert text.startswith("Error: [embeddings] model 'x'")
+    assert "cohere.embed-v4.0" in text
+
+
+def test_oci_service_error_uses_the_http_hint():
+    """An OCI SDK error (e.g. a Cohere call) gets the hint of its HTTP status."""
+    from oci.exceptions import ServiceError
+
+    error = ServiceError(404, "404", {}, "Entity with key cohere.x not found")
+    text = explain_error(error)
+    assert text.startswith("OCI error: Entity with key cohere.x not found")
+    assert "[embeddings] model" in text

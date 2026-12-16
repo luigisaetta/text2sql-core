@@ -102,7 +102,12 @@ Frankfurt) or **OpenAI**. One SDK client, with one authentication, serves both.
 | Model (`config.toml`) | API | Phase 1: indexing | Phase 2: online |
 |---|---|---|---|
 | `[llm] model` | Responses API | table summaries | rerank, SQL generation |
-| `[embeddings] model` | Embeddings API | table summaries, few-shot examples | the question |
+| `[embeddings] model` | Embeddings API (`openai.*`); OCI SDK `embed_text` (`cohere.*`) | table summaries, few-shot examples | the question |
+
+On OCI the embedding model can be an OpenAI one (`openai.text-embedding-3-large`, the
+default) or a Cohere one (e.g. `cohere.embed-v4.0`): the first part of the name picks the
+API. The Cohere models are called with the OCI Python SDK, with the same OCI
+authentication (not with `api_key`).
 
 The same LLM does all the text tasks: there is no separate reranking model. Every command
 reports the LLM tokens it used. If you change the embedding model later, the index must be
