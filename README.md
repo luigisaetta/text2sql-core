@@ -202,7 +202,8 @@ scripts/start_agent_ui.sh
 ```
 
 Details (architecture, charts, voice questions, settings, security): [agent/README.md](agent/README.md). A
-test conversation with charts on SH: [docs/agent-chart-test-sh.md](docs/agent-chart-test-sh.md).
+test conversation with charts on SH: [docs/agent-chart-test-sh.md](docs/agent-chart-test-sh.md),
+and one on TPC-DS: [docs/agent-chart-test-tpcds.md](docs/agent-chart-test-tpcds.md).
 
 ## Measuring the accuracy
 
