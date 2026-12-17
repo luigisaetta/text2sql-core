@@ -46,7 +46,8 @@ All notable changes to text2sql-core are listed here. The project follows
   proposes a follow-up question on that value ("Drill down into CHANNEL_NAME = Shop …"),
   to send at once (**Ask**) or to edit in the question box first (**Edit**). The agent
   picks the dimension to split by. UI only: the question goes through the agent as any
-  other.
+  other. It is written in Italian or in English, after the language of the question of
+  the turn, so that the answer does not switch language.
 
 ### Configuration
 

@@ -2,6 +2,7 @@
 import { useRef, useState } from "react";
 import type { ChartSpec, ChartStep } from "@/lib/types";
 import { copyChart, downloadChart } from "@/lib/chartImage";
+import type { Language } from "@/lib/language";
 import { type ChartPick, DataChart } from "./DataChart";
 import { ResultTable } from "./ResultTable";
 
@@ -13,9 +14,18 @@ function pickLabel(spec: ChartSpec, pick: ChartPick): string {
   return pick.series && spec.series ? `${x} · ${spec.series} ${pick.series}` : x;
 }
 
-/** The follow-up question for a clicked point: the agent picks the dimension to split by. */
-export function drillQuestion(spec: ChartSpec, pick: ChartPick): string {
-  const point = pick.series && spec.series ? `${spec.x} = ${pick.x} and ${spec.series} = ${pick.series}` : `${spec.x} = ${pick.x}`;
+/** The follow-up question for a clicked point: the agent picks the dimension to split by.
+ *
+ * It is written in the language of the conversation, so that the agent answers in it.
+ */
+export function drillQuestion(spec: ChartSpec, pick: ChartPick, language: Language): string {
+  const withSeries = Boolean(pick.series && spec.series);
+  if (language === "it") {
+    const point = withSeries ? `${spec.x} = ${pick.x} e ${spec.series} = ${pick.series}` : `${spec.x} = ${pick.x}`;
+    const chart = spec.title ? `del grafico "${spec.title}"` : "dell'ultimo grafico";
+    return `Approfondisci ${point} ${chart}: scomponi questo valore secondo la dimensione più utile.`;
+  }
+  const point = withSeries ? `${spec.x} = ${pick.x} and ${spec.series} = ${pick.series}` : `${spec.x} = ${pick.x}`;
   const chart = spec.title ? `"${spec.title}"` : "the last chart";
   return `Drill down into ${point} of ${chart}: break this value down by the most useful dimension.`;
 }
@@ -24,6 +34,7 @@ export interface DrillActions {
   onAsk: (question: string) => void; // send the follow-up question now
   onEdit: (question: string) => void; // put it in the question box, to change it first
   busy: boolean; // the agent is answering: a question cannot be sent
+  language: Language; // of the conversation, for the text of the question
 }
 
 /** A chart of the conversation, with a table view, a copy as image and a PNG download.
@@ -95,9 +106,9 @@ export function ChartCard({ chart, drill }: { chart: ChartStep; drill?: DrillAct
             <button
               className="rounded-md bg-indigo-600 px-2 py-0.5 font-medium text-white hover:bg-indigo-500 disabled:bg-slate-300"
               disabled={drill.busy}
-              title={drillQuestion(spec, pick)}
+              title={drillQuestion(spec, pick, drill.language)}
               onClick={() => {
-                drill.onAsk(drillQuestion(spec, pick));
+                drill.onAsk(drillQuestion(spec, pick, drill.language));
                 setPick(null);
               }}
             >
@@ -107,7 +118,7 @@ export function ChartCard({ chart, drill }: { chart: ChartStep; drill?: DrillAct
               className="rounded-md px-2 py-0.5 hover:bg-indigo-100"
               title="Put the question in the box, to change it before sending"
               onClick={() => {
-                drill.onEdit(drillQuestion(spec, pick));
+                drill.onEdit(drillQuestion(spec, pick, drill.language));
                 setPick(null);
               }}
             >

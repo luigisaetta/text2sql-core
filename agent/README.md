@@ -101,8 +101,11 @@ documents, and **PNG** downloads it.
 bar under the chart with a follow-up question on the clicked value, for example *Drill
 down into CHANNEL_NAME = Shop of "2001 Sales by Channel": break this value down by the
 most useful dimension.* **Ask** sends it, **Edit** puts it in the question box to change it
-first (e.g. to name the dimension, or to write it in another language). The agent picks
-the dimension and answers as for any other question; scatter points are not clickable.
+first (e.g. to name the dimension). The question is written in Italian or in English, the
+language the UI guesses from the question of the turn (from common words, ignoring column
+names), so that the answer stays in the language of the conversation; other languages get
+the English text. The agent picks the dimension and answers as for any other question;
+scatter points are not clickable.
 
 ## Voice questions (experimental, macOS only)
 
