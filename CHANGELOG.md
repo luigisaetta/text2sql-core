@@ -42,6 +42,11 @@ All notable changes to text2sql-core are listed here. The project follows
   Transcribe 2.0 nano and mlx-audio (`POST /transcribe`), and the text goes into the
   question box to check before sending. Off by default: `[agent.voice] enabled`, and the uv
   group `voice` (`uv sync --group voice`).
+- Drill-down from the charts: a click on a bar, a donut slice or a point of a line or area
+  proposes a follow-up question on that value ("Drill down into CHANNEL_NAME = Shop …"),
+  to send at once (**Ask**) or to edit in the question box first (**Edit**). The agent
+  picks the dimension to split by. UI only: the question goes through the agent as any
+  other.
 
 ### Configuration
 

@@ -1,16 +1,39 @@
 "use client";
 import { useRef, useState } from "react";
-import type { ChartStep } from "@/lib/types";
+import type { ChartSpec, ChartStep } from "@/lib/types";
 import { copyChart, downloadChart } from "@/lib/chartImage";
-import { DataChart } from "./DataChart";
+import { type ChartPick, DataChart } from "./DataChart";
 import { ResultTable } from "./ResultTable";
 
 const button = "rounded-md px-2 py-0.5 text-xs text-slate-500 hover:bg-slate-100 hover:text-slate-800";
 
-/** A chart of the conversation, with a table view, a copy as image and a PNG download. */
-export function ChartCard({ chart }: { chart: ChartStep }) {
+/** The clicked point in words, e.g. "MONTH 12 · CHANNEL Shop". */
+function pickLabel(spec: ChartSpec, pick: ChartPick): string {
+  const x = `${spec.x} ${pick.x}`;
+  return pick.series && spec.series ? `${x} · ${spec.series} ${pick.series}` : x;
+}
+
+/** The follow-up question for a clicked point: the agent picks the dimension to split by. */
+export function drillQuestion(spec: ChartSpec, pick: ChartPick): string {
+  const point = pick.series && spec.series ? `${spec.x} = ${pick.x} and ${spec.series} = ${pick.series}` : `${spec.x} = ${pick.x}`;
+  const chart = spec.title ? `"${spec.title}"` : "the last chart";
+  return `Drill down into ${point} of ${chart}: break this value down by the most useful dimension.`;
+}
+
+export interface DrillActions {
+  onAsk: (question: string) => void; // send the follow-up question now
+  onEdit: (question: string) => void; // put it in the question box, to change it first
+  busy: boolean; // the agent is answering: a question cannot be sent
+}
+
+/** A chart of the conversation, with a table view, a copy as image and a PNG download.
+ *
+ * A click on the chart proposes a drill-down question on the clicked point.
+ */
+export function ChartCard({ chart, drill }: { chart: ChartStep; drill?: DrillActions }) {
   const [table, setTable] = useState(false);
   const [notice, setNotice] = useState("");
+  const [pick, setPick] = useState<ChartPick | null>(null);
   const container = useRef<HTMLDivElement>(null);
   const spec = chart.spec;
   if (!spec || !chart.rows) return null;
@@ -60,8 +83,44 @@ export function ChartCard({ chart }: { chart: ChartStep }) {
         <ResultTable data={chart.rows} />
       ) : (
         <div ref={container}>
-          <DataChart spec={spec} data={chart.rows} />
+          <DataChart spec={spec} data={chart.rows} onPick={drill && spec.chart !== "scatter" ? setPick : undefined} />
         </div>
+      )}
+      {drill && !table && pick && (
+        <div className="mt-2 flex items-center gap-2 rounded-lg bg-indigo-50 px-3 py-1.5 text-xs text-indigo-900 ring-1 ring-indigo-100">
+          <span className="min-w-0 truncate">
+            Drill down into <span className="font-semibold">{pickLabel(spec, pick)}</span>
+          </span>
+          <span className="ml-auto flex shrink-0 items-center gap-1">
+            <button
+              className="rounded-md bg-indigo-600 px-2 py-0.5 font-medium text-white hover:bg-indigo-500 disabled:bg-slate-300"
+              disabled={drill.busy}
+              title={drillQuestion(spec, pick)}
+              onClick={() => {
+                drill.onAsk(drillQuestion(spec, pick));
+                setPick(null);
+              }}
+            >
+              Ask
+            </button>
+            <button
+              className="rounded-md px-2 py-0.5 hover:bg-indigo-100"
+              title="Put the question in the box, to change it before sending"
+              onClick={() => {
+                drill.onEdit(drillQuestion(spec, pick));
+                setPick(null);
+              }}
+            >
+              Edit
+            </button>
+            <button className="rounded-md px-1.5 py-0.5 hover:bg-indigo-100" aria-label="Close" onClick={() => setPick(null)}>
+              ×
+            </button>
+          </span>
+        </div>
+      )}
+      {drill && !table && !pick && spec.chart !== "scatter" && (
+        <p className="mt-1 text-[11px] text-slate-400">Click a bar, a slice or a point to drill down.</p>
       )}
       {spec.truncated && (
         <p className="mt-1 text-[11px] text-slate-400">The rows were cut at the row limit: the chart shows the first ones.</p>

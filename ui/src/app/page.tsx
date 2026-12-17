@@ -95,6 +95,16 @@ export default function Home() {
     }
   };
 
+  // a click on a chart: ask the drill-down question now, or put it in the box to edit
+  const drill = {
+    busy,
+    onAsk: (question: string) => void ask(question),
+    onEdit: (question: string) => {
+      setInput(question);
+      questionBox.current?.focus();
+    },
+  };
+
   const reset = () => {
     abort.current?.abort();
     setTurns([]);
@@ -175,7 +185,7 @@ export default function Home() {
               </div>
             )}
             {turns.map((turn) => (
-              <TurnCard key={turn.id} turn={turn} />
+              <TurnCard key={turn.id} turn={turn} drill={drill} />
             ))}
             <div ref={bottom} />
           </div>

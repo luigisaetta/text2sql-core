@@ -2,7 +2,7 @@
 import { currentActivity } from "@/lib/progress";
 import type { Query, Turn } from "@/lib/types";
 import { Answer } from "./Answer";
-import { ChartCard } from "./ChartCard";
+import { ChartCard, type DrillActions } from "./ChartCard";
 import { Spinner } from "./icons";
 import { ResultTable } from "./ResultTable";
 import { TokenBar } from "./TokenBar";
@@ -27,7 +27,7 @@ function EarlierResult({ query, index }: { query: Query; index: number }) {
 }
 
 /** One exchange of the conversation: the question, the answer and the data behind it. */
-export function TurnCard({ turn }: { turn: Turn }) {
+export function TurnCard({ turn, drill }: { turn: Turn; drill?: DrillActions }) {
   const withRows = turn.queries
     .map((query, i) => ({ query, index: i + 1 }))
     .filter(({ query }) => query.rows);
@@ -51,7 +51,7 @@ export function TurnCard({ turn }: { turn: Turn }) {
           <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700 ring-1 ring-rose-200">{turn.error}</p>
         )}
         {turn.charts.map((chart, i) => (
-          <ChartCard key={i} chart={chart} />
+          <ChartCard key={i} chart={chart} drill={drill} />
         ))}
         {earlier.map(({ query, index }) => (
           <EarlierResult key={index} query={query} index={index} />

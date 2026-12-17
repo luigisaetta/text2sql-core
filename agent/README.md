@@ -97,6 +97,13 @@ a legend for two or more series and a table view. The chart can be exported as a
 with its title and legend: **Copy** puts it on the clipboard, to paste into slides or
 documents, and **PNG** downloads it.
 
+**Drill-down:** a click on a bar, a donut slice or a point of a line or area chart shows a
+bar under the chart with a follow-up question on the clicked value, for example *Drill
+down into CHANNEL_NAME = Shop of "2001 Sales by Channel": break this value down by the
+most useful dimension.* **Ask** sends it, **Edit** puts it in the question box to change it
+first (e.g. to name the dimension, or to write it in another language). The agent picks
+the dimension and answers as for any other question; scatter points are not clickable.
+
 ## Voice questions (experimental, macOS only)
 
 A question can be asked by voice. This feature is **experimental** and works **only on

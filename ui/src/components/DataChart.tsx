@@ -39,6 +39,14 @@ function formatValue(value: unknown): string {
 
 type Datum = Record<string, string | number | null>;
 
+/** A point clicked on a chart: its x value and, with a series column, its series. */
+export interface ChartPick {
+  x: string;
+  series?: string;
+}
+
+type OnPick = (pick: ChartPick) => void;
+
 type TipItem = { name?: unknown; value?: unknown; color?: string; payload?: { fill?: string } };
 
 /** Tooltip: text in the text inks, the series color only on the swatch beside it. */
@@ -121,7 +129,7 @@ function sliceLabel({ x, y, textAnchor, percent: share }: PieLabelRenderProps) {
 }
 
 /** One part of a whole per row: a ring with the shares written beside the slices. */
-function Donut({ spec, data }: { spec: ChartSpec; data: Rows }) {
+function Donut({ spec, data, onPick }: { spec: ChartSpec; data: Rows; onPick?: OnPick }) {
   const x = data.columns.indexOf(spec.x);
   const y = data.columns.indexOf(spec.y[0]);
   const slices = data.rows.map((row) => ({ name: String(row[x]), value: row[y] as number }));
@@ -141,6 +149,8 @@ function Donut({ spec, data }: { spec: ChartSpec; data: Rows }) {
           label={sliceLabel}
           labelLine={false}
           isAnimationActive={false}
+          onClick={(slice) => onPick?.({ x: String(slice.name) })}
+          cursor={onPick ? "pointer" : undefined}
         >
           {slices.map((slice, i) => (
             <Cell key={slice.name} fill={SERIES[i]} />
@@ -159,8 +169,12 @@ const axisProps = {
   axisLine: { stroke: BASELINE },
 };
 
-/** One chart of the rows of a query, drawn as the agent asked (make_chart). */
-export function DataChart({ spec, data }: { spec: ChartSpec; data: Rows }) {
+/** One chart of the rows of a query, drawn as the agent asked (make_chart).
+ *
+ * With onPick, a click on a bar, a slice or a point of a line or area calls it with the
+ * clicked x value (and the series of a bar); scatter points are not clickable.
+ */
+export function DataChart({ spec, data, onPick }: { spec: ChartSpec; data: Rows; onPick?: OnPick }) {
   const { points, keys } = chartData(spec, data);
   const legend = keys.length > 1 ? <Legend itemSorter={null} iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12, color: INK }} /> : null;
   const tooltip = <Tooltip content={tip} cursor={{ fill: "rgba(0,0,0,0.04)" }} />;
@@ -174,7 +188,14 @@ export function DataChart({ spec, data }: { spec: ChartSpec; data: Rows }) {
     const Chart = area ? AreaChart : LineChart;
     return (
       <ResponsiveContainer width="100%" height={320}>
-        <Chart data={points} margin={margin}>
+        <Chart
+          data={points}
+          margin={margin}
+          onClick={(state) => {
+            if (onPick && state.activeLabel !== undefined) onPick({ x: String(state.activeLabel) });
+          }}
+          style={onPick ? { cursor: "pointer" } : undefined}
+        >
           {grid}
           {xAxis}
           {yAxis}
@@ -192,7 +213,7 @@ export function DataChart({ spec, data }: { spec: ChartSpec; data: Rows }) {
     );
   }
 
-  if (spec.chart === "donut") return <Donut spec={spec} data={data} />;
+  if (spec.chart === "donut") return <Donut spec={spec} data={data} onPick={onPick} />;
 
   if (spec.chart === "scatter") {
     const s = spec.series ? data.columns.indexOf(spec.series) : -1;
@@ -262,6 +283,11 @@ export function DataChart({ spec, data }: { spec: ChartSpec; data: Rows }) {
             stroke={stacked ? SURFACE : undefined}
             strokeWidth={stacked ? 2 : 0}
             maxBarSize={48}
+            cursor={onPick ? "pointer" : undefined}
+            onClick={(item) =>
+              // keys are series values with a series column, measure names without one
+              onPick?.({ x: String(item.payload?.[spec.x]), series: spec.series ? key : undefined })
+            }
           />
         ))}
       </BarChart>
