@@ -8,6 +8,9 @@ All notable changes to text2sql-core are listed here. The project follows
 
 ### Library
 
+- `[pool]` section in `config.toml`: `min_size` (1) and `max_size` (4) of the DB
+  connection pools, before fixed in the code. Invalid sizes are rejected when the
+  configuration is loaded.
 - Cohere embedding models of OCI Generative AI (e.g. `cohere.embed-v4.0`), next to the
   OpenAI ones. The first part of `[embeddings] model` picks the implementation
   (`factory.make_embedder`): `openai.` the Embeddings API as before, `cohere.` the OCI

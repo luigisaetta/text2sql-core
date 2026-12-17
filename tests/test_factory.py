@@ -1,11 +1,12 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-16
+Date last modified: 2026-12-17
 License: MIT
 Description: Tests of Text2SQL: build() wiring, from_config, delegation, closing (no DB).
 """
 
 import os
+from dataclasses import replace
 
 from text2sql_core import factory
 from text2sql_core.config import (
@@ -13,6 +14,7 @@ from text2sql_core.config import (
     EmbeddingSettings,
     GenerationConfig,
     LLMSettings,
+    PoolConfig,
     ProviderSettings,
     RetrievalConfig,
     Settings,
@@ -22,9 +24,10 @@ from text2sql_core.config import (
 class FakePool:
     """Connection pool stand-in that records close()."""
 
-    def __init__(self, settings):
-        """Remember which settings created the pool."""
+    def __init__(self, settings, min_size=1, max_size=4):
+        """Remember which settings and sizes created the pool."""
         self.settings = settings
+        self.sizes = (min_size, max_size)
         self.closed = False
 
     def close(self):
@@ -70,6 +73,16 @@ def test_build_wiring(monkeypatch):
 
     t2sql.close()
     assert t2sql.data_pool.closed
+
+
+def test_pools_get_the_configured_sizes(monkeypatch):
+    """Both pools are created with the [pool] sizes."""
+    monkeypatch.setattr(factory, "create_pool", FakePool)
+    settings = replace(_settings(store_user="store"), pool=PoolConfig(min_size=2, max_size=8))
+    t2sql = factory.build(settings)
+    assert t2sql.data_pool.sizes == (2, 8)
+    assert t2sql.store_pool.sizes == (2, 8)
+    t2sql.close()
 
 
 def test_separate_store_user_gets_its_own_pool(monkeypatch):

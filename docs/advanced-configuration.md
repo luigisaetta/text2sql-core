@@ -189,6 +189,10 @@ prompt only if there is room within `max_tables`.
   are sent per request whatever `batch_size` says. Model availability depends on the
   region.
 - `[index]`: `schema_owner` (default: the data DB user), `table_prefix` of the index tables.
+- `[pool]`: `min_size` (1) and `max_size` (4) of the connection pools. The data DB and
+  the store DB have one pool each (one only if they are the same user), opened once and
+  shared by all the requests: vector searches, `EXPLAIN PLAN`, the agent queries. Requests
+  beyond `max_size` wait for a free connection: raise it when the agent serves many users.
 
 The LLM cost of phase 1 grows with the number of tables (one call per new or changed table);
 the cost of phase 2 grows with the number of questions (one rerank call plus one generation

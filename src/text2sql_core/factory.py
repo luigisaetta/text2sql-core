@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-16
+Date last modified: 2026-12-17
 License: MIT
 Description: Text2SQL, the entry point of the library: retrieve the schema, generate SQL, index.
 
@@ -236,11 +236,12 @@ def build(settings: Settings) -> Text2SQL:
     Returns:
         The Text2SQL; use it in a `with` block or call close() when done.
     """
-    data_pool = create_pool(settings.data_db)
+    pool = settings.pool
+    data_pool = create_pool(settings.data_db, pool.min_size, pool.max_size)
     if settings.store_db == settings.data_db:
         store_pool = data_pool
     else:
-        store_pool = create_pool(settings.store_db)
+        store_pool = create_pool(settings.store_db, pool.min_size, pool.max_size)
 
     # the same text_search setting creates the Oracle Text index and enables its use
     store = OracleSchemaStore(store_pool, settings.table_prefix, settings.retrieval.text_search)

@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-16
+Date last modified: 2026-12-17
 License: MIT
 Description: Configuration: settings from config.toml, connections and secrets from .env.
 
@@ -192,6 +192,14 @@ class EvaluationConfig:
 
 
 @dataclass(frozen=True)
+class PoolConfig:
+    """Size of each DB connection pool (data and store), shared by all the requests."""
+
+    min_size: int = 1  # connections opened at the start
+    max_size: int = 4  # more concurrent requests wait for a free connection
+
+
+@dataclass(frozen=True)
 class VoiceConfig:
     """Voice questions in the agent UI, [agent.voice] (experimental, macOS on Apple Silicon)."""
 
@@ -222,6 +230,7 @@ KNOWN_KEYS = {
     "retrieval": set(RetrievalConfig.__dataclass_fields__),
     "generation": set(GenerationConfig.__dataclass_fields__),
     "evaluation": set(EvaluationConfig.__dataclass_fields__),
+    "pool": set(PoolConfig.__dataclass_fields__),
     "agent": set(AgentConfig.__dataclass_fields__),
 }
 # subsections, e.g. [agent.voice]: section -> subsection -> accepted keys
@@ -255,6 +264,7 @@ class Settings:
     retrieval: RetrievalConfig = field(default_factory=RetrievalConfig)
     generation: GenerationConfig = field(default_factory=GenerationConfig)
     evaluation: EvaluationConfig = field(default_factory=EvaluationConfig)
+    pool: PoolConfig = field(default_factory=PoolConfig)
     agent: AgentConfig = field(default_factory=AgentConfig)
 
     @classmethod
@@ -336,8 +346,29 @@ def settings_from_dict(data: dict, environment: dict[str, str | None]) -> Settin
         retrieval=RetrievalConfig(**data.get("retrieval", {})),
         generation=GenerationConfig(**data.get("generation", {})),
         evaluation=EvaluationConfig(**data.get("evaluation", {})),
+        pool=pool_config(data.get("pool", {})),
         agent=agent_config(data.get("agent", {})),
     )
+
+
+def pool_config(section: dict) -> PoolConfig:
+    """Build the [pool] settings and check that the sizes make sense.
+
+    Args:
+        section: The [pool] section of config.toml.
+
+    Returns:
+        The pool settings.
+
+    Raises:
+        ValueError: If max_size is less than 1 or min_size is not between 0 and max_size.
+    """
+    pool = PoolConfig(**section)
+    if pool.max_size < 1:
+        raise ValueError("[pool] max_size must be at least 1")
+    if not 0 <= pool.min_size <= pool.max_size:
+        raise ValueError("[pool] min_size must be between 0 and max_size")
+    return pool
 
 
 def agent_config(section: dict) -> AgentConfig:

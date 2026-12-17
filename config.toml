@@ -87,6 +87,15 @@ timeout_s = 60
 # Numbers are compared after rounding to this many decimal places.
 decimals = 2
 
+[pool]
+# Connection pools of the data DB and of the store DB (one pool if they are the same
+# user), opened once and shared by all the requests (searches, EXPLAIN PLAN, agent queries).
+# Connections opened at the start.
+min_size = 1
+# Concurrent requests beyond max_size wait for a free connection: raise it for the agent
+# with many users.
+max_size = 4
+
 [agent]
 # SQL agent in agent/ (Locus AgentServer + web UI); the library does not use this section.
 # LLM of the agent, on the [provider] above; empty = the [llm] model.

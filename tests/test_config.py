@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-16
+Date last modified: 2026-12-17
 License: MIT
 Description: Tests for config.toml + .env loading and identifier validation.
 """
@@ -151,6 +151,31 @@ def test_models_are_required():
     message = str(error.value)
     assert "[llm] model" in message
     assert "[embeddings] model" in message
+
+
+def test_pool_sizes_from_config():
+    """[pool] sets the sizes of the connection pools; the committed defaults are 1 and 4."""
+    assert settings_from_dict(_repo_config(), ENVIRONMENT).pool.max_size == 4
+    data = _repo_config()
+    data["pool"] = {"min_size": 2, "max_size": 10}
+    pool = settings_from_dict(data, ENVIRONMENT).pool
+    assert (pool.min_size, pool.max_size) == (2, 10)
+
+
+@pytest.mark.parametrize(
+    "sizes, message",
+    [
+        ({"min_size": 0, "max_size": 0}, "max_size"),
+        ({"min_size": 5, "max_size": 4}, "min_size"),
+        ({"min_size": -1, "max_size": 4}, "min_size"),
+    ],
+)
+def test_invalid_pool_sizes_are_rejected(sizes, message):
+    """Pool sizes that oracledb would reject are reported when the config is loaded."""
+    data = _repo_config()
+    data["pool"] = sizes
+    with pytest.raises(ValueError, match=message):
+        settings_from_dict(data, ENVIRONMENT)
 
 
 def test_separate_store_user_needs_its_password():
