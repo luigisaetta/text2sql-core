@@ -241,6 +241,7 @@ The generated SQL comes from an LLM and must be treated as untrusted input.
 | [docs/stable-api.md](docs/stable-api.md) | what an application can rely on between releases |
 | [CHANGELOG.md](CHANGELOG.md) | the changes of each release |
 | [docs/advanced-configuration.md](docs/advanced-configuration.md) | hints, relations, few-shot examples, retrieval tuning, models, library advanced use |
+| [docs/testing.md](docs/testing.md) | unit tests, integration tests, the SQL test battery and the UI checks |
 | [docs/sql-test-battery.md](docs/sql-test-battery.md) | the SQL test battery in detail |
 | [docs/errors-and-retries.md](docs/errors-and-retries.md) | the correction loop and the error messages |
 | [docs/hints-sh.md](docs/hints-sh.md) | the hints file for the SH schema |
