@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-17
+Date last modified: 2026-12-18
 License: MIT
 Description: Configuration: settings from config.toml, connections and secrets from .env.
 
@@ -218,6 +218,7 @@ class AgentConfig:
     model_chars: int = 20000  # size of the rows of a result sent to the agent LLM
     timeout_s: int = 60  # maximum time of each query
     max_iterations: int = 8  # model turns of the agent for one question
+    activity_size: int = 500  # requests kept in memory for the Activity page; 0 = off
     voice: VoiceConfig = field(default_factory=VoiceConfig)
 
 
@@ -379,10 +380,16 @@ def agent_config(section: dict) -> AgentConfig:
 
     Returns:
         The agent settings.
+
+    Raises:
+        ValueError: If activity_size is negative.
     """
     values = dict(section)
     voice = VoiceConfig(**values.pop("voice", {}))
-    return AgentConfig(**values, voice=voice)
+    agent = AgentConfig(**values, voice=voice)
+    if agent.activity_size < 0:
+        raise ValueError("[agent] activity_size must be 0 (off) or more")
+    return agent
 
 
 def model_settings_from_dict(data: dict, environment: dict[str, str | None]) -> ModelSettings:

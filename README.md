@@ -190,6 +190,8 @@ A conversational agent built with the **[OCI Locus SDK](https://locusagents.ai)*
 - it draws charts of the results (lines, bars, stacked bars, areas, scatter, donut);
 - follow-up questions keep the context, and it answers from the rows it already has when
   they are enough;
+- an **Activity** page lists the last requests with their queries, tokens and times, and
+  shows when the agent re-queried or the SQL was corrected (kept in memory only);
 - questions can also be asked by voice, transcribed on the Mac by a local model
   (**experimental, macOS on Apple Silicon only**, off by default).
 

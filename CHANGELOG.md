@@ -48,6 +48,12 @@ All notable changes to text2sql-core are listed here. The project follows
   picks the dimension to split by. UI only: the question goes through the agent as any
   other. It is written in Italian or in English, after the language of the question of
   the turn, so that the answer does not switch language.
+- Activity page (`/activity`, linked in the side panel): the last requests of the agent,
+  with the queries, the tokens of the agent and of text2sql-core, the time and what
+  happened (re-queried, SQL corrected, errors, charts), totals, filters and the answer.
+  The agent server records them in memory with a Locus hook (`activity.py`) and serves
+  them at `GET /activity`; they are lost when it stops, never hold the rows of the
+  results, and `[agent] activity_size` (500; 0 = off) bounds them.
 
 ### Configuration
 

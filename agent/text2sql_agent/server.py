@@ -1,13 +1,14 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-15
+Date last modified: 2026-12-18
 License: MIT
-Description: The HTTP server of the agent: Locus AgentServer plus two routes for the UI.
+Description: The HTTP server of the agent: Locus AgentServer plus the routes of the UI.
 
 Routes of AgentServer used by the UI: POST /stream (SSE of one turn: tool_start,
 tool_complete, custom model_usage with the tokens, done with the answer). Added here:
-GET /info (model and schema), GET /queries/{query_id} (all the rows of a query) and
-POST /transcribe (a voice question as text; experimental, macOS only, [agent.voice]).
+GET /info (model and schema), GET /queries/{query_id} (all the rows of a query),
+GET /activity (the last requests, in memory) and POST /transcribe (a voice question as
+text; experimental, macOS only, [agent.voice]).
 With LOCUS_SERVER_API_KEY set, every route but /health needs "Authorization: Bearer <key>".
 
 Run from the repository root (config.toml and .env are read from the current directory):
@@ -33,6 +34,7 @@ from text2sql_core import Text2SQL
 from text2sql_core.config import VoiceConfig
 from text2sql_core.prompts import AGENT_SYSTEM
 
+from .activity import ActivityHook, ActivityLog
 from .model import agent_model_name, build_model
 from .results import QueryCache
 from .tools import build_tools
@@ -68,6 +70,11 @@ def create_app(
         atexit.register(t2sql.close)
     settings = t2sql.settings
     cache = QueryCache()
+    # the last requests, in memory, for the Activity page (off with activity_size = 0)
+    activity = ActivityLog(settings.agent.activity_size) if settings.agent.activity_size else None
+    hooks: list = [UsageHook()]
+    if activity is not None:
+        hooks.append(ActivityHook(activity))
     agent = Agent(
         model=model or build_model(settings),
         tools=build_tools(t2sql, cache, settings.agent),
@@ -75,8 +82,8 @@ def create_app(
         max_iterations=settings.agent.max_iterations,
         # follow-up questions: the conversation of each thread_id stays in memory
         checkpointer=MemoryCheckpointer(max_checkpoints_per_thread=CHECKPOINTS_PER_THREAD),
-        # the tokens of each model call, as a model_usage event for the UI
-        hooks=[UsageHook()],
+        # the tokens of each model call, as a model_usage event for the UI; the activity
+        hooks=hooks,
         reflexion=False,
         grounding=False,
     )
@@ -113,6 +120,7 @@ def create_app(
             "max_rows": settings.agent.max_rows,
             "voice": transcriber is not None,
             "voice_max_seconds": voice.max_seconds,
+            "activity": activity is not None,
         }
 
     @app.post("/transcribe", dependencies=[Depends(check_key)])
@@ -141,6 +149,17 @@ def create_app(
         # the model runs outside the event loop, so the other requests are not blocked
         transcript = await run_in_threadpool(transcriber.transcribe, data)
         return {"text": transcript.text, "seconds": seconds, "elapsed_s": transcript.elapsed_s}
+
+    @app.get("/activity", dependencies=[Depends(check_key)])
+    def activity_requests() -> dict:
+        """Return the last requests of the agent, for the Activity page.
+
+        Returns:
+            Whether the activity is recorded, and the requests, the newest first.
+        """
+        if activity is None:
+            return {"enabled": False, "requests": []}
+        return {"enabled": True, "requests": activity.requests()}
 
     @app.get("/queries/{query_id}", dependencies=[Depends(check_key)])
     def query_rows(query_id: str) -> dict:

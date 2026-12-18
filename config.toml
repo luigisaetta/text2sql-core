@@ -112,6 +112,10 @@ model_chars = 20000
 timeout_s = 60
 # Model turns of the agent for one question.
 max_iterations = 8
+# Requests kept in memory for the Activity page of the UI (question, queries, tokens,
+# answer; never the rows of the results), the oldest dropped first. They are lost when
+# the agent stops. 0 = off.
+activity_size = 500
 
 [agent.voice]
 # Voice questions in the agent UI: EXPERIMENTAL, macOS on Apple Silicon only. The speech is

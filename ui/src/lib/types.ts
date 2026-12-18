@@ -117,6 +117,7 @@ export interface AgentInfo {
   max_rows: number;
   voice?: boolean; // voice questions available (experimental, macOS only)
   voice_max_seconds?: number;
+  activity?: boolean; // the agent records its requests for the Activity page
 }
 
 export function newTurn(question: string): Turn {

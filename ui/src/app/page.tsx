@@ -154,6 +154,17 @@ export default function Home() {
           <button onClick={reset} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
             New conversation
           </button>
+          {info?.activity && (
+            // a new tab: the conversation of this page is kept in its memory only
+            <a
+              href="/activity"
+              target="_blank"
+              rel="noopener"
+              className="block w-full rounded-lg px-3 py-1.5 text-center text-xs font-medium text-indigo-600 hover:bg-indigo-50"
+            >
+              Activity: requests, queries and tokens ↗
+            </a>
+          )}
         </div>
       </aside>
 

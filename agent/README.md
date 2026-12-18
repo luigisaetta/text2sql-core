@@ -55,7 +55,8 @@ conversation shows the rows of the last query, the earlier ones collapsed.
 
 | File | Role |
 |---|---|
-| `text2sql_agent/server.py` | builds the agent and the `AgentServer`; adds `GET /info`, `GET /queries/{id}` and `POST /transcribe` |
+| `text2sql_agent/server.py` | builds the agent and the `AgentServer`; adds `GET /info`, `GET /queries/{id}`, `GET /activity` and `POST /transcribe` |
+| `text2sql_agent/activity.py` | a hook that records each request in memory, for the Activity page |
 | `text2sql_agent/voice.py` | voice questions (experimental, macOS only): checks the recording and transcribes it with the local speech model |
 | `text2sql_agent/tools.py` | the four tools |
 | `text2sql_agent/charts.py` | the checks of a chart request against the rows of a query |
@@ -191,6 +192,31 @@ Every turn shows two counts, and the activity panel their sum for the session:
 - **Agent**: the calls of the agent LLM (one before each tool and one for the answer), from
   the `model_usage` events.
 
+## Activity
+
+The agent server records every message of the user in memory, and the **Activity** page of
+the UI (`/activity`, linked in the side panel, opens in a new tab) shows them, the newest
+first:
+
+- the question, the time, the duration, the tokens of the agent LLM and of text2sql-core;
+- each query: the question the agent wrote for `generate_sql`, the SQL, the tables, the
+  attempts, the rows returned (their number, not the rows) and the times;
+- what happened, as badges: **Re-queried** (the agent generated more than one query, e.g.
+  because the first result did not answer), **SQL corrected** (a query needed more than
+  one attempt, after an `EXPLAIN PLAN` error), **Error**, **Chart**, **Schema**
+  (`describe_tables`), **No tools** (answered from the rows it already had, or no data
+  needed);
+- the answer.
+
+At the top, the totals of the requests shown: requests and queries, tokens, average time,
+and how many were re-queried, corrected or had an error. The filters and the search
+narrow the list.
+
+A Locus hook (`activity.py`) fills the records from the events of each run; `GET /activity`
+returns them. They live **only in the memory of the agent server**: they are lost when it
+stops, and beyond `activity_size` requests the oldest are dropped. `activity_size = 0`
+turns it off.
+
 ## Settings
 
 Section `[agent]` of `config.toml` (the library ignores it; `[agent.voice]` is described in [Voice questions](#voice-questions-experimental-macos-only)):
@@ -202,6 +228,7 @@ Section `[agent]` of `config.toml` (the library ignores it; `[agent.voice]` is d
 | `model_chars` | 20000 | characters of rows of a result that the agent LLM reads (about 5000 tokens); the rows that do not fit are only in the UI, and the agent says it saw part of the result. Increase it if it says so on results it should read in full |
 | `timeout_s` | 60 | maximum time of a query |
 | `max_iterations` | 8 | model turns of the agent for one message (one per tool call, plus the answer) |
+| `activity_size` | 500 | requests kept in memory for the Activity page; 0 = off |
 
 Environment, set by the start script: `AGENT_PORT` (8000), `UI_PORT` (3000),
 `LOCUS_SERVER_API_KEY` (a new random key at each start, unless already set) and
@@ -222,6 +249,9 @@ Only **OCI Generative AI** is supported for the agent LLM (`OCIResponsesModel`, 
   needs the bearer key; the key stays on the Next.js server, never in the browser.
 - Questions, the SQL, the rows of each result (up to `model_chars`) and the described
   tables (summary and DDL) are sent to the agent LLM.
+- The Activity records (questions, SQL, answers; never the rows of the results) stay in
+  the memory of the agent server, behind the bearer key, and are lost when it stops. The
+  questions may contain personal data: set `activity_size = 0` where they must not be kept.
 - Voice questions (experimental): the recording goes only from the browser to the agent
   server on the same Mac, behind the bearer key. It is checked (a mono WAV at 16 kHz, at
   most `max_seconds`), transcribed by the local model and not kept: the temporary file is
