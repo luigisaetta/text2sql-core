@@ -27,8 +27,8 @@ function describeDetail(step: DescribeStep) {
     <div className="space-y-1">
       <p>{asked}</p>
       {step.tables && step.tables.length > 0 && <Chips names={step.tables} />}
-      {step.missing && step.missing.length > 0 && <p className="text-rose-600">Not found: {step.missing.join(", ")}</p>}
-      {step.error && <p className="text-rose-600">{step.error}</p>}
+      {step.missing && step.missing.length > 0 && <p className="text-rose-600 dark:text-rose-400">Not found: {step.missing.join(", ")}</p>}
+      {step.error && <p className="text-rose-600 dark:text-rose-400">{step.error}</p>}
     </div>
   );
 }
@@ -46,7 +46,7 @@ function generateDetail(turn: Turn, query: Query) {
           </span>
         </span>
       )}
-      {step.status === "failed" && <p className="text-rose-600">{step.error ?? "no valid SQL"}</p>}
+      {step.status === "failed" && <p className="text-rose-600 dark:text-rose-400">{step.error ?? "no valid SQL"}</p>}
       {step.sql && <SqlBlock sql={step.sql} />}
     </div>
   );
@@ -62,12 +62,12 @@ function executeDetail(query: Query) {
       </>
     );
   }
-  if (step.status === "failed") return <span className="text-rose-600">{step.error}</span>;
+  if (step.status === "failed") return <span className="text-rose-600 dark:text-rose-400">{step.error}</span>;
   return null;
 }
 
 function chartDetail(chart: ChartStep) {
-  if (chart.status === "failed") return <span className="text-rose-600">{chart.error}</span>;
+  if (chart.status === "failed") return <span className="text-rose-600 dark:text-rose-400">{chart.error}</span>;
   const spec = chart.spec;
   if (!spec) return chart.requested ? <>Type: {chart.requested.replace("_", " ")}</> : null;
   return (
@@ -94,7 +94,7 @@ function stepDetail(turn: Turn, step: Step) {
 /** What the agent did for one question: its steps, the SQL and the timing. */
 function TurnActivity({ turn, number }: { turn: Turn; number: number }) {
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+    <section className="rounded-xl border border-slate-200 bg-surface p-3 shadow-sm">
       <p className="mb-3 line-clamp-2 text-[13px] font-medium text-slate-700">
         <span className="mr-1.5 text-slate-400">#{number}</span>
         {turn.question}

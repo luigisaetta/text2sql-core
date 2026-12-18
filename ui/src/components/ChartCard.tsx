@@ -62,7 +62,7 @@ export function ChartCard({ chart, drill }: { chart: ChartStep; drill?: DrillAct
     setTimeout(() => setNotice(""), 3000);
   }
   return (
-    <figure className="rounded-xl border border-slate-200 bg-white p-3">
+    <figure className="rounded-xl border border-slate-200 bg-surface p-3">
       <div className="mb-2 flex items-center justify-between gap-2">
         <figcaption className="text-sm font-semibold text-slate-800">{spec.title}</figcaption>
         <div className="flex shrink-0 items-center gap-1">

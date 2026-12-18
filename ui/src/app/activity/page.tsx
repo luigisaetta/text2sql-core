@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { Fragment, useCallback, useEffect, useState } from "react";
+import { ThemeButton } from "@/components/ThemeButton";
 import { type ActivityQuery, type ActivityRequest, type ActivityResponse, hasError, totalTokens } from "@/lib/activity";
 
 type Filter = "all" | "requeried" | "corrected" | "errors";
@@ -28,7 +29,7 @@ function matches(request: ActivityRequest, filter: Filter, search: string): bool
 /** A number with its label, at the top of the page. */
 function Tile({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+    <div className="rounded-xl border border-slate-200 bg-surface px-4 py-3 shadow-sm">
       <p className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">{label}</p>
       <p className="mt-1 text-2xl font-semibold text-slate-900 tabular-nums">{value}</p>
       {note && <p className="text-xs text-slate-500">{note}</p>}
@@ -94,7 +95,7 @@ function QueryDetail({ query, index }: { query: ActivityQuery; index: number }) 
         ? `${query.row_count?.toLocaleString()} rows${query.truncated ? " (cut at the limit)" : ""} · ${query.execute_s?.toFixed(2)} s`
         : "not executed";
   return (
-    <div className="space-y-1.5 rounded-lg border border-slate-200 bg-white p-3">
+    <div className="space-y-1.5 rounded-lg border border-slate-200 bg-surface p-3">
       <p className="text-xs text-slate-500">
         <span className="font-semibold text-slate-700">Query {index}</span> · “{query.question}”
       </p>
@@ -104,7 +105,7 @@ function QueryDetail({ query, index }: { query: ActivityQuery; index: number }) 
       </p>
       {query.tables.length > 0 && <p className="font-mono text-[11px] text-slate-500">{query.tables.join(", ")}</p>}
       {query.sql && (
-        <pre className="max-h-64 overflow-auto rounded-md bg-slate-900 p-3 text-[12px] leading-relaxed text-slate-100">{query.sql}</pre>
+        <pre className="max-h-64 overflow-auto rounded-md bg-zinc-900 p-3 text-[12px] leading-relaxed text-zinc-100">{query.sql}</pre>
       )}
     </div>
   );
@@ -171,7 +172,7 @@ export default function ActivityPage() {
       <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-8">
         <header className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <Link href="/" className="text-xs text-indigo-600 hover:underline">
+            <Link href="/" className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline">
               ← Conversation
             </Link>
             <h1 className="mt-1 text-2xl font-semibold tracking-tight">Activity</h1>
@@ -179,9 +180,12 @@ export default function ActivityPage() {
               The last requests of the agent, kept in the memory of its server: they are lost when it restarts.
             </p>
           </div>
-          <button onClick={load} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50">
-            Refresh
-          </button>
+          <div className="flex items-center gap-2">
+            <ThemeButton />
+            <button onClick={load} className="rounded-lg border border-slate-200 bg-surface px-3 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50">
+              Refresh
+            </button>
+          </div>
         </header>
 
         {error && <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700 ring-1 ring-rose-200">{error}</p>}
@@ -200,7 +204,7 @@ export default function ActivityPage() {
                   key={option.value}
                   onClick={() => setFilter(option.value)}
                   className={`rounded-full px-3 py-1 text-[13px] ring-1 ${
-                    filter === option.value ? "bg-indigo-600 text-white ring-indigo-600" : "bg-white text-slate-600 ring-slate-200 hover:ring-indigo-300"
+                    filter === option.value ? "bg-indigo-600 text-white ring-indigo-600" : "bg-surface text-slate-600 ring-slate-200 hover:ring-indigo-300"
                   }`}
                 >
                   {option.label}
@@ -210,11 +214,11 @@ export default function ActivityPage() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search the questions…"
-                className="ml-auto w-64 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm outline-none focus:border-indigo-400"
+                className="ml-auto w-64 rounded-lg border border-slate-200 bg-surface px-3 py-1.5 text-sm outline-none focus:border-indigo-400"
               />
             </div>
 
-            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+            <div className="overflow-hidden rounded-xl border border-slate-200 bg-surface shadow-sm">
               <table className="w-full text-left text-sm">
                 <thead className="bg-slate-50 text-[11px] tracking-wider text-slate-500 uppercase">
                   <tr>

@@ -8,7 +8,7 @@ const KEYWORDS =
 function highlight(sql: string) {
   const parts = sql.split(/('(?:[^']|'')*')/g);
   return parts.map((part, i) => {
-    if (part.startsWith("'")) return <span key={i} className="text-amber-300">{part}</span>;
+    if (part.startsWith("'")) return <span key={i} className="text-yellow-300">{part}</span>;
     const tokens = part.split(KEYWORDS);
     return tokens.map((token, j) =>
       j % 2 === 1 ? (
@@ -30,17 +30,17 @@ export function SqlBlock({ sql }: { sql: string }) {
     setTimeout(() => setCopied(false), 1500);
   };
   return (
-    <div className="overflow-hidden rounded-xl border border-slate-800 bg-slate-900">
-      <div className="flex items-center justify-between border-b border-slate-800 px-3 py-1.5">
-        <button onClick={() => setOpen(!open)} className="text-xs font-medium text-slate-400 hover:text-slate-200">
+    <div className="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900">
+      <div className="flex items-center justify-between border-b border-zinc-800 px-3 py-1.5">
+        <button onClick={() => setOpen(!open)} className="text-xs font-medium text-zinc-400 hover:text-zinc-200">
           {open ? "▾" : "▸"} SQL
         </button>
-        <button onClick={copy} className="rounded-md px-2 py-0.5 text-xs text-slate-400 hover:bg-slate-800 hover:text-slate-200">
+        <button onClick={copy} className="rounded-md px-2 py-0.5 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200">
           {copied ? "Copied" : "Copy"}
         </button>
       </div>
       {open && (
-        <pre className="max-h-80 overflow-auto p-3 font-mono text-[12.5px] leading-relaxed whitespace-pre-wrap text-slate-200">
+        <pre className="max-h-80 overflow-auto p-3 font-mono text-[12.5px] leading-relaxed whitespace-pre-wrap text-zinc-200">
           {highlight(sql)}
         </pre>
       )}

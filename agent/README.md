@@ -96,7 +96,8 @@ compare the parts more exactly than angles. Its shares are written beside the sl
 The chart has a fixed palette of 8 colors (a series keeps its color), one y axis, a tooltip,
 a legend for two or more series and a table view. The chart can be exported as a PNG image
 with its title and legend: **Copy** puts it on the clipboard, to paste into slides or
-documents, and **PNG** downloads it.
+documents, and **PNG** downloads it. In dark mode the chart uses darker steps of the same
+eight colors, checked on the dark background, and the image is dark too.
 
 **Drill-down:** a click on a bar, a donut slice or a point of a line or area chart shows a
 bar under the chart with a follow-up question on the clicked value, for example *Drill
@@ -182,6 +183,14 @@ conversation (answers and result tables) in the centre.
 Token streaming of the answer is off (`stream_tokens=False`): in Locus 6.9 the streamed OCI
 Responses calls do not report their usage, and the token count matters more here. The steps
 are streamed anyway, because they are events of the run.
+
+## Dark mode
+
+The moon button at the top of the side panel (and of the Activity page) switches the UI to
+dark mode; the sun button switches it back. The choice is kept in the browser
+(`localStorage`); without a choice the UI follows the mode of the system. The dark colors
+are in `ui/src/app/globals.css`: the Tailwind palette the UI uses is reversed there, so the
+components need no change to follow the mode; the SQL blocks stay dark in both modes.
 
 ## Tokens
 

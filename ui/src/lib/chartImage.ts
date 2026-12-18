@@ -2,14 +2,17 @@
 //
 // Recharts draws the plot as one SVG, but the legend is HTML beside it, so the image is
 // composed on a canvas: the title, the plot SVG, then the legend items drawn as text.
+// The image has the colors of the mode on screen: a dark chart gives a dark image.
+import { isDark } from "./theme";
 
 const SCALE = 2; // sharp on high-density screens and when enlarged in a slide
 const PADDING = 16;
 const TITLE_SIZE = 16;
 const LEGEND_SIZE = 12;
 const LEGEND_ROW = 20;
-const INK = "#191919";
-const LEGEND_INK = "#666666";
+// background, title and legend of the image, in light and dark mode (see DataChart)
+const LIGHT = { background: "#ffffff", ink: "#191919", legend: "#666666" };
+const DARK = { background: "#0f172a", ink: "#efefef", legend: "#9c9c9c" };
 // Web fonts are not available inside an SVG drawn as an image: use a font every system has.
 const FONT = "Helvetica, Arial, sans-serif";
 
@@ -27,7 +30,7 @@ function legendItems(container: HTMLElement): LegendItem[] {
     const icon = item.querySelector("path, circle, rect");
     return {
       name: item.querySelector(".recharts-legend-item-text")?.textContent ?? "",
-      color: icon?.getAttribute("fill") || icon?.getAttribute("stroke") || LEGEND_INK,
+      color: icon?.getAttribute("fill") || icon?.getAttribute("stroke") || "#9c9c9c",
     };
   });
 }
@@ -73,7 +76,7 @@ function itemWidth(context: CanvasRenderingContext2D, item: LegendItem): number 
 }
 
 /** Draw the legend rows centered, from the given top. */
-function drawLegend(context: CanvasRenderingContext2D, rows: LegendItem[][], width: number, top: number) {
+function drawLegend(context: CanvasRenderingContext2D, rows: LegendItem[][], width: number, top: number, ink: string) {
   context.font = `${LEGEND_SIZE}px ${FONT}`;
   context.textBaseline = "middle";
   rows.forEach((row, r) => {
@@ -85,7 +88,7 @@ function drawLegend(context: CanvasRenderingContext2D, rows: LegendItem[][], wid
       context.beginPath();
       context.arc(x + 4, y, 4, 0, 2 * Math.PI);
       context.fill();
-      context.fillStyle = LEGEND_INK;
+      context.fillStyle = ink;
       context.fillText(item.name, x + 14, y);
       x += itemWidth(context, item);
     }
@@ -119,18 +122,19 @@ export async function chartPng(container: HTMLElement, title: string): Promise<B
   canvas.width = Math.round(width * SCALE);
   canvas.height = Math.round(height * SCALE);
   context.scale(SCALE, SCALE);
-  context.fillStyle = "#ffffff";
+  const colors = isDark() ? DARK : LIGHT;
+  context.fillStyle = colors.background;
   context.fillRect(0, 0, width, height);
 
   if (title) {
-    context.fillStyle = INK;
+    context.fillStyle = colors.ink;
     context.font = `600 ${TITLE_SIZE}px ${FONT}`;
     context.textBaseline = "top";
     context.fillText(title, PADDING, PADDING);
   }
   const top = PADDING + titleHeight;
   context.drawImage(plot, 0, 0, box.width, plotHeight, PADDING, top, box.width, plotHeight);
-  drawLegend(context, rows, width, top + plotHeight + 4);
+  drawLegend(context, rows, width, top + plotHeight + 4, colors.legend);
 
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("The image could not be created."))), "image/png");

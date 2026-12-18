@@ -4,9 +4,9 @@ import { Check, Cross, Spinner } from "./icons";
 
 const BADGE: Record<StepStatus, string> = {
   pending: "bg-slate-100 text-slate-400 ring-slate-200",
-  running: "bg-indigo-50 text-indigo-600 ring-indigo-200",
-  done: "bg-emerald-50 text-emerald-600 ring-emerald-200",
-  failed: "bg-rose-50 text-rose-600 ring-rose-200",
+  running: "bg-indigo-50 text-indigo-600 dark:text-indigo-400 ring-indigo-200",
+  done: "bg-emerald-50 text-emerald-600 dark:text-emerald-400 ring-emerald-200",
+  failed: "bg-rose-50 text-rose-600 dark:text-rose-400 ring-rose-200",
   skipped: "bg-slate-50 text-slate-300 ring-slate-200",
 };
 

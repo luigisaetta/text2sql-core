@@ -41,9 +41,9 @@ export function TurnCard({ turn, drill }: { turn: Turn; drill?: Omit<DrillAction
           {turn.question}
         </p>
       </div>
-      <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="space-y-4 rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm">
         {!turn.finished && !turn.answer && (
-          <p className="flex items-center gap-2 text-sm text-indigo-600">
+          <p className="flex items-center gap-2 text-sm text-indigo-600 dark:text-indigo-400">
             <Spinner /> {currentActivity(turn)}
           </p>
         )}

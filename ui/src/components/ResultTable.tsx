@@ -34,11 +34,11 @@ export function ResultTable({ data }: { data: Rows }) {
     URL.revokeObjectURL(url);
   };
   return (
-    <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+    <div className="overflow-hidden rounded-xl border border-slate-200 bg-surface">
       <div className="flex items-center justify-between border-b border-slate-100 px-3 py-1.5 text-xs text-slate-500">
         <span>
           {data.rows.length.toLocaleString()} {data.rows.length === 1 ? "row" : "rows"}
-          {data.truncated && <span className="ml-1 text-amber-600">(cut at the row limit)</span>}
+          {data.truncated && <span className="ml-1 text-amber-600 dark:text-amber-400">(cut at the row limit)</span>}
         </span>
         <button onClick={download} className="rounded-md px-2 py-0.5 hover:bg-slate-100 hover:text-slate-800">
           Download CSV

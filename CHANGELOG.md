@@ -48,6 +48,10 @@ All notable changes to text2sql-core are listed here. The project follows
   picks the dimension to split by. UI only: the question goes through the agent as any
   other. It is written in Italian or in English, after the language of the question of
   the turn, so that the answer does not switch language.
+- Dark mode: a button at the top of the side panel and of the Activity page switches the
+  UI; the choice is kept in the browser, the system mode is the default. The charts use
+  the dark steps of their eight colors (checked on the dark background), and the PNG
+  export follows the mode.
 - Activity page (`/activity`, linked in the side panel): the last requests of the agent,
   with the queries, the tokens of the agent and of text2sql-core, the time and what
   happened (re-queried, SQL corrected, errors, charts), totals, filters and the answer.
