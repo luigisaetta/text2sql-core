@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-12
+Date last modified: 2026-12-18
 License: MIT
 Description: SQL test battery: compare the result of the generated SQL with the expected one.
 
@@ -261,7 +261,7 @@ class OracleQueryRunner:
 def tables_in_sql(sql: str, owner: str) -> list[str]:
     """List the tables of a schema that a query reads.
 
-    Tables of other schemas and the names of WITH subqueries are left out.
+    Tables of other schemas, the names of WITH subqueries and DUAL are left out.
 
     Args:
         sql: The query.
@@ -279,7 +279,8 @@ def tables_in_sql(sql: str, owner: str) -> list[str]:
     for table in statement.find_all(exp.Table):
         name = table.name.upper()
         schema = table.db.upper()
-        if name and name not in subqueries and schema in ("", owner.upper()):
+        # DUAL is a dummy table of every Oracle database, never one of the schema
+        if name and name != "DUAL" and name not in subqueries and schema in ("", owner.upper()):
             names.add(name)
     return sorted(names)
 

@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-12
+Date last modified: 2026-12-18
 License: MIT
 Description: Tests of the SQL test battery: cases file, comparison, evaluator, report.
 """
@@ -182,6 +182,12 @@ def test_tables_in_sql():
         "AND c.cust_id IN (SELECT id FROM OTHER.BLACKLIST)"
     )
     assert tables_in_sql(sql, "SH") == ["COUNTRIES", "CUSTOMERS", "SALES"]
+
+
+def test_dual_is_not_a_needed_table():
+    """DUAL is left out, qualified or not, so it never counts as a table missing from the prompt."""
+    sql = "SELECT (SELECT COUNT(*) FROM SH.SALES) AS a, (SELECT 1 FROM sys.dual) AS b FROM dual"
+    assert tables_in_sql(sql, "SH") == ["SALES"]
 
 
 def test_tables_of_the_shipped_cases_are_found():
