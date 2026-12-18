@@ -12,6 +12,9 @@ ewallet.p12
 # reports of t2sql eval --report (may contain questions and SQL of real schemas)
 eval-reports/
 
+# logs of t2sql index / eval runs (same reason)
+*.log
+
 # python
 __pycache__/
 *.py[cod]
