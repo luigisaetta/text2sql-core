@@ -3,7 +3,7 @@
 <rect x="1" y="1" width="1198" height="638" rx="18" fill="#FBF9F8" stroke="#E4E1DD" stroke-width="2"/>
 <rect x="60" y="48" width="8" height="64" rx="3" fill="#C74634"/>
 <text x="84" y="88" font-family="'Oracle Sans', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="40" font-weight="bold" fill="#312D2A" text-anchor="start" >text2sql-core</text>
-<text x="84" y="114" font-family="'Oracle Sans', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18" font-weight="normal" fill="#6F6964" text-anchor="start" >From a question in natural language to validated Oracle SQL, on Oracle Database 23ai</text>
+<text x="84" y="114" font-family="'Oracle Sans', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18" font-weight="normal" fill="#6F6964" text-anchor="start" >From a question in natural language to validated Oracle SQL, on Oracle Database</text>
 <rect x="60" y="150" width="340" height="380" rx="14" fill="#FFFFFF" stroke="#E4E1DD" stroke-width="1.5"/>
 <path d="M60,164 a14,14 0 0 1 14,-14 h312 a14,14 0 0 1 14,14 v6 h-340 z" fill="#2C5967"/>
 <text x="84" y="198" font-family="'Oracle Sans', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#2C5967" text-anchor="start" letter-spacing="1.5">PHASE 1 · SETUP</text>
@@ -33,7 +33,7 @@
 <rect x="80" y="438" width="300" height="36" rx="8" fill="#F5F3F0"/>
 <circle cx="100" cy="456" r="11" fill="#2C5967"/>
 <text x="100" y="461" font-family="'Oracle Sans', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#FFFFFF" text-anchor="middle" >5</text>
-<text x="120" y="461" font-family="'Oracle Sans', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="normal" fill="#312D2A" text-anchor="start" >VECTOR index in Oracle 23ai</text>
+<text x="120" y="461" font-family="'Oracle Sans', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="normal" fill="#312D2A" text-anchor="start" >VECTOR index in Oracle Database</text>
 <line x1="80" y1="484" x2="380" y2="484" stroke="#E4E1DD"/>
 <text x="230.0" y="510" font-family="'Oracle Sans', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#2C5967" text-anchor="middle" >Incremental: only new or changed tables</text>
 <rect x="430" y="150" width="340" height="380" rx="14" fill="#FFFFFF" stroke="#E4E1DD" stroke-width="1.5"/>
@@ -103,7 +103,7 @@
 <line x1="404" y1="340.0" x2="426" y2="340.0" stroke="#6F6964" stroke-width="2.5" marker-end="url(#arrow)"/>
 <line x1="774" y1="340.0" x2="796" y2="340.0" stroke="#6F6964" stroke-width="2.5" marker-end="url(#arrow)"/>
 <rect x="100" y="562" width="188" height="34" rx="17" fill="#FFFFFF" stroke="#E4E1DD" stroke-width="1.5"/>
-<text x="194" y="584" font-family="'Oracle Sans', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="normal" fill="#312D2A" text-anchor="middle" >Oracle Database 23ai</text>
+<text x="194" y="584" font-family="'Oracle Sans', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="normal" fill="#312D2A" text-anchor="middle" >Oracle Database</text>
 <rect x="300" y="562" width="237" height="34" rx="17" fill="#FFFFFF" stroke="#E4E1DD" stroke-width="1.5"/>
 <text x="419" y="584" font-family="'Oracle Sans', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="normal" fill="#312D2A" text-anchor="middle" >OCI Generative AI · OpenAI</text>
 <rect x="550" y="562" width="131" height="34" rx="17" fill="#FFFFFF" stroke="#E4E1DD" stroke-width="1.5"/>

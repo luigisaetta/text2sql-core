@@ -40,7 +40,7 @@ purpose, to measure the retrieval and not to hide its gaps behind a larger searc
 
 | | |
 |---|---|
-| Schema | TPC-DS, scale factor 1: 24 tables, about 19.5M rows, 102 FKs (`DISABLE NOVALIDATE`), schema `TPCDS` on Autonomous Database 23ai |
+| Schema | TPC-DS, scale factor 1: 24 tables, about 19.5M rows, 102 FKs (`DISABLE NOVALIDATE`), schema `TPCDS` on Autonomous Database 26ai |
 | Cases | `examples/sql_cases_tpcds_ita.json`: 20 questions in Italian, 10 easy and 10 hard (`hard_*`) |
 | LLM | `openai.gpt-6.1-sol` (OCI, eu-frankfurt-1) |
 | Embeddings | `openai.text-embedding-3-large` |

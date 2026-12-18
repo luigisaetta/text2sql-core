@@ -4,7 +4,7 @@
 src/text2sql_core/   the library
   introspection.py  data dictionary -> TableInfo (compact DDL, PK/FK, comments)
   indexer.py        incremental indexing: summaries + embeddings
-  store.py          23ai index: VECTOR search, optional Oracle Text, few-shot examples
+  store.py          the index: VECTOR search, optional Oracle Text, few-shot examples
   retriever.py      vector (+ optional keyword) search, referenced tables, rerank, join paths
   generator.py      prompt, self-correction loop
   sql_guard.py      read-only check, EXPLAIN PLAN validation

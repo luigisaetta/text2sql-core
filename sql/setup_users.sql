@@ -9,7 +9,7 @@ CREATE USER t2s_reader IDENTIFIED BY "<choose-a-strong-password>";
 GRANT CREATE SESSION TO t2s_reader;
 -- grant SELECT only on the tables/views that may be queried, e.g.:
 -- GRANT READ ON sales.customers TO t2s_reader;
--- or, on 23ai, on the whole schema:
+-- or, on 23ai and later, on the whole schema:
 -- GRANT READ ANY TABLE ON SCHEMA sales TO t2s_reader;
 
 -- index owner

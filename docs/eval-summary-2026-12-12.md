@@ -24,7 +24,7 @@ The effect of `expand_references`, added afterwards, is in
 
 | | |
 |---|---|
-| Schema | Oracle SH (9 tables), Autonomous Database 23ai |
+| Schema | Oracle SH (9 tables), Autonomous Database 26ai |
 | Cases | `examples/sql_cases_sh_ita.json`: 30 questions in Italian, 20 base and 10 hard (`hard_*`) |
 | LLMs | `openai.gpt-6.1-sol`, `openai.gpt-6.1-terra`, `openai.gpt-6.3-astra`, `openai.gpt-oss-120b` (OCI, eu-frankfurt-1) |
 | Index | rebuilt with each LLM (table summaries); no hints, no relations, no sample rows |

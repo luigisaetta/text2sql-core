@@ -30,7 +30,8 @@ Oracle Instant Client (python-oracledb runs in thin mode).
   `.python-version` (3.12) if it is not on the machine.
 
 - **git**.
-- An **Oracle Database 23ai** (e.g. Autonomous Database) with the schema to query.
+- An **Oracle Database**, release **23ai or later** (e.g. Autonomous Database 26ai), with the
+  schema to query: the index uses the `VECTOR` data type.
 - Access to the models on **OCI Generative AI** (default) or **OpenAI**:
   - an LLM that supports the **Responses API**;
   - an embedding model that supports the **Embeddings API** (`openai.*` on OCI), or a

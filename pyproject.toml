@@ -1,7 +1,7 @@
 [project]
 name = "text2sql-core"
 version = "0.9.0"
-description = "Schema indexing, vector-based schema retrieval and validated SQL generation for Oracle Database 23ai"
+description = "Schema indexing, vector-based schema retrieval and validated SQL generation for Oracle Database"
 readme = "README.md"
 license = { text = "MIT" }
 authors = [{ name = "Luigi Saetta" }]

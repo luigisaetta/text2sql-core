@@ -1,11 +1,11 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-14
+Date last modified: 2026-12-18
 License: MIT
 Description: Public API of text2sql-core.
 
 Schema indexing, vector-based schema retrieval and validated SQL generation
-for Oracle Database 23ai.
+for Oracle Database (23ai or later).
 """
 
 from .config import RetrievalConfig, Settings

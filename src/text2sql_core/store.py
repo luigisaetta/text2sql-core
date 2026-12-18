@@ -1,8 +1,8 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-12
+Date last modified: 2026-12-18
 License: MIT
-Description: Schema index stored in Oracle Database 23ai (VECTOR column + optional Oracle Text).
+Description: Schema index stored in Oracle Database (VECTOR column + optional Oracle Text).
 
 The index lives in a schema separate from the data (the "store" user). Tables are
 small (one row per table of the data schema), so exact vector search is fine; add an
@@ -115,7 +115,7 @@ def store_table_names(prefix: str) -> tuple[str, str]:
 
 
 class OracleSchemaStore:
-    """Schema index and few-shot examples in Oracle Database 23ai."""
+    """Schema index and few-shot examples in Oracle Database (23ai or later)."""
 
     def __init__(
         self, pool: oracledb.ConnectionPool, prefix: str = "T2S_", text_search: bool = False
@@ -399,7 +399,7 @@ def _create_if_missing(cur: oracledb.Cursor, ddl: str) -> None:
 def _parse_foreign_keys(fk_json: str | list | None) -> list[ForeignKey]:
     """Parse the fk_json column.
 
-    The column has an IS JSON constraint, so on 23ai python-oracledb returns it already
+    The column has an IS JSON constraint, so on 23ai and later python-oracledb returns it already
     decoded (a list); a plain string is still accepted.
 
     Args:

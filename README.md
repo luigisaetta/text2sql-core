@@ -2,9 +2,12 @@
 
 ![text2sql-core: index the schema, generate validated SQL, measure the accuracy](images/text2sql-core-overview.svg)
 
-Building blocks for a custom **Text-to-SQL** solution on **Oracle Database 23ai**: given a
+Building blocks for a custom **Text-to-SQL** solution on **Oracle Database**: given a
 question in natural language, find the part of the schema needed to answer it and generate
 validated Oracle SQL.
+
+It needs **Oracle Database 23ai or later** for the index (the `VECTOR` data type and AI
+Vector Search); it is tested on Autonomous Database 26ai.
 
 ## What is in this repository
 
@@ -14,7 +17,7 @@ line, which has everything needed to set it up:
 
 - check the configuration, the databases and the models (`t2sql preflight`);
 - build the **vectorized schema**: a description of every table, stored with its embedding
-  in 23ai (`t2sql init-store`, `t2sql index`, `t2sql load-examples`);
+  in the database (`t2sql init-store`, `t2sql index`, `t2sql load-examples`);
 - try the retrieval and the SQL generation on a question (`t2sql schema`, `t2sql sql`);
 - measure the accuracy with a test battery (`t2sql eval`).
 
@@ -37,7 +40,7 @@ different uses of the models.
 
 | | **Phase 1: indexing** (setup, offline) | **Phase 2: online** (per question) |
 |---|---|---|
-| What it does | describes every table of the target schema and stores the descriptions as vectors in 23ai | finds the relevant tables for a question and generates the SQL |
+| What it does | describes every table of the target schema and stores the descriptions as vectors in the database | finds the relevant tables for a question and generates the SQL |
 | When it runs | the first time, and **every time the target schema changes** | at every question |
 | Commands | `t2sql init-store`, `t2sql index`, `t2sql load-examples` | `t2sql schema`, `t2sql sql` (or the library API) |
 | LLM used for | one **summary per table** (only new or changed tables) | **rerank** of the candidate tables, **SQL generation** (and its retries) |
@@ -71,7 +74,7 @@ relevant ones.
  (opt.) sample rows ─► LLM summary ──► embedding                         ▼
                               │                               ┌── vector search (summaries)
                               ▼                               ├── (optional, off) keyword search (Oracle Text)
-                    T2S_SCHEMA_INDEX (23ai)  ◄────────────────┤   RRF fusion ─► candidates
+                    T2S_SCHEMA_INDEX (VECTOR) ◄───────────────┤   RRF fusion ─► candidates
                     T2S_EXAMPLES (few-shot)                   ├── + tables referenced by the candidates (FK)
                                                               ├── LLM rerank (JSON, validated)
                                                               └── join-path completion via FK graph
@@ -260,7 +263,7 @@ the changes are in the [CHANGELOG](CHANGELOG.md).
 
 | | |
 |---|---|
-| **Tested end to end** | Autonomous Database 23ai, Oracle SH sample schema (9 tables), OCI Generative AI (Frankfurt) with `user_principal` authentication: indexing, retrieval, generation, SQL test battery, SQL agent and web UI |
+| **Tested end to end** | Autonomous Database 26ai, Oracle SH sample schema (9 tables), OCI Generative AI (Frankfurt) with `user_principal` authentication: indexing, retrieval, generation, SQL test battery, SQL agent and web UI |
 | **Accuracy measured** | 30 cases on SH (20 base, 10 hard), four LLMs, without hints: from 25.5 to 27.5 correct out of 30 on average ([results](docs/eval-summary-2026-12-12.md)) |
 | **Unit tests** | 272 tests, no database or LLM needed: configuration, preflight, indexing, retrieval, guardrails, generation loop, result comparison, tokens, error messages, agent tools |
 | **Experimental** (implemented and unit tested, not yet tested on a real system) | the `openai` provider; the OCI `api_key`, `resource_principal` and `instance_principal` authentication; the Oracle Text keyword search |

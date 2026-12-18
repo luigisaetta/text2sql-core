@@ -10,7 +10,7 @@ The runs saved with `--report` are summarized in
 
 Common to all the runs:
 
-- **Schema:** Oracle SH (9 tables) on Autonomous Database 23ai.
+- **Schema:** Oracle SH (9 tables) on Autonomous Database 26ai.
 - **Cases:** `examples/sql_cases_sh_ita.json`, 30 questions in Italian: 20 base cases and
   10 hard ones (`hard_*`: informal wording, joins of up to 6 tables, rankings per group,
   anti-joins).

@@ -10,7 +10,7 @@ the web UI are not part of the package.
 ## 1. Requirements
 
 - Python 3.11 or later, and [uv](https://docs.astral.sh/uv/) (recommended).
-- An **Oracle Database 23ai** with the schema to query, and two DB users: a **read-only user**
+- An **Oracle Database**, release **23ai or later**, with the schema to query, and two DB users: a **read-only user**
   for the data schema and a user for the index (see [`sql/setup_users.sql`](../sql/setup_users.sql)).
 - Access to the models on **OCI Generative AI** or **OpenAI**: an LLM with the Responses API
   and an embedding model with the Embeddings API.
