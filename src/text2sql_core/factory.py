@@ -193,6 +193,7 @@ def make_llm(llm: LLMSettings, client: Any) -> OpenAIResponsesLLM:
         client,
         temperature=llm.temperature,
         max_output_tokens=llm.max_output_tokens,
+        timeout_s=llm.timeout_s,
     )
 
 

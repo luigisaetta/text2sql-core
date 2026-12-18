@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-16
+Date last modified: 2026-12-18
 License: MIT
 Description: Minimal LLM / embedding interfaces and implementations.
 
@@ -217,6 +217,7 @@ class OpenAIResponsesLLM:
         temperature: float | None = 0.0,
         max_output_tokens: int = 2048,
         store: bool = False,
+        timeout_s: float | None = None,
     ):
         """Create the LLM.
 
@@ -227,12 +228,15 @@ class OpenAIResponsesLLM:
                 e.g. reasoning ones, reject it).
             max_output_tokens: Maximum length of the answer, reasoning tokens included.
             store: Let the provider keep the responses server-side.
+            timeout_s: Maximum wait for one answer, in seconds; None keeps the timeout
+                of the client. A call that times out is retried by the SDK.
         """
         self.client = client
         self.model = model
         self.temperature = temperature
         self.max_output_tokens = max_output_tokens
         self.store = store
+        self.timeout_s = timeout_s
 
     def complete(self, messages: list[dict[str, str]]) -> str:
         """Return the model answer to the messages.
@@ -254,6 +258,10 @@ class OpenAIResponsesLLM:
             params["instructions"] = instructions
         if self.temperature is not None:
             params["temperature"] = self.temperature
+        if self.timeout_s is not None:
+            # per request: a stalled answer must not block a run for the 10 minutes of
+            # the client default (times the SDK retries)
+            params["timeout"] = self.timeout_s
         response = self.client.responses.create(**params)
         record_usage(getattr(response, "usage", None))
         return response.output_text or ""

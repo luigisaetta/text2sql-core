@@ -30,6 +30,9 @@ model = "openai.gpt-6.1-sol"
 temperature = "none"
 # Includes the reasoning tokens of reasoning models: keep room for them.
 max_output_tokens = 8192
+# Maximum wait for one answer, in seconds; a call that times out is retried (twice).
+# Without it a stalled answer blocks a run for 10 minutes per attempt.
+timeout_s = 120
 
 [embeddings]
 # Changing the model requires re-indexing and reloading the few-shot examples (see README).

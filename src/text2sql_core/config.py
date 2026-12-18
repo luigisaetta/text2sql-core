@@ -148,6 +148,7 @@ class LLMSettings:
     model: str
     temperature: float | None = 0.0  # None = parameter not sent
     max_output_tokens: int = 2048
+    timeout_s: int = 120  # maximum wait for one answer; then the SDK retries the call
 
 
 @dataclass(frozen=True)
@@ -227,7 +228,7 @@ class AgentConfig:
 # sections and keys accepted in config.toml
 KNOWN_KEYS = {
     "provider": {"name", "auth", "region", "profile", "base_url"},
-    "llm": {"model", "temperature", "max_output_tokens"},
+    "llm": {"model", "temperature", "max_output_tokens", "timeout_s"},
     "embeddings": {"model", "batch_size"},
     "index": {"schema_owner", "table_prefix", "views"},
     "retrieval": set(RetrievalConfig.__dataclass_fields__),
@@ -421,6 +422,7 @@ def model_settings_from_dict(data: dict, environment: dict[str, str | None]) -> 
         model=_text(llm_section.get("model")) or "",
         temperature=parse_temperature(llm_section.get("temperature", 0.0)),
         max_output_tokens=int(llm_section.get("max_output_tokens", 2048)),
+        timeout_s=int(llm_section.get("timeout_s", 120)),
     )
     embed_section = data.get("embeddings", {})
     embeddings = EmbeddingSettings(
@@ -523,15 +525,17 @@ def _db_settings(environment: dict[str, str | None], prefix: str) -> DBSettings:
 
 
 def _check_models(llm: LLMSettings, embeddings: EmbeddingSettings) -> None:
-    """Check that the model names are set, before any client is created.
+    """Check the model settings before any client is created.
 
     Args:
         llm: The LLM settings.
         embeddings: The embedding settings.
 
     Raises:
-        ValueError: If a model name is missing.
+        ValueError: If a model name is missing or the LLM timeout is not positive.
     """
+    if llm.timeout_s <= 0:
+        raise ValueError("[llm] timeout_s must be a positive number of seconds")
     missing = []
     if not llm.model:
         missing.append("[llm] model in config.toml")

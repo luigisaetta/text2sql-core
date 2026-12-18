@@ -143,6 +143,7 @@ profile = "DEFAULT"          # user_principal only: profile in ~/.oci/config
 model = "openai.gpt-6.1-sol"
 temperature = "none"         # the model rejects temperature
 max_output_tokens = 8192     # includes the reasoning tokens
+timeout_s = 120              # maximum wait for one answer, then retried
 
 [embeddings]
 model = "openai.text-embedding-3-large"

@@ -201,3 +201,9 @@ def test_make_embedder_picks_the_implementation(monkeypatch):
     assert embedder.client == "oci-client"
     assert embedder.compartment_id == "c"
     assert embedder.batch_size == 64
+
+
+def test_make_llm_passes_the_timeout():
+    """The [llm] timeout_s reaches the LLM client."""
+    llm = factory.make_llm(LLMSettings(model="llm", timeout_s=90), client=object())
+    assert llm.timeout_s == 90

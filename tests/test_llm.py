@@ -96,6 +96,17 @@ def test_temperature_none_is_not_sent():
     assert "instructions" not in responses.kwargs
 
 
+def test_timeout_is_sent_per_request_when_set():
+    """timeout_s goes to each Responses call; without it the client timeout is kept."""
+    responses = FakeResponses()
+    llm = OpenAIResponsesLLM("m", SimpleNamespace(responses=responses), timeout_s=120)
+    llm.complete(MESSAGES)
+    assert responses.kwargs["timeout"] == 120
+
+    OpenAIResponsesLLM("m", SimpleNamespace(responses=responses)).complete(MESSAGES)
+    assert "timeout" not in responses.kwargs
+
+
 def test_embeddings_batched_and_ordered():
     """Texts are sent in batches and results kept in order."""
     embeddings = FakeEmbeddings()

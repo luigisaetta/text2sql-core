@@ -216,7 +216,10 @@ prompt only if there is room within `max_tables`.
 - `[generation]`: `n_examples` (3) few-shot examples in the prompt, `max_attempts` (3)
   generation attempts. What happens on a failure: [errors-and-retries.md](errors-and-retries.md).
 - `[llm]`: `model`, `temperature` (`"none"` = not sent, for models that reject it),
-  `max_output_tokens` (reasoning included). Requests are sent with `store=false`.
+  `max_output_tokens` (reasoning included), `timeout_s` (120): the maximum wait for one
+  answer. A call that times out is retried by the SDK (twice), so a stalled answer costs
+  about two minutes instead of blocking the run; raise it only for models that think for
+  minutes. Requests are sent with `store=false`.
 - `[embeddings]`: `model`, `batch_size`. On OCI the first part of `model` picks the API:
   `openai.*` (e.g. `openai.text-embedding-3-large`) the OpenAI-compatible Embeddings API,
   `cohere.*` (e.g. `cohere.embed-v4.0`) the OCI Python SDK (`embed_text`), with an OCI

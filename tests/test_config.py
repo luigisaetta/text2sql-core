@@ -161,6 +161,18 @@ def test_index_views_from_config():
         settings_from_dict(data, ENVIRONMENT)
 
 
+def test_llm_timeout_from_config():
+    """[llm] timeout_s defaults to 120 seconds and must be positive."""
+    data = _repo_config()
+    data["llm"].pop("timeout_s", None)
+    assert settings_from_dict(data, ENVIRONMENT).llm.timeout_s == 120
+    data["llm"]["timeout_s"] = 300
+    assert settings_from_dict(data, ENVIRONMENT).llm.timeout_s == 300
+    data["llm"]["timeout_s"] = 0
+    with pytest.raises(ValueError, match="timeout_s"):
+        settings_from_dict(data, ENVIRONMENT)
+
+
 def test_missing_values_are_reported_clearly():
     """Missing connection values are all named in the error."""
     environment = ENVIRONMENT | {"T2S_DATA_DB_USER": None, "T2S_DATA_DB_DSN": None}
