@@ -1,6 +1,6 @@
 {
   "schema_owner": "TPCDS",
-  "description": "SQL test battery for the TPC-DS schema (scale factor 1) with the tables and the columns renamed to business names, questions in Italian: 40 cases, the first 30 as for SH. The first 20 are the cases of sql_cases_tpcds_ita.json (10 easy, 10 hard); 20 more exist only here: 5 medium (medium_*) and 5 hard (hard_*: three channels together, ratios of two aggregates, INTERSECT, LAG, comparison with an average) and 10 expert (expert_*: business concepts defined in the question, year-over-year growth, shares, cohorts, running totals, sales net of returns). Each expected query selects only the columns the question asks for: the generated query may add more. Two return reasons share the description 'reason 31': the reason cases group by reason, not by description.",
+  "description": "SQL test battery for the TPC-DS schema (scale factor 1) with the tables and the columns renamed to business names, questions in Italian: 80 cases, the first 30 as for SH. The first 20 are the cases of sql_cases_tpcds_ita.json (10 easy, 10 hard); 20 more exist only here: 5 medium (medium_*) and 5 hard (hard_*: three channels together, ratios of two aggregates, INTERSECT, LAG, comparison with an average) and 10 expert (expert_*: business concepts defined in the question, year-over-year growth, shares, cohorts, running totals, sales net of returns). Each expected query selects only the columns the question asks for: the generated query may add more. Two return reasons share the description 'reason 31': the reason cases group by reason, not by description. The last 40 cases (24 hard_*, 16 expert_*) exist only in Italian and target what the first run got wrong: the latest date of the inventory snapshots and the last event per entity, the first item per group, margins and ratios defined in the question, comparisons between periods (year over year, same quarter, moving averages, weekend against weekdays), two roles of the same table (sold and ship date, bill and ship address), the current version of a store, income ranges, campaigns and returns linked to their sales.",
   "cases": [
     {
       "id": "count_customers",
@@ -19,7 +19,7 @@
     },
     {
       "id": "items_by_category",
-      "question": "Quanti articoli ci sono in ciascuna categoria di articoli?",
+      "question": "Quanti articoli ci sono per ciascun nome di categoria? Conta tutte le righe degli articoli, anche quelle senza categoria.",
       "sql": "SELECT CATEGORY, COUNT(*) FROM TPCDS.PRODUCTS GROUP BY CATEGORY"
     },
     {
@@ -94,7 +94,7 @@
     },
     {
       "id": "hard_store_sales_by_hour",
-      "question": "Quante righe di vendita in negozio sono state vendute in ciascuna ora del giorno? Ordina per ora.",
+      "question": "Quante righe di vendita in negozio sono state vendute in ciascuna ora del giorno? Considera solo le ore in cui ci sono state vendite. Ordina per ora.",
       "sql": "SELECT t.HOUR, COUNT(*) FROM TPCDS.SHOP_RECEIPT_LINES ss JOIN TPCDS.TIME_OF_DAY t ON t.TIME_KEY = ss.SOLD_TIME_KEY GROUP BY t.HOUR ORDER BY t.HOUR",
       "ordered": true
     },
@@ -214,6 +214,214 @@
       "id": "expert_shop_lines_with_coupon_2001",
       "question": "Che percentuale delle righe di vendita in negozio del 2001 ha avuto uno sconto con coupon (importo del coupon maggiore di zero)?",
       "sql": "SELECT 100 * COUNT(CASE WHEN s.COUPON_AMOUNT > 0 THEN 1 END) / COUNT(*) FROM TPCDS.SHOP_RECEIPT_LINES s JOIN TPCDS.CALENDAR d ON d.DATE_KEY = s.SOLD_DATE_KEY WHERE d.YEAR = 2001"
+    },
+    {
+      "id": "hard_stock_latest_date",
+      "question": "Qual è la data di inventario più recente? Restituisci la data di calendario.",
+      "sql": "SELECT c.CALENDAR_DATE FROM TPCDS.CALENDAR c WHERE c.DATE_KEY = (SELECT MAX(i.DATE_KEY) FROM TPCDS.STOCK_SNAPSHOTS i)"
+    },
+    {
+      "id": "hard_stock_latest_by_category",
+      "question": "Alla data di inventario più recente, qual è la quantità totale disponibile per ciascuna categoria di prodotto? Ignora i prodotti senza categoria.",
+      "sql": "SELECT p.CATEGORY, SUM(i.QUANTITY_ON_HAND) FROM TPCDS.STOCK_SNAPSHOTS i JOIN TPCDS.PRODUCTS p ON p.PRODUCT_KEY = i.PRODUCT_KEY WHERE i.DATE_KEY = (SELECT MAX(DATE_KEY) FROM TPCDS.STOCK_SNAPSHOTS) AND p.CATEGORY IS NOT NULL GROUP BY p.CATEGORY"
+    },
+    {
+      "id": "hard_stock_out_of_stock_latest",
+      "question": "Alla data di inventario più recente, quante coppie prodotto-magazzino hanno una quantità disponibile pari a zero?",
+      "sql": "SELECT COUNT(*) FROM TPCDS.STOCK_SNAPSHOTS i WHERE i.DATE_KEY = (SELECT MAX(DATE_KEY) FROM TPCDS.STOCK_SNAPSHOTS) AND i.QUANTITY_ON_HAND = 0"
+    },
+    {
+      "id": "expert_stock_change_by_depot_2002",
+      "question": "Per ciascun magazzino (codice magazzino), di quanto è cambiata la quantità totale disponibile tra la prima e l'ultima data di inventario del 2002, come quantità all'ultima data meno quantità alla prima data?",
+      "sql": "WITH d AS (SELECT MIN(i.DATE_KEY) AS first_key, MAX(i.DATE_KEY) AS last_key FROM TPCDS.STOCK_SNAPSHOTS i JOIN TPCDS.CALENDAR c ON c.DATE_KEY = i.DATE_KEY WHERE c.YEAR = 2002) SELECT w.DEPOT_CODE, SUM(CASE WHEN i.DATE_KEY = d.last_key THEN i.QUANTITY_ON_HAND END) - SUM(CASE WHEN i.DATE_KEY = d.first_key THEN i.QUANTITY_ON_HAND END) AS change FROM TPCDS.STOCK_SNAPSHOTS i CROSS JOIN d JOIN TPCDS.DEPOTS w ON w.DEPOT_KEY = i.DEPOT_KEY WHERE i.DATE_KEY IN (d.first_key, d.last_key) GROUP BY w.DEPOT_CODE"
+    },
+    {
+      "id": "hard_last_sale_date_per_shop",
+      "question": "Per ciascun negozio (codice negozio), qual è la data dell'ultima vendita in negozio registrata? Restituisci la data di calendario.",
+      "sql": "SELECT h.SHOP_CODE, MAX(c.CALENDAR_DATE) FROM TPCDS.SHOP_RECEIPT_LINES s JOIN TPCDS.SHOPS h ON h.SHOP_KEY = s.SHOP_KEY JOIN TPCDS.CALENDAR c ON c.DATE_KEY = s.SOLD_DATE_KEY GROUP BY h.SHOP_CODE"
+    },
+    {
+      "id": "expert_shop_clients_last_year_2001",
+      "question": "Quanti clienti hanno fatto il loro ultimo acquisto in negozio nel 2001, cioè hanno acquistato in negozio nel 2001 e mai dopo?",
+      "sql": "WITH last_year AS (SELECT s.CLIENT_KEY, MAX(c.YEAR) AS year FROM TPCDS.SHOP_RECEIPT_LINES s JOIN TPCDS.CALENDAR c ON c.DATE_KEY = s.SOLD_DATE_KEY WHERE s.CLIENT_KEY IS NOT NULL GROUP BY s.CLIENT_KEY) SELECT COUNT(*) FROM last_year WHERE year = 2001"
+    },
+    {
+      "id": "hard_top_category_per_shop_state_2001",
+      "question": "Per ciascuno stato in cui si trovano i negozi, quale categoria di prodotto ha avuto il maggior pagato netto delle vendite in negozio nel 2001, e quanto? Ignora i prodotti senza categoria.",
+      "sql": "SELECT state, category, paid FROM (SELECT h.STATE AS state, p.CATEGORY AS category, SUM(s.NET_PAID) AS paid, RANK() OVER (PARTITION BY h.STATE ORDER BY SUM(s.NET_PAID) DESC) AS rnk FROM TPCDS.SHOP_RECEIPT_LINES s JOIN TPCDS.SHOPS h ON h.SHOP_KEY = s.SHOP_KEY JOIN TPCDS.PRODUCTS p ON p.PRODUCT_KEY = s.PRODUCT_KEY JOIN TPCDS.CALENDAR c ON c.DATE_KEY = s.SOLD_DATE_KEY WHERE c.YEAR = 2001 AND p.CATEGORY IS NOT NULL GROUP BY h.STATE, p.CATEGORY) WHERE rnk = 1"
+    },
+    {
+      "id": "hard_best_online_month_per_year",
+      "question": "Per ciascun anno dal 1998 al 2002, in quale mese le vendite online (prezzo di vendita esteso) sono state più alte, e quanto? Ordina per anno.",
+      "sql": "SELECT year, month, total FROM (SELECT c.YEAR AS year, c.MONTH AS month, SUM(o.EXTENDED_SALES_PRICE) AS total, RANK() OVER (PARTITION BY c.YEAR ORDER BY SUM(o.EXTENDED_SALES_PRICE) DESC) AS rnk FROM TPCDS.ONLINE_ORDER_LINES o JOIN TPCDS.CALENDAR c ON c.DATE_KEY = o.SOLD_DATE_KEY WHERE c.YEAR BETWEEN 1998 AND 2002 GROUP BY c.YEAR, c.MONTH) WHERE rnk = 1 ORDER BY year",
+      "ordered": true
+    },
+    {
+      "id": "expert_top2_brands_per_category_catalog_2002",
+      "question": "Per ciascuna categoria di prodotto, quali sono i 2 marchi con il maggior ricavo delle vendite da catalogo (prezzo di vendita esteso) nel 2002, con il ricavo? Ignora i prodotti senza categoria o senza marchio.",
+      "sql": "SELECT category, brand, revenue FROM (SELECT p.CATEGORY AS category, p.BRAND AS brand, SUM(l.EXTENDED_SALES_PRICE) AS revenue, RANK() OVER (PARTITION BY p.CATEGORY ORDER BY SUM(l.EXTENDED_SALES_PRICE) DESC) AS rnk FROM TPCDS.CATALOG_ORDER_LINES l JOIN TPCDS.PRODUCTS p ON p.PRODUCT_KEY = l.PRODUCT_KEY JOIN TPCDS.CALENDAR c ON c.DATE_KEY = l.SOLD_DATE_KEY WHERE c.YEAR = 2002 AND p.CATEGORY IS NOT NULL AND p.BRAND IS NOT NULL GROUP BY p.CATEGORY, p.BRAND) WHERE rnk <= 2"
+    },
+    {
+      "id": "hard_top_client_per_shop_2002",
+      "question": "Per ciascun negozio (codice negozio), quale cliente (codice cliente) ha speso di più in quel negozio nel 2002 (pagato netto), e quanto?",
+      "sql": "SELECT shop_code, client_code, spent FROM (SELECT h.SHOP_CODE AS shop_code, k.CLIENT_CODE AS client_code, SUM(s.NET_PAID) AS spent, RANK() OVER (PARTITION BY h.SHOP_CODE ORDER BY SUM(s.NET_PAID) DESC) AS rnk FROM TPCDS.SHOP_RECEIPT_LINES s JOIN TPCDS.SHOPS h ON h.SHOP_KEY = s.SHOP_KEY JOIN TPCDS.CLIENTS k ON k.CLIENT_KEY = s.CLIENT_KEY JOIN TPCDS.CALENDAR c ON c.DATE_KEY = s.SOLD_DATE_KEY WHERE c.YEAR = 2002 GROUP BY h.SHOP_CODE, k.CLIENT_CODE) WHERE rnk = 1"
+    },
+    {
+      "id": "hard_busiest_hour_per_shift_online_2001",
+      "question": "Per ciascun turno della giornata, qual è l'ora con più righe di vendita online nel 2001, e quante righe?",
+      "sql": "SELECT shift, hour, lines FROM (SELECT t.SHIFT AS shift, t.HOUR AS hour, COUNT(*) AS lines, RANK() OVER (PARTITION BY t.SHIFT ORDER BY COUNT(*) DESC) AS rnk FROM TPCDS.ONLINE_ORDER_LINES o JOIN TPCDS.TIME_OF_DAY t ON t.TIME_KEY = o.SOLD_TIME_KEY JOIN TPCDS.CALENDAR c ON c.DATE_KEY = o.SOLD_DATE_KEY WHERE c.YEAR = 2001 GROUP BY t.SHIFT, t.HOUR) WHERE rnk = 1"
+    },
+    {
+      "id": "hard_most_returned_item_per_category_online",
+      "question": "Per ciascuna categoria di prodotto, quale articolo (codice articolo) ha il maggior importo restituito nei resi online, considerando tutti gli anni, e quanto? Ignora i prodotti senza categoria.",
+      "sql": "SELECT category, product_code, returned FROM (SELECT p.CATEGORY AS category, p.PRODUCT_CODE AS product_code, SUM(r.RETURN_AMOUNT) AS returned, RANK() OVER (PARTITION BY p.CATEGORY ORDER BY SUM(r.RETURN_AMOUNT) DESC NULLS LAST) AS rnk FROM TPCDS.ONLINE_RETURNS r JOIN TPCDS.PRODUCTS p ON p.PRODUCT_KEY = r.PRODUCT_KEY WHERE p.CATEGORY IS NOT NULL GROUP BY p.CATEGORY, p.PRODUCT_CODE) WHERE rnk = 1"
+    },
+    {
+      "id": "expert_catalog_margin_pct_by_category_2001",
+      "question": "Per ciascuna categoria di prodotto, qual è stato nel 2001 il margine percentuale delle vendite da catalogo, cioè (prezzo di vendita esteso meno costo all'ingrosso esteso) diviso il prezzo di vendita esteso, per 100? Ignora i prodotti senza categoria.",
+      "sql": "SELECT p.CATEGORY, 100 * (SUM(l.EXTENDED_SALES_PRICE) - SUM(l.EXTENDED_WHOLESALE_COST)) / SUM(l.EXTENDED_SALES_PRICE) AS margin_pct FROM TPCDS.CATALOG_ORDER_LINES l JOIN TPCDS.PRODUCTS p ON p.PRODUCT_KEY = l.PRODUCT_KEY JOIN TPCDS.CALENDAR c ON c.DATE_KEY = l.SOLD_DATE_KEY WHERE c.YEAR = 2001 AND p.CATEGORY IS NOT NULL GROUP BY p.CATEGORY"
+    },
+    {
+      "id": "expert_online_discount_pct_2002",
+      "question": "Qual è stato nel 2002 lo sconto delle vendite online in percentuale sul prezzo di listino, cioè la somma degli importi di sconto estesi divisa per la somma dei prezzi di listino estesi, per 100?",
+      "sql": "SELECT 100 * SUM(o.EXTENDED_DISCOUNT_AMOUNT) / SUM(o.EXTENDED_LIST_PRICE) FROM TPCDS.ONLINE_ORDER_LINES o JOIN TPCDS.CALENDAR c ON c.DATE_KEY = o.SOLD_DATE_KEY WHERE c.YEAR = 2002"
+    },
+    {
+      "id": "expert_returns_net_loss_by_channel_2002",
+      "question": "Qual è stata la perdita netta totale dei resi effettuati nel 2002 in ciascun canale: negozio, catalogo e online? Restituisci i tre totali come tre colonne di un'unica riga.",
+      "sql": "SELECT a.loss AS shop_loss, b.loss AS catalog_loss, o.loss AS online_loss FROM (SELECT SUM(r.NET_LOSS) AS loss FROM TPCDS.SHOP_RETURNS r JOIN TPCDS.CALENDAR c ON c.DATE_KEY = r.RETURNED_DATE_KEY WHERE c.YEAR = 2002) a CROSS JOIN (SELECT SUM(r.NET_LOSS) AS loss FROM TPCDS.CATALOG_ORDER_RETURNS r JOIN TPCDS.CALENDAR c ON c.DATE_KEY = r.RETURNED_DATE_KEY WHERE c.YEAR = 2002) b CROSS JOIN (SELECT SUM(r.NET_LOSS) AS loss FROM TPCDS.ONLINE_RETURNS r JOIN TPCDS.CALENDAR c ON c.DATE_KEY = r.RETURNED_DATE_KEY WHERE c.YEAR = 2002) o"
+    },
+    {
+      "id": "expert_shop_profit_per_employee_2001",
+      "question": "Per ciascun negozio (codice negozio), qual è stato nel 2001 l'utile netto delle vendite per dipendente, usando il numero di dipendenti della versione attuale del negozio (quella senza data di fine validità)?",
+      "sql": "WITH profit AS (SELECT h.SHOP_CODE, SUM(s.NET_PROFIT) AS profit FROM TPCDS.SHOP_RECEIPT_LINES s JOIN TPCDS.SHOPS h ON h.SHOP_KEY = s.SHOP_KEY JOIN TPCDS.CALENDAR c ON c.DATE_KEY = s.SOLD_DATE_KEY WHERE c.YEAR = 2001 GROUP BY h.SHOP_CODE) SELECT p.SHOP_CODE, p.profit / cur.NUMBER_EMPLOYEES AS profit_per_employee FROM profit p JOIN TPCDS.SHOPS cur ON cur.SHOP_CODE = p.SHOP_CODE AND cur.VALID_TO IS NULL"
+    },
+    {
+      "id": "expert_online_returned_share_2001",
+      "question": "Che percentuale del pagato netto delle vendite online del 2001 è stata poi restituita? Calcola l'importo restituito per quelle stesse righe (stesso numero d'ordine e stesso prodotto, reso in qualunque data) diviso il pagato netto delle righe vendute nel 2001, per 100.",
+      "sql": "SELECT 100 * SUM(NVL(r.RETURN_AMOUNT, 0)) / SUM(o.NET_PAID) FROM TPCDS.ONLINE_ORDER_LINES o JOIN TPCDS.CALENDAR c ON c.DATE_KEY = o.SOLD_DATE_KEY LEFT JOIN TPCDS.ONLINE_RETURNS r ON r.ORDER_NUMBER = o.ORDER_NUMBER AND r.PRODUCT_KEY = o.PRODUCT_KEY WHERE c.YEAR = 2001"
+    },
+    {
+      "id": "expert_units_per_catalog_order_2002",
+      "question": "Qual è stato nel 2002 il numero medio di unità per ordine da catalogo, cioè la media, sugli ordini, della somma delle quantità delle loro righe?",
+      "sql": "SELECT AVG(units) FROM (SELECT l.ORDER_NUMBER, SUM(l.QUANTITY) AS units FROM TPCDS.CATALOG_ORDER_LINES l JOIN TPCDS.CALENDAR c ON c.DATE_KEY = l.SOLD_DATE_KEY WHERE c.YEAR = 2002 GROUP BY l.ORDER_NUMBER)"
+    },
+    {
+      "id": "hard_online_ship_cost_by_delivery_type_2001",
+      "question": "Qual è stato il costo di spedizione esteso medio per riga delle vendite online del 2001 per ciascun tipo di modalità di spedizione?",
+      "sql": "SELECT m.TYPE, AVG(o.EXTENDED_SHIP_COST) FROM TPCDS.ONLINE_ORDER_LINES o JOIN TPCDS.DELIVERY_METHODS m ON m.DELIVERY_METHOD_KEY = o.DELIVERY_METHOD_KEY JOIN TPCDS.CALENDAR c ON c.DATE_KEY = o.SOLD_DATE_KEY WHERE c.YEAR = 2001 GROUP BY m.TYPE"
+    },
+    {
+      "id": "expert_shop_paid_change_by_shop_2002",
+      "question": "Per ciascun negozio (codice negozio), di quanto è cambiato il pagato netto delle vendite in negozio nel 2002 rispetto al 2001, come differenza tra il 2002 e il 2001?",
+      "sql": "SELECT h.SHOP_CODE, SUM(CASE WHEN c.YEAR = 2002 THEN s.NET_PAID ELSE 0 END) - SUM(CASE WHEN c.YEAR = 2001 THEN s.NET_PAID ELSE 0 END) AS change FROM TPCDS.SHOP_RECEIPT_LINES s JOIN TPCDS.SHOPS h ON h.SHOP_KEY = s.SHOP_KEY JOIN TPCDS.CALENDAR c ON c.DATE_KEY = s.SOLD_DATE_KEY WHERE c.YEAR IN (2001, 2002) GROUP BY h.SHOP_CODE"
+    },
+    {
+      "id": "hard_catalog_quarter_change_2002",
+      "question": "Per ciascun trimestre del 2002, qual è la variazione percentuale delle vendite da catalogo (prezzo di vendita esteso) rispetto allo stesso trimestre del 2001? Ordina per trimestre.",
+      "sql": "WITH q AS (SELECT c.YEAR AS year, c.QUARTER AS quarter, SUM(l.EXTENDED_SALES_PRICE) AS total FROM TPCDS.CATALOG_ORDER_LINES l JOIN TPCDS.CALENDAR c ON c.DATE_KEY = l.SOLD_DATE_KEY WHERE c.YEAR IN (2001, 2002) GROUP BY c.YEAR, c.QUARTER) SELECT a.quarter, 100 * (a.total - b.total) / b.total AS change_pct FROM q a JOIN q b ON b.quarter = a.quarter AND b.year = 2001 WHERE a.year = 2002 ORDER BY a.quarter",
+      "ordered": true
+    },
+    {
+      "id": "expert_shop_daily_paid_weekend_vs_weekday_2001",
+      "question": "Nel 2001, qual è stato il pagato netto medio giornaliero delle vendite in negozio nei giorni del fine settimana e nei giorni feriali? Dividi il totale di ciascun tipo di giorno per il numero di giorni di quel tipo nel calendario del 2001. Restituisci le due medie come due colonne di un'unica riga.",
+      "sql": "SELECT t.weekend_paid / (SELECT COUNT(*) FROM TPCDS.CALENDAR WHERE YEAR = 2001 AND WEEKEND = 'Y') AS weekend_avg, t.weekday_paid / (SELECT COUNT(*) FROM TPCDS.CALENDAR WHERE YEAR = 2001 AND WEEKEND = 'N') AS weekday_avg FROM (SELECT SUM(CASE WHEN c.WEEKEND = 'Y' THEN s.NET_PAID END) AS weekend_paid, SUM(CASE WHEN c.WEEKEND = 'N' THEN s.NET_PAID END) AS weekday_paid FROM TPCDS.SHOP_RECEIPT_LINES s JOIN TPCDS.CALENDAR c ON c.DATE_KEY = s.SOLD_DATE_KEY WHERE c.YEAR = 2001) t"
+    },
+    {
+      "id": "hard_online_holiday_paid_by_year",
+      "question": "Per ciascun anno dal 1998 al 2002, qual è stato il pagato netto delle vendite online nei giorni festivi? Ordina per anno.",
+      "sql": "SELECT c.YEAR, SUM(o.NET_PAID) FROM TPCDS.ONLINE_ORDER_LINES o JOIN TPCDS.CALENDAR c ON c.DATE_KEY = o.SOLD_DATE_KEY WHERE c.YEAR BETWEEN 1998 AND 2002 AND c.HOLIDAY = 'Y' GROUP BY c.YEAR ORDER BY c.YEAR",
+      "ordered": true
+    },
+    {
+      "id": "expert_shop_moving_avg_3m_2001",
+      "question": "Per ciascun mese del 2001, qual è la media mobile su 3 mesi del pagato netto mensile delle vendite in negozio, cioè la media del mese e dei due precedenti, considerando solo i mesi del 2001? Ordina per mese.",
+      "sql": "SELECT month, AVG(total) OVER (ORDER BY month ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS moving_avg FROM (SELECT c.MONTH AS month, SUM(s.NET_PAID) AS total FROM TPCDS.SHOP_RECEIPT_LINES s JOIN TPCDS.CALENDAR c ON c.DATE_KEY = s.SOLD_DATE_KEY WHERE c.YEAR = 2001 GROUP BY c.MONTH) ORDER BY month",
+      "ordered": true
+    },
+    {
+      "id": "expert_online_clients_spending_more_2002",
+      "question": "Tra i clienti che hanno acquistato online sia nel 2001 sia nel 2002 come clienti di fatturazione, quanti hanno speso (pagato netto) più nel 2002 che nel 2001?",
+      "sql": "WITH y AS (SELECT o.BILL_CLIENT_KEY, SUM(CASE WHEN c.YEAR = 2001 THEN o.NET_PAID END) AS paid_2001, SUM(CASE WHEN c.YEAR = 2002 THEN o.NET_PAID END) AS paid_2002, COUNT(CASE WHEN c.YEAR = 2001 THEN 1 END) AS lines_2001, COUNT(CASE WHEN c.YEAR = 2002 THEN 1 END) AS lines_2002 FROM TPCDS.ONLINE_ORDER_LINES o JOIN TPCDS.CALENDAR c ON c.DATE_KEY = o.SOLD_DATE_KEY WHERE c.YEAR IN (2001, 2002) AND o.BILL_CLIENT_KEY IS NOT NULL GROUP BY o.BILL_CLIENT_KEY) SELECT COUNT(*) FROM y WHERE lines_2001 > 0 AND lines_2002 > 0 AND paid_2002 > paid_2001"
+    },
+    {
+      "id": "expert_catalog_month_share_2001",
+      "question": "Per ciascun mese del 2001, che quota percentuale delle vendite da catalogo dell'anno (prezzo di vendita esteso) è stata fatta in quel mese? Ordina per mese.",
+      "sql": "SELECT c.MONTH, 100 * SUM(l.EXTENDED_SALES_PRICE) / SUM(SUM(l.EXTENDED_SALES_PRICE)) OVER () AS share_pct FROM TPCDS.CATALOG_ORDER_LINES l JOIN TPCDS.CALENDAR c ON c.DATE_KEY = l.SOLD_DATE_KEY WHERE c.YEAR = 2001 GROUP BY c.MONTH ORDER BY c.MONTH",
+      "ordered": true
+    },
+    {
+      "id": "hard_catalog_ship_delay_2001",
+      "question": "Qual è il numero medio di giorni tra la data di vendita e la data di spedizione delle righe di vendita da catalogo vendute nel 2001? Ignora le righe senza data di spedizione.",
+      "sql": "SELECT AVG(sh.CALENDAR_DATE - so.CALENDAR_DATE) FROM TPCDS.CATALOG_ORDER_LINES l JOIN TPCDS.CALENDAR so ON so.DATE_KEY = l.SOLD_DATE_KEY JOIN TPCDS.CALENDAR sh ON sh.DATE_KEY = l.SHIP_DATE_KEY WHERE so.YEAR = 2001"
+    },
+    {
+      "id": "hard_online_shipped_other_state_2002",
+      "question": "Quante righe di vendita online del 2002 sono state spedite a un indirizzo in uno stato diverso da quello dell'indirizzo di fatturazione? Ignora le righe senza uno dei due indirizzi o senza stato.",
+      "sql": "SELECT COUNT(*) FROM TPCDS.ONLINE_ORDER_LINES o JOIN TPCDS.CALENDAR c ON c.DATE_KEY = o.SOLD_DATE_KEY JOIN TPCDS.CLIENT_ADDRESSES b ON b.ADDRESS_KEY = o.BILL_ADDRESS_KEY JOIN TPCDS.CLIENT_ADDRESSES sa ON sa.ADDRESS_KEY = o.SHIP_ADDRESS_KEY WHERE c.YEAR = 2002 AND b.STATE IS NOT NULL AND sa.STATE IS NOT NULL AND b.STATE <> sa.STATE"
+    },
+    {
+      "id": "hard_shop_lines_client_other_state_2001",
+      "question": "Quante righe di vendita in negozio del 2001 sono di clienti il cui indirizzo attuale è in uno stato diverso da quello del negozio? Ignora le righe senza cliente, i clienti senza indirizzo attuale e gli indirizzi o i negozi senza stato.",
+      "sql": "SELECT COUNT(*) FROM TPCDS.SHOP_RECEIPT_LINES s JOIN TPCDS.CALENDAR c ON c.DATE_KEY = s.SOLD_DATE_KEY JOIN TPCDS.SHOPS h ON h.SHOP_KEY = s.SHOP_KEY JOIN TPCDS.CLIENTS k ON k.CLIENT_KEY = s.CLIENT_KEY JOIN TPCDS.CLIENT_ADDRESSES a ON a.ADDRESS_KEY = k.CURRENT_ADDRESS_KEY WHERE c.YEAR = 2001 AND a.STATE IS NOT NULL AND h.STATE IS NOT NULL AND a.STATE <> h.STATE"
+    },
+    {
+      "id": "hard_online_paid_by_income_range_2001",
+      "question": "Per ciascuna fascia di reddito (limite inferiore e limite superiore), qual è stato il pagato netto delle vendite online del 2001, secondo il profilo familiare di fatturazione della vendita? Ordina per limite inferiore.",
+      "sql": "SELECT r.LOWER_BOUND, r.UPPER_BOUND, SUM(o.NET_PAID) FROM TPCDS.ONLINE_ORDER_LINES o JOIN TPCDS.HOUSEHOLD_PROFILES h ON h.PROFILE_KEY = o.BILL_HOUSEHOLD_PROFILE_KEY JOIN TPCDS.INCOME_RANGES r ON r.INCOME_RANGE_KEY = h.INCOME_RANGE_KEY JOIN TPCDS.CALENDAR c ON c.DATE_KEY = o.SOLD_DATE_KEY WHERE c.YEAR = 2001 GROUP BY r.LOWER_BOUND, r.UPPER_BOUND ORDER BY r.LOWER_BOUND",
+      "ordered": true
+    },
+    {
+      "id": "hard_preferred_clients_share_shop_2002",
+      "question": "Che percentuale del pagato netto delle vendite in negozio del 2002 viene da clienti preferiti? Considera, anche nel totale, solo le righe con un cliente.",
+      "sql": "SELECT 100 * SUM(CASE WHEN k.PREFERRED_CLIENT_FLAG = 'Y' THEN s.NET_PAID END) / SUM(s.NET_PAID) FROM TPCDS.SHOP_RECEIPT_LINES s JOIN TPCDS.CLIENTS k ON k.CLIENT_KEY = s.CLIENT_KEY JOIN TPCDS.CALENDAR c ON c.DATE_KEY = s.SOLD_DATE_KEY WHERE c.YEAR = 2002"
+    },
+    {
+      "id": "hard_shop_paid_tv_campaigns_2001",
+      "question": "Qual è stato il pagato netto delle vendite in negozio del 2001 legate a campagne promozionali che usano il canale TV?",
+      "sql": "SELECT SUM(s.NET_PAID) FROM TPCDS.SHOP_RECEIPT_LINES s JOIN TPCDS.CAMPAIGNS m ON m.CAMPAIGN_KEY = s.CAMPAIGN_KEY JOIN TPCDS.CALENDAR c ON c.DATE_KEY = s.SOLD_DATE_KEY WHERE c.YEAR = 2001 AND m.CHANNEL_TV = 'Y'"
+    },
+    {
+      "id": "hard_products_not_sold_in_shops_2002",
+      "question": "Quante versioni di articolo (righe della tabella degli articoli) non sono mai state vendute in negozio nel 2002?",
+      "sql": "SELECT COUNT(*) FROM TPCDS.PRODUCTS p WHERE NOT EXISTS (SELECT 1 FROM TPCDS.SHOP_RECEIPT_LINES s JOIN TPCDS.CALENDAR c ON c.DATE_KEY = s.SOLD_DATE_KEY WHERE s.PRODUCT_KEY = p.PRODUCT_KEY AND c.YEAR = 2002)"
+    },
+    {
+      "id": "hard_online_paid_by_website_2002",
+      "question": "Qual è stato il pagato netto delle vendite online del 2002 per ciascun nome di sito web?",
+      "sql": "SELECT w.NAME, SUM(o.NET_PAID) FROM TPCDS.ONLINE_ORDER_LINES o JOIN TPCDS.WEBSITES w ON w.SITE_KEY = o.WEBSITE_KEY JOIN TPCDS.CALENDAR c ON c.DATE_KEY = o.SOLD_DATE_KEY WHERE c.YEAR = 2002 GROUP BY w.NAME"
+    },
+    {
+      "id": "hard_catalog_returns_by_call_center_2001",
+      "question": "Qual è stato l'importo restituito dei resi da catalogo effettuati nel 2001 per ciascun nome di call center?",
+      "sql": "SELECT cc.NAME, SUM(r.RETURN_AMOUNT) FROM TPCDS.CATALOG_ORDER_RETURNS r JOIN TPCDS.CONTACT_CENTERS cc ON cc.CONTACT_CENTER_KEY = r.CONTACT_CENTER_KEY JOIN TPCDS.CALENDAR c ON c.DATE_KEY = r.RETURNED_DATE_KEY WHERE c.YEAR = 2001 GROUP BY cc.NAME"
+    },
+    {
+      "id": "hard_shop_paid_by_birth_decade_2001",
+      "question": "Per ciascun decennio di nascita dei clienti (1920, 1930, ...), qual è stato il pagato netto delle vendite in negozio del 2001? Ignora le righe senza cliente e i clienti senza anno di nascita. Ordina per decennio.",
+      "sql": "SELECT FLOOR(k.BIRTH_YEAR / 10) * 10 AS decade, SUM(s.NET_PAID) FROM TPCDS.SHOP_RECEIPT_LINES s JOIN TPCDS.CLIENTS k ON k.CLIENT_KEY = s.CLIENT_KEY JOIN TPCDS.CALENDAR c ON c.DATE_KEY = s.SOLD_DATE_KEY WHERE c.YEAR = 2001 AND k.BIRTH_YEAR IS NOT NULL GROUP BY FLOOR(k.BIRTH_YEAR / 10) * 10 ORDER BY decade",
+      "ordered": true
+    },
+    {
+      "id": "hard_online_lines_by_meal_time_2001",
+      "question": "Quante righe di vendita online del 2001 ci sono per ciascuna fascia dei pasti dell'ora di vendita? Ignora le righe vendute fuori da una fascia dei pasti.",
+      "sql": "SELECT t.MEAL_TIME, COUNT(*) FROM TPCDS.ONLINE_ORDER_LINES o JOIN TPCDS.TIME_OF_DAY t ON t.TIME_KEY = o.SOLD_TIME_KEY JOIN TPCDS.CALENDAR c ON c.DATE_KEY = o.SOLD_DATE_KEY WHERE c.YEAR = 2001 AND t.MEAL_TIME IS NOT NULL GROUP BY t.MEAL_TIME"
+    },
+    {
+      "id": "expert_lines_per_shop_receipt_2002",
+      "question": "Qual è stato nel 2002 il numero medio di righe per scontrino nei negozi?",
+      "sql": "SELECT AVG(lines) FROM (SELECT s.TICKET_NUMBER, COUNT(*) AS lines FROM TPCDS.SHOP_RECEIPT_LINES s JOIN TPCDS.CALENDAR c ON c.DATE_KEY = s.SOLD_DATE_KEY WHERE c.YEAR = 2002 GROUP BY s.TICKET_NUMBER)"
+    },
+    {
+      "id": "hard_online_avg_paid_by_dependents_2001",
+      "question": "Per ciascun numero di persone a carico del profilo cliente di fatturazione, qual è stato il pagato netto medio per riga delle vendite online del 2001? Ordina per numero di persone a carico.",
+      "sql": "SELECT p.DEPENDENTS_COUNT, AVG(o.NET_PAID) FROM TPCDS.ONLINE_ORDER_LINES o JOIN TPCDS.CLIENT_PROFILES p ON p.PROFILE_KEY = o.BILL_CLIENT_PROFILE_KEY JOIN TPCDS.CALENDAR c ON c.DATE_KEY = o.SOLD_DATE_KEY WHERE c.YEAR = 2001 GROUP BY p.DEPENDENTS_COUNT ORDER BY p.DEPENDENTS_COUNT",
+      "ordered": true
+    },
+    {
+      "id": "expert_shop_returns_within_30_days_2001",
+      "question": "Delle righe di vendita in negozio vendute nel 2001 e poi rese, che percentuale è stata resa entro 30 giorni dalla data di vendita? Una riga resa è collegata alla vendita dallo stesso numero di scontrino e dallo stesso prodotto.",
+      "sql": "SELECT 100 * COUNT(CASE WHEN rd.CALENDAR_DATE - sd.CALENDAR_DATE <= 30 THEN 1 END) / COUNT(*) FROM TPCDS.SHOP_RECEIPT_LINES s JOIN TPCDS.CALENDAR sd ON sd.DATE_KEY = s.SOLD_DATE_KEY JOIN TPCDS.SHOP_RETURNS r ON r.TICKET_NUMBER = s.TICKET_NUMBER AND r.PRODUCT_KEY = s.PRODUCT_KEY JOIN TPCDS.CALENDAR rd ON rd.DATE_KEY = r.RETURNED_DATE_KEY WHERE sd.YEAR = 2001"
     }
   ]
 }

@@ -83,6 +83,15 @@ the TPC-DS schema with the tables and the columns renamed to business names (e.g
 how much the model relies on its prior knowledge of TPC-DS. Index TPCDS (`[index] schema_owner = "TPCDS"`,
 with its own `table_prefix` to keep the SH index) and pass the file to `t2sql eval`.
 
+`sql_cases_tpcds_biz_ita.json` has 80 cases. The last 40 (24 `hard_*`, 16 `expert_*`) exist
+only in Italian and target what the first 40 got wrong: the latest date of the inventory
+snapshots and the last event per entity, the first item per group, margins and ratios defined
+in the question, comparisons between periods (year over year, same quarter, moving average,
+weekend against weekdays), two roles of the same table (sold and ship date, bill and ship
+address), the current version of a store, income ranges, campaigns, and returns linked to
+their sales. The runs before 2026-12-18 had only the first 40 cases: compare them with the
+same 40 ids, not with the total.
+
 ## Reports
 
 `--report` saves the run as JSON, to compare runs (models, settings) later: the settings
