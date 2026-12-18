@@ -1,11 +1,15 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-12
+Date last modified: 2026-12-18
 License: MIT
 Description: Read schema metadata from the Oracle data dictionary.
 
 Everything is read with a few bulk queries (not one query per table) and the DDL is
 rebuilt from the dictionary, so there is no fragile text parsing of DBMS_METADATA output.
+
+Synonyms: a synonym of the owner that points to a table or view of another schema is
+indexed under the synonym name, with the columns, comments and keys of its target. So a
+"facade" schema made of synonyms (and views) gives one schema over several others.
 """
 
 from __future__ import annotations
@@ -13,6 +17,7 @@ from __future__ import annotations
 import logging
 import re
 from collections import defaultdict
+from dataclasses import dataclass
 
 import oracledb
 
@@ -27,6 +32,16 @@ SELECT table_name, 'N' FROM all_tables
    AND table_name NOT LIKE 'BIN$%' AND table_name NOT LIKE 'DR$%'
 UNION ALL
 SELECT view_name, 'Y' FROM all_views WHERE owner = :owner AND :include_views = 1
+"""
+
+# synonyms of the owner to a table or view that the reading user can see; synonyms over
+# a database link and synonyms of synonyms are not followed
+_SYNONYMS_SQL = """
+SELECT s.synonym_name, s.table_owner, s.table_name, o.object_type
+  FROM all_synonyms s
+  JOIN all_objects o ON o.owner = s.table_owner AND o.object_name = s.table_name
+ WHERE s.owner = :owner AND s.db_link IS NULL AND o.object_type IN ('TABLE', 'VIEW')
+ ORDER BY s.synonym_name
 """
 
 _COLUMNS_SQL = """
@@ -52,15 +67,16 @@ SELECT c.table_name, cc.column_name
  ORDER BY c.table_name, cc.position
 """
 
-# one row per column of each FK, with the matching referenced column
+# one row per column of each FK, with the matching referenced column (the referenced
+# table may be in another schema, e.g. when both tables are exposed by synonyms)
 _FOREIGN_KEYS_SQL = """
-SELECT c.constraint_name, c.table_name, cc.column_name, r.table_name, rc.column_name
+SELECT c.constraint_name, c.table_name, cc.column_name, r.owner, r.table_name, rc.column_name
   FROM all_constraints c
   JOIN all_cons_columns cc ON cc.owner = c.owner AND cc.constraint_name = c.constraint_name
   JOIN all_constraints r ON r.owner = c.r_owner AND r.constraint_name = c.r_constraint_name
   JOIN all_cons_columns rc ON rc.owner = r.owner AND rc.constraint_name = r.constraint_name
                           AND rc.position = cc.position
- WHERE c.owner = :owner AND c.constraint_type = 'R' AND r.owner = c.owner
+ WHERE c.owner = :owner AND c.constraint_type = 'R'
  ORDER BY c.constraint_name, cc.position
 """
 
@@ -103,8 +119,20 @@ def format_type(
     return data_type
 
 
+@dataclass(frozen=True)
+class _Source:
+    """Where the metadata of an indexed object is read from.
+
+    For a table or view of the owner it is the object itself; for a synonym, its target.
+    """
+
+    owner: str
+    name: str
+    is_view: bool
+
+
 class SchemaReader:
-    """Read the tables (and optionally the views) of one schema owner."""
+    """Read the tables, the synonyms and (optionally) the views of one schema owner."""
 
     def __init__(
         self,
@@ -121,7 +149,8 @@ class SchemaReader:
             owner: Schema owner to read.
             include: Regex: only tables whose name matches are read.
             exclude: Regex: tables whose name matches are skipped.
-            include_views: Read views too.
+            include_views: Read the views of the owner too (synonyms to views are
+                always read).
         """
         self.pool = pool
         self.owner = safe_identifier(owner)
@@ -139,7 +168,7 @@ class SchemaReader:
             objects = self._read_objects(cur)
             columns = self._read_columns(cur, objects)
             comments = self._read_table_comments(cur, objects)
-            primary_keys = self._read_primary_keys(cur)
+            primary_keys = self._read_primary_keys(cur, objects)
             foreign_keys = self._read_foreign_keys(cur, objects)
 
         tables = []
@@ -151,24 +180,26 @@ class SchemaReader:
                     comment=comments.get(name),
                     primary_key=tuple(primary_keys.get(name, [])),
                     foreign_keys=foreign_keys.get(name, []),
-                    is_view=objects[name],
+                    is_view=objects[name].is_view,
                 )
             )
-        log.info("Read %d tables from schema %s", len(tables), self.owner)
+        synonyms = sum(1 for source in objects.values() if source.owner != self.owner)
+        log.info("Read %d tables (%d synonyms) from schema %s", len(tables), synonyms, self.owner)
         return tables
 
     def existing_names(self) -> set[str]:
-        """List every table and view of the schema, ignoring the include/exclude filters.
+        """List every table, view and synonym of the schema, ignoring the filters.
 
         The indexer removes from the index only the tables that are no longer here, so a
         filtered run (e.g. --include) does not drop the tables it did not read.
 
         Returns:
-            The names of all the tables and views of the owner.
+            The names of all the tables, views and indexable synonyms of the owner.
         """
         with self.pool.acquire() as conn, conn.cursor() as cur:
             cur.execute(_OBJECTS_SQL, owner=self.owner, include_views=1)
-            return {name for name, _ in cur}
+            names = {name for name, _ in cur}
+            return names | set(self._read_synonyms(cur))
 
     def read_samples(self, table: TableInfo, n_rows: int = 3, max_chars: int = 40) -> list[tuple]:
         """Read a few rows of a table, used only to improve its summary.
@@ -219,98 +250,154 @@ class SchemaReader:
             return False
         return True
 
-    def _read_objects(self, cur: oracledb.Cursor) -> dict[str, bool]:
-        """Read the names of the selected tables (and views).
+    def _read_objects(self, cur: oracledb.Cursor) -> dict[str, _Source]:
+        """Read the selected tables, views and synonyms.
 
         Args:
             cur: An open cursor.
 
         Returns:
-            Table name -> True if it is a view.
+            Name in the index -> where its metadata is read.
         """
         cur.execute(_OBJECTS_SQL, owner=self.owner, include_views=int(self.include_views))
-        return {name: flag == "Y" for name, flag in cur if self._is_selected(name)}
+        objects = {name: _Source(self.owner, name, flag == "Y") for name, flag in cur}
+        objects.update(self._read_synonyms(cur))
+        return {name: source for name, source in objects.items() if self._is_selected(name)}
 
-    def _read_columns(self, cur: oracledb.Cursor, objects: dict) -> dict[str, list[Column]]:
-        """Read the columns (with comments) of the selected tables.
+    def _read_synonyms(self, cur: oracledb.Cursor) -> dict[str, _Source]:
+        """Read the synonyms of the owner that can be indexed, without duplicates.
+
+        A synonym to an object of the owner itself is skipped, because the object is
+        indexed directly; so is a second synonym to an object already exposed by another
+        synonym (the first in alphabetical order wins).
 
         Args:
             cur: An open cursor.
-            objects: The selected tables.
 
         Returns:
-            Table name -> columns in table order.
+            Synonym name -> its target.
         """
+        cur.execute(_SYNONYMS_SQL, owner=self.owner)
+        synonyms: dict[str, _Source] = {}
+        exposed: dict[tuple[str, str], str] = {}
+        for name, target_owner, target_name, object_type in cur:
+            target = (target_owner, target_name)
+            if target_owner == self.owner:
+                log.info("Synonym %s skipped: %s is in the same schema", name, target_name)
+            elif target in exposed:
+                log.info("Synonym %s skipped: same target as %s", name, exposed[target])
+            else:
+                exposed[target] = name
+                synonyms[name] = _Source(target_owner, target_name, object_type == "VIEW")
+        return synonyms
+
+    def _read_columns(
+        self, cur: oracledb.Cursor, objects: dict[str, _Source]
+    ) -> dict[str, list[Column]]:
+        """Read the columns (with comments) of the selected objects.
+
+        Args:
+            cur: An open cursor.
+            objects: The selected objects.
+
+        Returns:
+            Name in the index -> columns in table order.
+        """
+        names = _names_by_source(objects)
         columns: dict[str, list[Column]] = defaultdict(list)
-        cur.execute(_COLUMNS_SQL, owner=self.owner)
-        for row in cur:
-            table, column, dtype, dlen, clen, cused, precision, scale, nullable, comment = row
-            if table not in objects:
-                continue
-            columns[table].append(
-                Column(
-                    name=column,
-                    data_type=format_type(dtype, dlen, clen, cused, precision, scale),
-                    nullable=nullable == "Y",
-                    comment=comment,
-                )
-            )
+        for owner in _source_owners(objects):
+            cur.execute(_COLUMNS_SQL, owner=owner)
+            for row in cur:
+                table, column, dtype, dlen, clen, cused, precision, scale, nullable, comment = row
+                name = names.get((owner, table))
+                if name is not None:
+                    columns[name].append(
+                        _column(
+                            column, dtype, dlen, clen, cused, precision, scale, nullable, comment
+                        )
+                    )
         return columns
 
-    def _read_table_comments(self, cur: oracledb.Cursor, objects: dict) -> dict[str, str]:
+    def _read_table_comments(
+        self, cur: oracledb.Cursor, objects: dict[str, _Source]
+    ) -> dict[str, str]:
         """Read the table comments.
 
         Args:
             cur: An open cursor.
-            objects: The selected tables.
+            objects: The selected objects.
 
         Returns:
-            Table name -> comment.
+            Name in the index -> comment.
         """
-        cur.execute(_TABLE_COMMENTS_SQL, owner=self.owner)
-        return {table: comment for table, comment in cur if table in objects}
+        names = _names_by_source(objects)
+        comments: dict[str, str] = {}
+        for owner in _source_owners(objects):
+            cur.execute(_TABLE_COMMENTS_SQL, owner=owner)
+            for table, comment in cur:
+                name = names.get((owner, table))
+                if name is not None:
+                    comments[name] = comment
+        return comments
 
-    def _read_primary_keys(self, cur: oracledb.Cursor) -> dict[str, list[str]]:
-        """Read the primary key columns.
+    def _read_primary_keys(
+        self, cur: oracledb.Cursor, objects: dict[str, _Source]
+    ) -> dict[str, list[str]]:
+        """Read the primary key columns (declared view constraints included).
 
         Args:
             cur: An open cursor.
+            objects: The selected objects.
 
         Returns:
-            Table name -> primary key columns in key order.
+            Name in the index -> primary key columns in key order.
         """
+        names = _names_by_source(objects)
         primary_keys: dict[str, list[str]] = defaultdict(list)
-        cur.execute(_PRIMARY_KEYS_SQL, owner=self.owner)
-        for table, column in cur:
-            primary_keys[table].append(column)
+        for owner in _source_owners(objects):
+            cur.execute(_PRIMARY_KEYS_SQL, owner=owner)
+            for table, column in cur:
+                name = names.get((owner, table))
+                if name is not None:
+                    primary_keys[name].append(column)
         return primary_keys
 
     def _read_foreign_keys(
-        self, cur: oracledb.Cursor, objects: dict
+        self, cur: oracledb.Cursor, objects: dict[str, _Source]
     ) -> dict[str, list[ForeignKey]]:
-        """Read the foreign keys between selected tables.
+        """Read the foreign keys between selected objects.
+
+        A foreign key between two targets becomes a foreign key between the names in the
+        index (e.g. between two synonyms); one to an object that is not selected is dropped.
 
         Args:
             cur: An open cursor.
-            objects: The selected tables.
+            objects: The selected objects.
 
         Returns:
-            Table name -> its foreign keys.
+            Name in the index -> its foreign keys.
         """
-        # the query returns one row per FK column: group the rows by constraint name
-        by_constraint: dict[str, dict] = {}
-        cur.execute(_FOREIGN_KEYS_SQL, owner=self.owner)
-        for constraint, table, column, ref_table, ref_column in cur:
-            fk = by_constraint.setdefault(
-                constraint,
-                {"table": table, "ref_table": ref_table, "columns": [], "ref_columns": []},
-            )
-            fk["columns"].append(column)
-            fk["ref_columns"].append(ref_column)
+        names = _names_by_source(objects)
+        # the query returns one row per FK column: group the rows by constraint
+        by_constraint: dict[tuple[str, str], dict] = {}
+        for owner in _source_owners(objects):
+            cur.execute(_FOREIGN_KEYS_SQL, owner=owner)
+            for constraint, table, column, ref_owner, ref_table, ref_column in cur:
+                fk = by_constraint.setdefault(
+                    (owner, constraint),
+                    {
+                        "table": names.get((owner, table)),
+                        "ref_table": names.get((ref_owner, ref_table)),
+                        "columns": [],
+                        "ref_columns": [],
+                    },
+                )
+                fk["columns"].append(column)
+                fk["ref_columns"].append(ref_column)
 
         foreign_keys: dict[str, list[ForeignKey]] = defaultdict(list)
         for fk in by_constraint.values():
-            if fk["table"] in objects and fk["ref_table"] in objects:
+            if fk["table"] is not None and fk["ref_table"] is not None:
                 foreign_keys[fk["table"]].append(
                     ForeignKey(
                         from_table=fk["table"],
@@ -320,6 +407,65 @@ class SchemaReader:
                     )
                 )
         return foreign_keys
+
+
+def _names_by_source(objects: dict[str, _Source]) -> dict[tuple[str, str], str]:
+    """Map each source object back to its name in the index.
+
+    Args:
+        objects: Name in the index -> source.
+
+    Returns:
+        (source owner, source name) -> name in the index.
+    """
+    return {(source.owner, source.name): name for name, source in objects.items()}
+
+
+def _source_owners(objects: dict[str, _Source]) -> list[str]:
+    """List the schemas the metadata must be read from.
+
+    Args:
+        objects: Name in the index -> source.
+
+    Returns:
+        The owners of the sources, sorted.
+    """
+    return sorted({source.owner for source in objects.values()})
+
+
+def _column(
+    name: str,
+    data_type: str,
+    data_length: int | None,
+    char_length: int | None,
+    char_used: str | None,
+    precision: int | None,
+    scale: int | None,
+    nullable: str,
+    comment: str | None,
+) -> Column:
+    """Build a column from a row of ALL_TAB_COLUMNS.
+
+    Args:
+        name: Column name.
+        data_type: DATA_TYPE.
+        data_length: DATA_LENGTH.
+        char_length: CHAR_LENGTH.
+        char_used: CHAR_USED.
+        precision: DATA_PRECISION.
+        scale: DATA_SCALE.
+        nullable: "Y" or "N".
+        comment: Column comment.
+
+    Returns:
+        The column.
+    """
+    return Column(
+        name=name,
+        data_type=format_type(data_type, data_length, char_length, char_used, precision, scale),
+        nullable=nullable == "Y",
+        comment=comment,
+    )
 
 
 def _quote(identifier: str) -> str:

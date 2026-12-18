@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-12
+Date last modified: 2026-12-18
 License: MIT
 Description: The t2sql command line: preflight, init-store, index, load-examples, schema, sql, eval.
 
@@ -75,7 +75,9 @@ def build_parser() -> argparse.ArgumentParser:
     index.add_argument("--relations", type=Path, help="JSON file with logical relations")
     index.add_argument("--include", help="regex: only tables matching")
     index.add_argument("--exclude", help="regex: skip tables matching")
-    index.add_argument("--views", action="store_true", help="index views too")
+    index.add_argument(
+        "--views", action="store_true", help="index views too (default: [index] views)"
+    )
     index.add_argument(
         "--samples",
         action="store_true",

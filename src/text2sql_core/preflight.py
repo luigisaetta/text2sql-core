@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-16
+Date last modified: 2026-12-18
 License: MIT
 Description: Preflight checks: verify the configuration, the databases and the models, one by one.
 
@@ -532,13 +532,13 @@ def check_data_db(report: Report, connection: oracledb.Connection, settings: Set
     with connection.cursor() as cursor:
         cursor.execute(
             "SELECT COUNT(*) FROM all_objects"
-            " WHERE owner = :owner AND object_type IN ('TABLE', 'VIEW')",
+            " WHERE owner = :owner AND object_type IN ('TABLE', 'VIEW', 'SYNONYM')",
             owner=owner,
         )
         (count,) = cursor.fetchone()
     name = f"data DB: tables of {owner}"
     if count:
-        report.add(PASS, name, f"{count} tables and views visible")
+        report.add(PASS, name, f"{count} tables, views and synonyms visible")
     else:
         report.add(FAIL, name, "none visible: check [index] schema_owner and the grants")
     check_read_only(report, connection, settings)

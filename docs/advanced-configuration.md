@@ -21,12 +21,45 @@ What improves accuracy most, roughly in order:
 | `--hints FILE` | business knowledge on the tables, see [Hints](#hints) |
 | `--relations FILE` | joins that are not FK constraints, see [Logical relations](#logical-relations) |
 | `--include` / `--exclude REGEX` | index only some tables; the others stay in the index |
-| `--views` | index the views too |
+| `--views` | index the views too, for this run (to always index them: `[index] views = true`) |
 | `--samples` | send a few truncated rows to the LLM to improve the summaries (never stored, never in SQL prompts) |
 | `--force` | index every table again, changed or not |
 
 A run with `--include` / `--exclude` (or without `--views`) updates only the tables it reads.
 On a large schema, start with `--include` on a subset: indexing calls the LLM once per table.
+
+### Views and synonyms: one schema over several
+
+The index reads one schema, `[index] schema_owner`. To query tables of several schemas,
+build a **facade schema** that exposes them with synonyms and views, and index it:
+
+```sql
+-- in the facade schema (e.g. ANALYTICS)
+CREATE SYNONYM sales FOR sh.sales;
+CREATE SYNONYM store FOR tpcds.store;
+CREATE VIEW top_customers AS SELECT ... FROM sh.customers ...;
+```
+
+- **Synonyms** are always indexed, under the synonym name, with the columns, comments,
+  primary key and foreign keys of their target. A foreign key between two targets becomes
+  a relation between the two synonyms, also when the targets are in different schemas. The
+  generated SQL uses the facade names only (`FROM ANALYTICS.SALES`).
+- Synonyms that are **not indexed**: those to an object of the facade schema itself (the
+  object is indexed directly), a second synonym to a target already exposed by another one
+  (the first in alphabetical order wins), synonyms over a database link, synonyms of
+  synonyms, and synonyms whose target the data DB user cannot see.
+- **Views** of the facade schema are indexed with `[index] views = true` (or `--views`).
+  A view has no primary or foreign key, unless view constraints are declared
+  (`ALTER VIEW ... ADD CONSTRAINT ... RELY DISABLE NOVALIDATE`): otherwise give its joins as
+  [logical relations](#logical-relations).
+
+The data DB user needs `SELECT` on the targets of the synonyms (a synonym grants nothing),
+and the facade owner needs the grants `WITH GRANT OPTION` to let others read its views.
+
+Views are off by default because in a schema that has both a table and a view over it
+(e.g. `SALES` and `V_SALES`), the search finds both: they take two places among the
+candidates and the LLM has to choose between two almost equal objects. With views, index a
+schema where each object appears once, such as a facade.
 
 `t2sql index` prints each step and, for the longest one (LLM summary and embedding of each
 table), a line per table with an estimate of the time left:

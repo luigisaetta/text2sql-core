@@ -227,7 +227,7 @@ KNOWN_KEYS = {
     "provider": {"name", "auth", "region", "profile"},
     "llm": {"model", "temperature", "max_output_tokens"},
     "embeddings": {"model", "batch_size"},
-    "index": {"schema_owner", "table_prefix"},
+    "index": {"schema_owner", "table_prefix", "views"},
     "retrieval": set(RetrievalConfig.__dataclass_fields__),
     "generation": set(GenerationConfig.__dataclass_fields__),
     "evaluation": set(EvaluationConfig.__dataclass_fields__),
@@ -262,6 +262,8 @@ class Settings:
     llm: LLMSettings
     embeddings: EmbeddingSettings
     table_prefix: str = "T2S_"
+    # index the views of schema_owner too (t2sql index --views forces it for one run)
+    index_views: bool = False
     retrieval: RetrievalConfig = field(default_factory=RetrievalConfig)
     generation: GenerationConfig = field(default_factory=GenerationConfig)
     evaluation: EvaluationConfig = field(default_factory=EvaluationConfig)
@@ -336,6 +338,9 @@ def settings_from_dict(data: dict, environment: dict[str, str | None]) -> Settin
     index_section = data.get("index", {})
     schema_owner = _text(index_section.get("schema_owner")) or data_db.user
     table_prefix = _text(index_section.get("table_prefix")) or "T2S_"
+    index_views = index_section.get("views", False)
+    if not isinstance(index_views, bool):
+        raise ValueError("[index] views must be true or false")
     return Settings(
         data_db=data_db,
         store_db=store_db,
@@ -344,6 +349,7 @@ def settings_from_dict(data: dict, environment: dict[str, str | None]) -> Settin
         llm=models.llm,
         embeddings=models.embeddings,
         table_prefix=safe_identifier(table_prefix),
+        index_views=index_views,
         retrieval=RetrievalConfig(**data.get("retrieval", {})),
         generation=GenerationConfig(**data.get("generation", {})),
         evaluation=EvaluationConfig(**data.get("evaluation", {})),

@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-17
+Date last modified: 2026-12-18
 License: MIT
 Description: Tests for config.toml + .env loading and identifier validation.
 """
@@ -130,6 +130,18 @@ def test_schema_owner_from_config():
     data = _repo_config()
     data["index"]["schema_owner"] = "sales"
     assert settings_from_dict(data, ENVIRONMENT).schema_owner == "SALES"
+
+
+def test_index_views_from_config():
+    """[index] views defaults to false and must be a boolean."""
+    data = _repo_config()
+    data["index"].pop("views", None)
+    assert settings_from_dict(data, ENVIRONMENT).index_views is False
+    data["index"]["views"] = True
+    assert settings_from_dict(data, ENVIRONMENT).index_views is True
+    data["index"]["views"] = "yes"
+    with pytest.raises(ValueError, match="views"):
+        settings_from_dict(data, ENVIRONMENT)
 
 
 def test_missing_values_are_reported_clearly():

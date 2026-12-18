@@ -175,7 +175,9 @@ documentation. Changing the embedding model requires re-indexing
 ([how](advanced-configuration.md#changing-the-embedding-model)).
 
 Optional: `[index] schema_owner` if the tables to index are not owned by the reader
-user; `[evaluation]` for the test battery (cases file, row limit, timeout, rounding);
+user, and `[index] views = true` to index its views too (synonyms are always indexed: see
+[views and synonyms](advanced-configuration.md#views-and-synonyms-one-schema-over-several));
+`[evaluation]` for the test battery (cases file, row limit, timeout, rounding);
 `[pool]` for the size of the DB connection pools (default 1 to 4).
 Unknown keys are rejected, so typos are reported. Every key is commented in the file, and
 [docs/advanced-configuration.md](advanced-configuration.md) explains them.
@@ -223,7 +225,7 @@ uv run t2sql init-store
 # 2. index the schema: one LLM summary + one embedding per table, with the progress
 #    of each table. The first run processes every table; later runs only the changed ones.
 uv run t2sql index
-#    useful options: --include/--exclude REGEX, --views,
+#    useful options: --include/--exclude REGEX, --views (or [index] views = true),
 #    --hints examples/hints.json, --relations examples/relations.json
 
 # 3. optional: few-shot examples (question -> correct SQL), format as in

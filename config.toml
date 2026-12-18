@@ -43,6 +43,9 @@ batch_size = 64
 schema_owner = "SH"
 # Prefix of the index tables: <prefix>SCHEMA_INDEX, <prefix>EXAMPLES.
 table_prefix = "T2S_"
+# Index the views of schema_owner too (`t2sql index --views` forces it for one run).
+# Synonyms to tables and views of other schemas are always indexed.
+views = false
 
 [retrieval]
 # Hits read from each search.

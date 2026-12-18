@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-17
+Date last modified: 2026-12-18
 License: MIT
 Description: Tests of Text2SQL: build() wiring, from_config, delegation, closing (no DB).
 """
@@ -166,6 +166,23 @@ def test_index_uses_the_configured_owner(monkeypatch):
     assert report == "report"
     assert reader.calls == [((t2sql.data_pool, "SALES", "^S", None, False), {})]
     assert indexer.run.calls == [((None, None), {"force": True, "progress": print})]
+
+
+def test_index_reads_views_from_config_or_flag(monkeypatch):
+    """[index] views = true reads the views; views=True forces them for one run."""
+    monkeypatch.setattr(factory, "create_pool", FakePool)
+    reader = Recorder("reader")
+    indexer = Recorder()
+    indexer.run = Recorder("report")
+    monkeypatch.setattr(factory, "SchemaReader", reader)
+    monkeypatch.setattr(factory, "SchemaIndexer", lambda *args: indexer)
+
+    t2sql = factory.build(replace(_settings(), index_views=True))
+    t2sql.index()
+    t2sql = factory.build(_settings())
+    t2sql.index(views=True)
+
+    assert [call[0][4] for call in reader.calls] == [True, True]
 
 
 def test_make_embedder_picks_the_implementation(monkeypatch):

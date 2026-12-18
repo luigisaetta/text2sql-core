@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-17
+Date last modified: 2026-12-18
 License: MIT
 Description: Text2SQL, the entry point of the library: retrieve the schema, generate SQL, index.
 
@@ -117,7 +117,7 @@ class Text2SQL:
         Args:
             include: Regex: only tables whose name matches are indexed.
             exclude: Regex: tables whose name matches are skipped.
-            views: Index views too.
+            views: Index views too, even if [index] views is false.
             samples: Send a few sample rows to the LLM to improve the summaries.
             hints: Table name -> business hints (see indexer.load_hints).
             relations: Logical relations (see indexer.load_relations).
@@ -127,7 +127,9 @@ class Text2SQL:
         Returns:
             What the run did, with its LLM tokens.
         """
-        indexer = self.indexer(self.settings.schema_owner, include, exclude, views, samples)
+        include_views = views or self.settings.index_views
+        owner = self.settings.schema_owner
+        indexer = self.indexer(owner, include, exclude, include_views, samples)
         return indexer.run(hints, relations, force=force, progress=progress)
 
     def indexer(
