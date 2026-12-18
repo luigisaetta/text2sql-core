@@ -83,14 +83,18 @@ the TPC-DS schema with the tables and the columns renamed to business names (e.g
 how much the model relies on its prior knowledge of TPC-DS. Index TPCDS (`[index] schema_owner = "TPCDS"`,
 with its own `table_prefix` to keep the SH index) and pass the file to `t2sql eval`.
 
-`sql_cases_tpcds_biz_ita.json` has 80 cases. The last 40 (24 `hard_*`, 16 `expert_*`) exist
-only in Italian and target what the first 40 got wrong: the latest date of the inventory
+`sql_cases_tpcds_biz_ita.json` and `sql_cases_tpcds_biz.json` have the same 80 cases (same
+ids and SQL), with the questions in Italian and in English. The first 20 are the cases of
+`sql_cases_tpcds.json`; 20 more (`medium_*`, `hard_*`, `expert_*`) add business concepts
+defined in the question, shares, cohorts and running totals. The last 40 (24 `hard_*`, 16
+`expert_*`) target what the first 40 got wrong: the latest date of the inventory
 snapshots and the last event per entity, the first item per group, margins and ratios defined
 in the question, comparisons between periods (year over year, same quarter, moving average,
 weekend against weekdays), two roles of the same table (sold and ship date, bill and ship
 address), the current version of a store, income ranges, campaigns, and returns linked to
-their sales. The runs before 2026-12-18 had only the first 40 cases: compare them with the
-same 40 ids, not with the total.
+their sales. The runs before 2026-12-18 had only the first 40 cases in Italian and the first
+20 in English: compare them with the same ids, not with the total. The files with the
+original TPC-DS names (`sql_cases_tpcds.json`, `sql_cases_tpcds_ita.json`) keep their 20 cases.
 
 ## Reports
 

@@ -1,6 +1,6 @@
 {
   "schema_owner": "TPCDS",
-  "description": "SQL test battery for the TPC-DS schema (scale factor 1) with the tables and the columns renamed to business names, questions in Italian: 80 cases, the first 30 as for SH. The first 20 are the cases of sql_cases_tpcds_ita.json (10 easy, 10 hard); 20 more exist only here: 5 medium (medium_*) and 5 hard (hard_*: three channels together, ratios of two aggregates, INTERSECT, LAG, comparison with an average) and 10 expert (expert_*: business concepts defined in the question, year-over-year growth, shares, cohorts, running totals, sales net of returns). Each expected query selects only the columns the question asks for: the generated query may add more. Two return reasons share the description 'reason 31': the reason cases group by reason, not by description. The last 40 cases (24 hard_*, 16 expert_*) exist only in Italian and target what the first run got wrong: the latest date of the inventory snapshots and the last event per entity, the first item per group, margins and ratios defined in the question, comparisons between periods (year over year, same quarter, moving averages, weekend against weekdays), two roles of the same table (sold and ship date, bill and ship address), the current version of a store, income ranges, campaigns and returns linked to their sales.",
+  "description": "SQL test battery for the TPC-DS schema (scale factor 1) with the tables and the columns renamed to business names, questions in Italian: 80 cases, the same ids and SQL as sql_cases_tpcds_biz.json (English). The first 20 are the cases of sql_cases_tpcds_ita.json (10 easy, 10 hard); then 5 medium (medium_*) and 5 hard (hard_*: three channels together, ratios of two aggregates, INTERSECT, LAG, comparison with an average) and 10 expert (expert_*: business concepts defined in the question, year-over-year growth, shares, cohorts, running totals, sales net of returns). Each expected query selects only the columns the question asks for: the generated query may add more. Two return reasons share the description 'reason 31': the reason cases group by reason, not by description. The last 40 cases (24 hard_*, 16 expert_*) target what the first run got wrong: the latest date of the inventory snapshots and the last event per entity, the first item per group, margins and ratios defined in the question, comparisons between periods (year over year, same quarter, moving averages, weekend against weekdays), two roles of the same table (sold and ship date, bill and ship address), the current version of a store, income ranges, campaigns and returns linked to their sales.",
   "cases": [
     {
       "id": "count_customers",
@@ -409,7 +409,7 @@
     },
     {
       "id": "expert_lines_per_shop_receipt_2002",
-      "question": "Qual è stato nel 2002 il numero medio di righe per scontrino nei negozi?",
+      "question": "Qual è stato nel 2002 il numero medio di righe per scontrino nei negozi? Uno scontrino è identificato solo dal suo numero di scontrino.",
       "sql": "SELECT AVG(lines) FROM (SELECT s.TICKET_NUMBER, COUNT(*) AS lines FROM TPCDS.SHOP_RECEIPT_LINES s JOIN TPCDS.CALENDAR c ON c.DATE_KEY = s.SOLD_DATE_KEY WHERE c.YEAR = 2002 GROUP BY s.TICKET_NUMBER)"
     },
     {
