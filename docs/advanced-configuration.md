@@ -152,7 +152,7 @@ not replace them.
 | `text_search` | false | optional keyword search (Oracle Text) |
 | `candidates` | 12 | tables shown to the reranker, from the search |
 | `expand_references` | true | add the tables referenced by the candidates' foreign keys |
-| `max_expanded` | 4 | at most this many tables added by `expand_references` |
+| `max_expanded` | 4 | at most this many tables added by `expand_references`, the most similar to the question |
 | `max_tables` | 6 | tables selected |
 | `rerank` | true | LLM rerank on/off |
 | `join_paths`, `max_hops` | true, 2 | bridge-table completion |
@@ -195,8 +195,11 @@ cannot help, because it adds only the bridge tables between two selected tables,
 lookup table is a leaf of the FK graph.
 
 `expand_references` adds the tables referenced by the foreign keys of the candidates (the
-"parents", never the tables that reference a candidate, which can be many), starting from
-the best ranked, before the rerank. What it costs:
+"parents", never the tables that reference a candidate, which can be many), before the
+rerank. A fact table can reference more dimensions than `max_expanded` (e.g. 17 foreign
+keys): the referenced tables are ranked by the similarity of their summary to the question
+(the question embedding is already computed, one more query on the index) and the best
+`max_expanded` are kept. What it costs:
 
 - **Rerank prompt:** one line per added table (its summary), about 100 to 150 tokens each,
   so at most `max_expanded` lines more. The other LLM calls do not change.

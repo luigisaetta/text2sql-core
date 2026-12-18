@@ -50,6 +50,12 @@ class SchemaStore(Protocol):
         """Return up to k tables matching the question keywords, as (name, score)."""
         ...
 
+    def similarities(
+        self, owner: str, embedding: list[float], names: list[str]
+    ) -> dict[str, float]:
+        """Return name -> similarity to the embedding for the given indexed tables."""
+        ...
+
     def get_tables(self, owner: str, names: list[str]) -> dict[str, IndexedTable]:
         """Return the indexed tables with the given names."""
         ...
@@ -291,6 +297,32 @@ class OracleSchemaStore:
             log.warning("Keyword search failed, using vector search only: %s", e)
             return []
 
+    def similarities(
+        self, owner: str, embedding: list[float], names: list[str]
+    ) -> dict[str, float]:
+        """Compute the similarity of the question to some indexed tables.
+
+        Used to rank the tables referenced by the candidates, which the search may have
+        ranked beyond k_search.
+
+        Args:
+            owner: Schema owner.
+            embedding: The question embedding.
+            names: Table names.
+
+        Returns:
+            Table name -> cosine similarity (names not in the index are missing).
+        """
+        if not names:
+            return {}
+        binds, placeholders = _name_binds(names)
+        sql = f"""
+            SELECT table_name, VECTOR_DISTANCE(embedding, :v, COSINE) FROM {self.index_table}
+             WHERE schema_owner = :o AND table_name IN ({placeholders})"""
+        with self.pool.acquire() as conn, conn.cursor() as cur:
+            cur.execute(sql, v=to_vector(embedding), o=owner, **binds)
+            return {name: 1.0 - distance for name, distance in cur}
+
     def get_tables(self, owner: str, names: list[str]) -> dict[str, IndexedTable]:
         """Load indexed tables by name.
 
@@ -303,8 +335,7 @@ class OracleSchemaStore:
         """
         if not names:
             return {}
-        binds = {f"n{i}": name for i, name in enumerate(names)}
-        placeholders = ", ".join(f":{bind}" for bind in binds)
+        binds, placeholders = _name_binds(names)
         sql = f"""
             SELECT table_name, ddl, summary, fk_json FROM {self.index_table}
              WHERE schema_owner = :o AND table_name IN ({placeholders})"""
@@ -376,6 +407,20 @@ class OracleSchemaStore:
         except oracledb.DatabaseError as e:
             log.warning("Few-shot examples not available: %s", e)
             return []
+
+
+def _name_binds(names: list[str]) -> tuple[dict[str, str], str]:
+    """Build the bind variables of an IN list of table names.
+
+    Args:
+        names: Table names.
+
+    Returns:
+        (bind name -> table name, the placeholders to put in IN (...)).
+    """
+    binds = {f"n{i}": name for i, name in enumerate(names)}
+    placeholders = ", ".join(f":{bind}" for bind in binds)
+    return binds, placeholders
 
 
 def _create_if_missing(cur: oracledb.Cursor, ddl: str) -> None:

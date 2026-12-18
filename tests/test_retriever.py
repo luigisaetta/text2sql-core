@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-12
+Date last modified: 2026-12-18
 License: MIT
 Description: Tests for schema retrieval, rank fusion, references, rerank and join paths.
 """
@@ -14,6 +14,7 @@ from text2sql_core.retriever import (
     expand_with_references,
     parse_rerank,
     reciprocal_rank_fusion,
+    referenced_names,
     shortest_path,
 )
 
@@ -156,16 +157,60 @@ def test_text_search_used_when_enabled(sales_schema):
 
 
 def test_expand_with_references_adds_only_referenced_tables(sales_schema):
-    """Referenced tables are added, best candidates first, within the cap; children never."""
+    """Referenced tables are added within the cap; children never."""
     store = _indexed_store(sales_schema)
     tables = store.get_tables("SALES", ["ORDER_ITEMS", "ORDERS", "CUSTOMERS", "PRODUCTS"])
+    similarity = {"ORDERS": 0.5, "PRODUCTS": 0.5, "CUSTOMERS": 0.5}
 
-    assert expand_with_references(["ORDER_ITEMS"], tables, 4) == ["ORDERS", "PRODUCTS"]
-    assert expand_with_references(["ORDER_ITEMS"], tables, 1) == ["ORDERS"]
-    assert expand_with_references(["ORDER_ITEMS", "PRODUCTS"], tables, 4) == ["ORDERS"]
+    assert expand_with_references(["ORDER_ITEMS"], tables, 4, similarity) == [
+        "ORDERS",
+        "PRODUCTS",
+    ]
+    assert expand_with_references(["ORDER_ITEMS", "PRODUCTS"], tables, 4, similarity) == ["ORDERS"]
     # CUSTOMERS references nothing: the ORDERS that reference it are not added
-    assert expand_with_references(["CUSTOMERS"], tables, 4) == []
-    assert expand_with_references(["ORDER_ITEMS"], tables, 0) == []
+    assert expand_with_references(["CUSTOMERS"], tables, 4, similarity) == []
+    assert expand_with_references(["ORDER_ITEMS"], tables, 0, similarity) == []
+
+
+def test_expand_with_references_keeps_the_most_similar(sales_schema):
+    """Over the cap, the referenced tables most similar to the question win, not the first
+    in alphabetical order."""
+    store = _indexed_store(sales_schema)
+    tables = store.get_tables("SALES", ["ORDER_ITEMS"])
+
+    similarity = {"ORDERS": 0.2, "PRODUCTS": 0.7}
+    assert expand_with_references(["ORDER_ITEMS"], tables, 1, similarity) == ["PRODUCTS"]
+    assert expand_with_references(["ORDER_ITEMS"], tables, 4, similarity) == [
+        "PRODUCTS",
+        "ORDERS",
+    ]
+    # a referenced table with no similarity is not in the index: skipped
+    assert expand_with_references(["ORDER_ITEMS"], tables, 4, {"ORDERS": 0.2}) == ["ORDERS"]
+
+
+def test_referenced_names_excludes_candidates(sales_schema):
+    """The referenced tables, sorted, without the candidates themselves."""
+    store = _indexed_store(sales_schema)
+    tables = store.get_tables("SALES", ["ORDER_ITEMS", "ORDERS"])
+
+    assert referenced_names(["ORDER_ITEMS"], tables) == ["ORDERS", "PRODUCTS"]
+    assert referenced_names(["ORDER_ITEMS", "ORDERS"], tables) == ["CUSTOMERS", "PRODUCTS"]
+
+
+def test_retriever_adds_the_reference_most_similar_to_the_question(sales_schema):
+    """With room for one table, the expansion picks the parent the question is about."""
+    store = _indexed_store(sales_schema)
+    config = RetrievalConfig(
+        k_search=1, candidates=1, join_paths=False, rerank=False, max_expanded=1, max_tables=2
+    )
+    retriever = SchemaRetriever(store, BagOfWordsEmbedder(), "SALES", None, config)
+    embedding = store.rows[("SALES", "PRODUCTS")]["emb"]
+    # force ORDER_ITEMS as the only search candidate, the embedding points at PRODUCTS
+    retriever.search = lambda question, emb=None: [("ORDER_ITEMS", 1.0)]
+
+    contexts = retriever.retrieve("order lines", embedding)
+
+    assert [c.name for c in contexts] == ["ORDER_ITEMS", "PRODUCTS"]
 
 
 def _order_lines_retriever(store, llm, expand):

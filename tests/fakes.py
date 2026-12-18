@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-16
+Date last modified: 2026-12-18
 License: MIT
 Description: Test doubles: in-memory store, deterministic embedder, scripted LLM.
 """
@@ -110,6 +110,14 @@ class InMemoryStore:
             if score:
                 hits.append((n, float(score)))
         return sorted(hits, key=lambda x: x[1], reverse=True)[:k]
+
+    def similarities(self, owner, embedding, names):
+        """Return name -> cosine similarity for the stored tables with the given names."""
+        return {
+            n: cosine(r["emb"], embedding)
+            for (o, n), r in self.rows.items()
+            if o == owner and n in names
+        }
 
     def get_tables(self, owner, names):
         """Return the stored tables with the given names."""

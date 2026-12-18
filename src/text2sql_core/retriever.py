@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-16
+Date last modified: 2026-12-18
 License: MIT
 Description: Select the portion of the schema relevant to a question.
 
@@ -9,8 +9,9 @@ Steps:
    by default) also keyword search with Oracle Text, merged with Reciprocal Rank Fusion;
    the first hits are the candidates;
 2. references (expand_references, on by default): the tables referenced by the foreign
-   keys of the candidates are added to them, up to max_expanded. A question often names a
-   lookup table only by a value ("in Italy", "shipped orders"), so the search misses it;
+   keys of the candidates are added to them, the most similar to the question first, up
+   to max_expanded. A question often names a lookup table only by a value ("in Italy",
+   "shipped orders"), so the search misses it;
 3. rerank (optional): the LLM picks the needed tables among the candidates and answers
    in JSON; names are validated, and the search ranking is used if the answer is unusable;
 4. join paths: tables needed to connect the selected ones through foreign keys
@@ -130,33 +131,48 @@ def complete_join_paths(
 
 
 def expand_with_references(
-    candidates: list[str], tables: dict[str, IndexedTable], max_added: int
+    candidates: list[str],
+    tables: dict[str, IndexedTable],
+    max_added: int,
+    similarity: dict[str, float],
 ) -> list[str]:
-    """Find the tables referenced by the foreign keys of the candidates, not candidates yet.
+    """Pick the tables referenced by the foreign keys of the candidates, not candidates yet.
 
     Only the referenced tables (the "parents": lookup and dimension tables) are added, never
-    the tables that reference a candidate, which can be many. The best ranked candidates
-    are expanded first.
+    the tables that reference a candidate, which can be many. A fact table can reference
+    many dimensions, more than max_added: the ones most similar to the question are kept.
 
     Args:
         candidates: The candidate tables, best first.
         tables: The candidate tables loaded from the index (with their foreign keys).
         max_added: Maximum number of tables to add.
+        similarity: Referenced table -> similarity to the question; a table missing here
+            is not in the index and is skipped.
 
     Returns:
-        The tables to add, in order of discovery.
+        The tables to add, most similar first (ties in alphabetical order).
     """
-    added: list[str] = []
+    referenced = [name for name in referenced_names(candidates, tables) if name in similarity]
+    ranked = sorted(referenced, key=lambda name: (-similarity[name], name))
+    return ranked[:max_added]
+
+
+def referenced_names(candidates: list[str], tables: dict[str, IndexedTable]) -> list[str]:
+    """List the tables referenced by the foreign keys of the candidates, not candidates yet.
+
+    Args:
+        candidates: The candidate tables.
+        tables: The candidate tables loaded from the index (with their foreign keys).
+
+    Returns:
+        The referenced table names, sorted.
+    """
+    names = set()
     for name in candidates:
         table = tables.get(name)
-        if table is None:
-            continue
-        for referenced in sorted({fk.to_table for fk in table.foreign_keys}):
-            if len(added) >= max_added:
-                return added
-            if referenced not in candidates and referenced not in added:
-                added.append(referenced)
-    return added
+        if table is not None:
+            names.update(fk.to_table for fk in table.foreign_keys)
+    return sorted(names - set(candidates))
 
 
 def parse_rerank(answer: str, candidates: list[str]) -> list[str]:
@@ -237,7 +253,7 @@ class SchemaRetriever:
         candidates = [name for name, _ in ranking[: self.config.candidates]]
         tables = self.store.get_tables(self.owner, candidates)
         if self.config.expand_references:
-            candidates = self._add_references(candidates, tables)
+            candidates = self._add_references(candidates, tables, embedding)
         log.info("Candidates: %s", candidates)
 
         selected, reason = self._select(question, candidates, tables)
@@ -267,19 +283,27 @@ class SchemaRetriever:
         log.info("Selected tables: %s", [(c.name, c.reason) for c in contexts])
         return contexts
 
-    def _add_references(self, candidates: list[str], tables: dict[str, IndexedTable]) -> list[str]:
-        """Add to the candidates the tables their foreign keys reference.
+    def _add_references(
+        self, candidates: list[str], tables: dict[str, IndexedTable], embedding: list[float]
+    ) -> list[str]:
+        """Add to the candidates the referenced tables most similar to the question.
 
-        See expand_with_references; the added tables are loaded from the index.
+        See expand_with_references; the similarity of the referenced tables is computed
+        in the index, and the added tables are loaded from it.
 
         Args:
             candidates: The candidate tables, best first.
             tables: The candidate tables loaded from the index; updated with the added ones.
+            embedding: The question embedding.
 
         Returns:
-            The candidates followed by the added tables that are in the index.
+            The candidates followed by the added tables.
         """
-        names = expand_with_references(candidates, tables, self.config.max_expanded)
+        referenced = referenced_names(candidates, tables)
+        if not referenced:
+            return candidates
+        similarity = self.store.similarities(self.owner, embedding, referenced)
+        names = expand_with_references(candidates, tables, self.config.max_expanded, similarity)
         if not names:
             return candidates
         tables.update(self.store.get_tables(self.owner, names))
