@@ -152,7 +152,7 @@ not replace them.
 | `text_search` | false | optional keyword search (Oracle Text) |
 | `candidates` | 12 | tables shown to the reranker, from the search |
 | `expand_references` | true | add the tables referenced by the candidates' foreign keys |
-| `max_expanded` | 4 | at most this many tables added by `expand_references`, the most similar to the question |
+| `max_expanded` | 6 | at most this many tables added by `expand_references`, the most similar to the question |
 | `max_tables` | 6 | tables selected |
 | `rerank` | true | LLM rerank on/off |
 | `join_paths`, `max_hops` | true, 2 | bridge-table completion |
@@ -199,7 +199,9 @@ lookup table is a leaf of the FK graph.
 rerank. A fact table can reference more dimensions than `max_expanded` (e.g. 17 foreign
 keys): the referenced tables are ranked by the similarity of their summary to the question
 (the question embedding is already computed, one more query on the index) and the best
-`max_expanded` are kept. What it costs:
+`max_expanded` are kept. The default, 6, comes from the Italian TPC-DS business battery:
+with 4 the calendar was left out of 25 of the 74 questions that need it, with 6 only of 6,
+for about 13% more input tokens. What it costs:
 
 - **Rerank prompt:** one line per added table (its summary), about 100 to 150 tokens each,
   so at most `max_expanded` lines more. The other LLM calls do not change.

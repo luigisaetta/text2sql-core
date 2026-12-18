@@ -168,7 +168,7 @@ class RetrievalConfig:
     candidates: int = 12  # tables passed to the reranker
     # add to the candidates the tables their foreign keys reference (e.g. lookup tables)
     expand_references: bool = True
-    max_expanded: int = 4  # at most this many tables added by expand_references
+    max_expanded: int = 6  # at most this many tables added by expand_references
     max_tables: int = 6  # tables chosen by the rerank (or taken from the search ranking)
     rerank: bool = True
     join_paths: bool = True
