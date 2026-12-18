@@ -17,6 +17,9 @@ auth = "user_principal"
 region = "eu-frankfurt-1"
 # Profile in ~/.oci/config (user_principal only).
 profile = "DEFAULT"
+# OpenAI-compatible endpoint (openai only): it must serve the Responses and the
+# Embeddings API. Empty = api.openai.com. Do not commit the URL of a private host.
+base_url = ""
 
 [llm]
 # One LLM for table summaries, rerank and SQL generation (see README, Models).

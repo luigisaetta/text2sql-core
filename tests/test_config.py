@@ -85,6 +85,23 @@ def test_openai_provider_accepts_only_the_api_key():
         settings_from_dict(data, ENVIRONMENT | {"T2S_API_KEY": "key"})
 
 
+def test_openai_base_url_from_config():
+    """[provider] base_url sets an OpenAI-compatible endpoint, for openai only."""
+    data = _repo_config()
+    data["provider"] = {"name": "openai", "base_url": "https://llm.example.com/v1"}
+    provider = settings_from_dict(data, ENVIRONMENT | {"T2S_API_KEY": "key"}).provider
+    assert provider.base_url == "https://llm.example.com/v1"
+
+    data["provider"]["base_url"] = "llm.example.com"
+    with pytest.raises(ValueError, match="https://"):
+        settings_from_dict(data, ENVIRONMENT | {"T2S_API_KEY": "key"})
+
+    data = _repo_config()
+    data["provider"]["base_url"] = "https://llm.example.com/v1"
+    with pytest.raises(ValueError, match="openai provider only"):
+        settings_from_dict(data, ENVIRONMENT)
+
+
 def test_oci_api_key_does_not_need_the_compartment():
     """With an OCI API key the compartment is not required."""
     data = _repo_config()

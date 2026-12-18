@@ -139,7 +139,7 @@ application instead, see [`docs/install.md`](docs/install.md). In short:
    | `oci` (default) | `user_principal` (default) | the local OCI key (`~/.oci/config`), `T2S_OCI_COMPARTMENT_ID` |
    | `oci` | `resource_principal`, `instance_principal` | OCI policies that allow it, `T2S_OCI_COMPARTMENT_ID` |
    | `oci` | `api_key` | an OCI Generative AI API key in `T2S_API_KEY` |
-   | `openai` | `api_key` | an OpenAI API key in `T2S_API_KEY` |
+   | `openai` | `api_key` | an OpenAI API key in `T2S_API_KEY`; optional `[provider] base_url` for an OpenAI-compatible endpoint |
 
 4. Build the vectorized schema (phase 1), the first time and after every change of the
    target schema:
@@ -265,8 +265,8 @@ the changes are in the [CHANGELOG](CHANGELOG.md).
 |---|---|
 | **Tested end to end** | Autonomous Database 26ai, Oracle SH sample schema (9 tables), OCI Generative AI (Frankfurt) with `user_principal` authentication: indexing, retrieval, generation, SQL test battery, SQL agent and web UI |
 | **Accuracy measured** | 30 cases on SH (20 base, 10 hard), four LLMs, without hints: from 25.5 to 27.5 correct out of 30 on average ([results](docs/eval-summary-2026-12-12.md)) |
-| **Unit tests** | 327 tests, no database or LLM needed: configuration, preflight, indexing, retrieval, guardrails, generation loop, result comparison, tokens, error messages, agent tools |
-| **Experimental** (implemented and unit tested, not yet tested on a real system) | the `openai` provider; the OCI `api_key`, `resource_principal` and `instance_principal` authentication; the Oracle Text keyword search |
+| **Unit tests** | 329 tests, no database or LLM needed: configuration, preflight, indexing, retrieval, guardrails, generation loop, result comparison, tokens, error messages, agent tools |
+| **Experimental** (implemented and unit tested, not yet tested on a real system) | the `openai` provider and its `base_url`; the OCI `api_key`, `resource_principal` and `instance_principal` authentication; the Oracle Text keyword search |
 | **Not yet measured** | a large schema (hundreds of tables), where the table search matters most |
 
 1.0 will follow a test on a large schema and on the experimental settings.

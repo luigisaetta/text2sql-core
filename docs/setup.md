@@ -165,6 +165,13 @@ not covered here.
 On OCI the OpenAI models are named `openai.<model>`; with `name = "openai"` use the plain
 OpenAI ids (e.g. `gpt-...`, `text-embedding-3-large`).
 
+With `name = "openai"`, `[provider] base_url` points the client to an **OpenAI-compatible
+endpoint** instead of api.openai.com, e.g. `base_url = "https://llm.example.com/v1"`. The
+endpoint must serve both the **Responses API** and the **Embeddings API**, and the key goes
+in `T2S_API_KEY` as for OpenAI. Empty (the default) means api.openai.com. `base_url` is
+rejected with `name = "oci"`, whose endpoint comes from the region. Do not commit the URL
+of a private host in `config.toml`.
+
 On OCI `[embeddings] model` can also be a **Cohere** model, e.g. `cohere.embed-v4.0`
 (1536 dimensions). The first part of the name picks the API: `openai.` the Embeddings API,
 `cohere.` the OCI SDK (`embed_text`). Cohere needs an OCI principal (`user_principal`,

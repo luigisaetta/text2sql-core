@@ -117,17 +117,19 @@ class ProviderSettings:
     profile: str = "DEFAULT"  # OCI user_principal: profile in ~/.oci/config
     compartment_id: str | None = None  # OCI principals: compartment billed for the calls
     api_key: str | None = None  # auth = "api_key"
+    openai_base_url: str | None = None  # OpenAI only: an OpenAI-compatible endpoint
 
     @property
     def base_url(self) -> str | None:
         """Return the OpenAI-compatible endpoint.
 
         Returns:
-            The OCI Generative AI endpoint of the region, or None for OpenAI.
+            The OCI Generative AI endpoint of the region; for OpenAI, [provider] base_url,
+            or None for the SDK default (api.openai.com).
         """
         if self.name == "oci":
             return f"{self.oci_endpoint}/openai/v1"
-        return None
+        return self.openai_base_url
 
     @property
     def oci_endpoint(self) -> str:
@@ -224,7 +226,7 @@ class AgentConfig:
 
 # sections and keys accepted in config.toml
 KNOWN_KEYS = {
-    "provider": {"name", "auth", "region", "profile"},
+    "provider": {"name", "auth", "region", "profile", "base_url"},
     "llm": {"model", "temperature", "max_output_tokens"},
     "embeddings": {"model", "batch_size"},
     "index": {"schema_owner", "table_prefix", "views"},
@@ -456,8 +458,8 @@ def provider_settings(section: dict, environment: dict[str, str | None]) -> Prov
         The provider settings.
 
     Raises:
-        ValueError: If the provider or the authentication mode is unknown, or a value
-            they need is missing.
+        ValueError: If the provider or the authentication mode is unknown, a value they
+            need is missing, or base_url is set for OCI or is not an http(s) URL.
     """
     name, auth = provider_choice(section)
     if name not in PROVIDERS:
@@ -472,6 +474,11 @@ def provider_settings(section: dict, environment: dict[str, str | None]) -> Prov
         missing.append("[provider] region in config.toml")
     if region and not OCI_REGION.match(region):
         raise ValueError(f"[provider] region is not an OCI region: {region!r}")
+    base_url = _text(section.get("base_url"))
+    if base_url and name != "openai":
+        raise ValueError("[provider] base_url is for the openai provider only")
+    if base_url and not base_url.startswith(("https://", "http://")):
+        raise ValueError(f"[provider] base_url must start with https:// or http://: {base_url!r}")
     if auth == "api_key" and not environment.get("T2S_API_KEY"):
         missing.append("T2S_API_KEY in .env")
     if name == "oci" and auth != "api_key" and not environment.get("T2S_OCI_COMPARTMENT_ID"):
@@ -486,6 +493,7 @@ def provider_settings(section: dict, environment: dict[str, str | None]) -> Prov
         profile=_text(section.get("profile")) or "DEFAULT",
         compartment_id=environment.get("T2S_OCI_COMPARTMENT_ID"),
         api_key=environment.get("T2S_API_KEY"),
+        openai_base_url=base_url,
     )
 
 

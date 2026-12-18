@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-16
+Date last modified: 2026-12-18
 License: MIT
 Description: Tests for the Responses API LLM client and the embeddings client (fake SDK).
 """
@@ -185,6 +185,16 @@ def test_api_key_client_on_openai_and_oci():
     oci_client = create_openai_client(oci)
     assert oci_client.api_key == "k2"
     assert "generativeai.eu-frankfurt-1" in str(oci_client.base_url)
+
+
+def test_openai_client_on_a_compatible_endpoint():
+    """[provider] base_url points the OpenAI client to another endpoint."""
+    provider = ProviderSettings(
+        "openai", "api_key", api_key="k3", openai_base_url="https://llm.example.com/v1"
+    )
+    client = create_openai_client(provider)
+    assert str(client.base_url).startswith("https://llm.example.com/v1")
+    assert client.api_key == "k3"
 
 
 def test_oci_principals_sign_the_requests(monkeypatch):
