@@ -1,6 +1,6 @@
 {
   "schema_owner": "TPCDS",
-  "description": "SQL test battery for the TPC-DS schema (scale factor 1) with the tables and the columns renamed to business names: 80 cases, the same ids and SQL as sql_cases_tpcds_biz_ita.json with the questions in English. The first 20 are the cases of sql_cases_tpcds.json (10 easy, 10 hard); then 5 medium (medium_*), 5 hard and 10 expert (expert_*: business concepts defined in the question, year-over-year growth, shares, cohorts, running totals, sales net of returns); the last 40 (24 hard_*, 16 expert_*) target the latest date of the inventory snapshots and the last event per entity, the first item per group, margins and ratios defined in the question, comparisons between periods, two roles of the same table, the current version of a store, income ranges, campaigns and returns linked to their sales. Each expected query selects only the columns the question asks for: the generated query may add more. Two return reasons share the description 'reason 31': the reason cases group by reason, not by description.",
+  "description": "SQL test battery for the TPC-DS schema (scale factor 1) with the tables and the columns renamed to business names: 100 cases, the same ids and SQL as sql_cases_tpcds_biz_ita.json with the questions in English. The first 20 are the cases of sql_cases_tpcds.json (10 easy, 10 hard); then 5 medium (medium_*), 5 hard and 10 expert (expert_*: business concepts defined in the question, year-over-year growth, shares, cohorts, running totals, sales net of returns); the last 40 (24 hard_*, 16 expert_*) target the latest date of the inventory snapshots and the last event per entity, the first item per group, margins and ratios defined in the question, comparisons between periods, two roles of the same table, the current version of a store, income ranges, campaigns and returns linked to their sales; the last 20 (medium_*) are of medium difficulty: one aggregation over two or three tables, with a filter on a year or an attribute. Each expected query selects only the columns the question asks for: the generated query may add more. Two return reasons share the description 'reason 31': the reason cases group by reason, not by description.",
   "cases": [
     {
       "id": "count_customers",
@@ -84,12 +84,12 @@
     },
     {
       "id": "hard_best_catalog_item_per_category_2001",
-      "question": "For each item category, which item (item id) had the highest catalog sales revenue (extended sales price) in 2001, and how much? Ignore items with no category.",
+      "question": "For each item category, which item (item code) had the highest catalog sales revenue (extended sales price) in 2001, and how much? Ignore items with no category.",
       "sql": "SELECT CATEGORY, PRODUCT_CODE, revenue FROM (SELECT i.CATEGORY, i.PRODUCT_CODE, SUM(cs.EXTENDED_SALES_PRICE) AS revenue, RANK() OVER (PARTITION BY i.CATEGORY ORDER BY SUM(cs.EXTENDED_SALES_PRICE) DESC) AS rnk FROM TPCDS.CATALOG_ORDER_LINES cs JOIN TPCDS.PRODUCTS i ON i.PRODUCT_KEY = cs.PRODUCT_KEY JOIN TPCDS.CALENDAR d ON d.DATE_KEY = cs.SOLD_DATE_KEY WHERE d.YEAR = 2001 AND i.CATEGORY IS NOT NULL GROUP BY i.CATEGORY, i.PRODUCT_CODE) WHERE rnk = 1"
     },
     {
       "id": "hard_inventory_by_warehouse_last_date",
-      "question": "On the most recent inventory date, what is the total quantity on hand in each warehouse (warehouse id)?",
+      "question": "On the most recent inventory date, what is the total quantity on hand in each warehouse (warehouse code)?",
       "sql": "SELECT w.DEPOT_CODE, SUM(inv.QUANTITY_ON_HAND) FROM TPCDS.STOCK_SNAPSHOTS inv JOIN TPCDS.DEPOTS w ON w.DEPOT_KEY = inv.DEPOT_KEY WHERE inv.DATE_KEY = (SELECT MAX(DATE_KEY) FROM TPCDS.STOCK_SNAPSHOTS) GROUP BY w.DEPOT_CODE"
     },
     {
@@ -206,8 +206,8 @@
     },
     {
       "id": "expert_top5_brands_gross_margin_shop_2001",
-      "question": "Which are the 5 brands with the highest gross margin in the store sales of 2001, where the margin is the extended sales price minus the extended wholesale cost? Ignore items with no brand. With the margin, highest first.",
-      "sql": "SELECT p.BRAND, SUM(s.EXTENDED_SALES_PRICE) - SUM(s.EXTENDED_WHOLESALE_COST) AS margin FROM TPCDS.SHOP_RECEIPT_LINES s JOIN TPCDS.PRODUCTS p ON p.PRODUCT_KEY = s.PRODUCT_KEY JOIN TPCDS.CALENDAR d ON d.DATE_KEY = s.SOLD_DATE_KEY WHERE d.YEAR = 2001 AND p.BRAND IS NOT NULL GROUP BY p.BRAND ORDER BY margin DESC FETCH FIRST 5 ROWS ONLY",
+      "question": "Which are the 5 brands with the highest gross margin in the store sales of 2001, where the margin is the extended sales price minus the extended wholesale cost? Ignore items with no brand and lines with no extended sales price or no extended wholesale cost. With the margin, highest first.",
+      "sql": "SELECT p.BRAND, SUM(s.EXTENDED_SALES_PRICE - s.EXTENDED_WHOLESALE_COST) AS margin FROM TPCDS.SHOP_RECEIPT_LINES s JOIN TPCDS.PRODUCTS p ON p.PRODUCT_KEY = s.PRODUCT_KEY JOIN TPCDS.CALENDAR d ON d.DATE_KEY = s.SOLD_DATE_KEY WHERE d.YEAR = 2001 AND p.BRAND IS NOT NULL AND s.EXTENDED_SALES_PRICE IS NOT NULL AND s.EXTENDED_WHOLESALE_COST IS NOT NULL GROUP BY p.BRAND ORDER BY margin DESC FETCH FIRST 5 ROWS ONLY",
       "ordered": true
     },
     {
@@ -422,6 +422,111 @@
       "id": "expert_shop_returns_within_30_days_2001",
       "question": "Of the store sale lines sold in 2001 and then returned, what percentage was returned within 30 days of the sale date? A returned line is linked to the sale by the same ticket number and the same item.",
       "sql": "SELECT 100 * COUNT(CASE WHEN rd.CALENDAR_DATE - sd.CALENDAR_DATE <= 30 THEN 1 END) / COUNT(*) FROM TPCDS.SHOP_RECEIPT_LINES s JOIN TPCDS.CALENDAR sd ON sd.DATE_KEY = s.SOLD_DATE_KEY JOIN TPCDS.SHOP_RETURNS r ON r.TICKET_NUMBER = s.TICKET_NUMBER AND r.PRODUCT_KEY = s.PRODUCT_KEY JOIN TPCDS.CALENDAR rd ON rd.DATE_KEY = r.RETURNED_DATE_KEY WHERE sd.YEAR = 2001"
+    },
+    {
+      "id": "medium_catalog_lines_by_carrier_2002",
+      "question": "How many catalog sale lines of 2002 are there for each carrier of the ship modes?",
+      "sql": "SELECT m.CARRIER, COUNT(*) FROM TPCDS.CATALOG_ORDER_LINES l JOIN TPCDS.DELIVERY_METHODS m ON m.DELIVERY_METHOD_KEY = l.DELIVERY_METHOD_KEY JOIN TPCDS.CALENDAR c ON c.DATE_KEY = l.SOLD_DATE_KEY WHERE c.YEAR = 2002 GROUP BY m.CARRIER"
+    },
+    {
+      "id": "medium_online_paid_by_quarter_2001",
+      "question": "What was the net paid of web sales in each quarter of 2001? Order by quarter.",
+      "sql": "SELECT c.QUARTER, SUM(o.NET_PAID) FROM TPCDS.ONLINE_ORDER_LINES o JOIN TPCDS.CALENDAR c ON c.DATE_KEY = o.SOLD_DATE_KEY WHERE c.YEAR = 2001 GROUP BY c.QUARTER ORDER BY c.QUARTER",
+      "ordered": true
+    },
+    {
+      "id": "medium_shop_returns_amount_by_year",
+      "question": "What was the amount returned of store returns for each year of return? Order by year.",
+      "sql": "SELECT c.YEAR, SUM(r.RETURN_AMOUNT) FROM TPCDS.SHOP_RETURNS r JOIN TPCDS.CALENDAR c ON c.DATE_KEY = r.RETURNED_DATE_KEY GROUP BY c.YEAR ORDER BY c.YEAR",
+      "ordered": true
+    },
+    {
+      "id": "medium_clients_by_preferred_flag",
+      "question": "How many customers have the preferred customer flag and how many do not? Ignore the customers whose flag is not set.",
+      "sql": "SELECT PREFERRED_CLIENT_FLAG, COUNT(*) FROM TPCDS.CLIENTS WHERE PREFERRED_CLIENT_FLAG IS NOT NULL GROUP BY PREFERRED_CLIENT_FLAG"
+    },
+    {
+      "id": "medium_catalog_paid_by_depot_state_2001",
+      "question": "What was the net paid of the catalog sales of 2001 for each state of the warehouse that shipped the goods?",
+      "sql": "SELECT w.STATE, SUM(l.NET_PAID) FROM TPCDS.CATALOG_ORDER_LINES l JOIN TPCDS.DEPOTS w ON w.DEPOT_KEY = l.DEPOT_KEY JOIN TPCDS.CALENDAR c ON c.DATE_KEY = l.SOLD_DATE_KEY WHERE c.YEAR = 2001 GROUP BY w.STATE"
+    },
+    {
+      "id": "medium_avg_current_price_by_category",
+      "question": "What is the average current price of the items for each category? Ignore items with no category.",
+      "sql": "SELECT CATEGORY, AVG(CURRENT_PRICE) FROM TPCDS.PRODUCTS WHERE CATEGORY IS NOT NULL GROUP BY CATEGORY"
+    },
+    {
+      "id": "medium_shop_lines_by_day_name_2002",
+      "question": "How many store sale lines of 2002 are there for each day of the week, given by the day name?",
+      "sql": "SELECT c.DAY_NAME, COUNT(*) FROM TPCDS.SHOP_RECEIPT_LINES s JOIN TPCDS.CALENDAR c ON c.DATE_KEY = s.SOLD_DATE_KEY WHERE c.YEAR = 2002 GROUP BY c.DAY_NAME"
+    },
+    {
+      "id": "medium_online_returned_quantity_by_category",
+      "question": "What is the total quantity returned in web returns for each item category, over all years? Ignore items with no category.",
+      "sql": "SELECT p.CATEGORY, SUM(r.RETURN_QUANTITY) FROM TPCDS.ONLINE_RETURNS r JOIN TPCDS.PRODUCTS p ON p.PRODUCT_KEY = r.PRODUCT_KEY WHERE p.CATEGORY IS NOT NULL GROUP BY p.CATEGORY"
+    },
+    {
+      "id": "medium_clients_by_credit_rating",
+      "question": "How many customers are there for each credit rating, according to their current profile? Ignore the customers with no current profile.",
+      "sql": "SELECT p.CREDIT_RATING, COUNT(*) FROM TPCDS.CLIENTS c JOIN TPCDS.CLIENT_PROFILES p ON p.PROFILE_KEY = c.CURRENT_CLIENT_PROFILE_KEY GROUP BY p.CREDIT_RATING"
+    },
+    {
+      "id": "medium_shop_paid_by_gender_2001",
+      "question": "What was the net paid of the store sales of 2001 for each customer gender, by the demographics of the sale?",
+      "sql": "SELECT p.GENDER, SUM(s.NET_PAID) FROM TPCDS.SHOP_RECEIPT_LINES s JOIN TPCDS.CLIENT_PROFILES p ON p.PROFILE_KEY = s.CLIENT_PROFILE_KEY JOIN TPCDS.CALENDAR c ON c.DATE_KEY = s.SOLD_DATE_KEY WHERE c.YEAR = 2001 GROUP BY p.GENDER"
+    },
+    {
+      "id": "medium_online_avg_quantity_by_website_2000",
+      "question": "What was the average quantity per line of the web sales of 2000 for each web site name?",
+      "sql": "SELECT w.NAME, AVG(o.QUANTITY) FROM TPCDS.ONLINE_ORDER_LINES o JOIN TPCDS.WEBSITES w ON w.SITE_KEY = o.WEBSITE_KEY JOIN TPCDS.CALENDAR c ON c.DATE_KEY = o.SOLD_DATE_KEY WHERE c.YEAR = 2000 GROUP BY w.NAME"
+    },
+    {
+      "id": "medium_campaigns_email_and_tv",
+      "question": "How many promotional campaigns use both the email channel and the TV channel?",
+      "sql": "SELECT COUNT(*) FROM TPCDS.CAMPAIGNS WHERE CHANNEL_EMAIL = 'Y' AND CHANNEL_TV = 'Y'"
+    },
+    {
+      "id": "medium_catalog_returns_by_reason_top3",
+      "question": "Which are the 3 return reasons, with code and description, with the most catalog returns, and how many returns? Most returns first.",
+      "sql": "SELECT r.REASON_CODE, r.REASON_DESCRIPTION, COUNT(*) AS returns FROM TPCDS.CATALOG_ORDER_RETURNS cr JOIN TPCDS.RETURN_REASONS r ON r.REASON_KEY = cr.REASON_KEY GROUP BY r.REASON_CODE, r.REASON_DESCRIPTION ORDER BY returns DESC, r.REASON_CODE FETCH FIRST 3 ROWS ONLY",
+      "ordered": true
+    },
+    {
+      "id": "medium_shop_paid_by_city_2002",
+      "question": "What was the net paid of the store sales of 2002 for each city where the stores are?",
+      "sql": "SELECT h.CITY, SUM(s.NET_PAID) FROM TPCDS.SHOP_RECEIPT_LINES s JOIN TPCDS.SHOPS h ON h.SHOP_KEY = s.SHOP_KEY JOIN TPCDS.CALENDAR c ON c.DATE_KEY = s.SOLD_DATE_KEY WHERE c.YEAR = 2002 GROUP BY h.CITY"
+    },
+    {
+      "id": "medium_catalog_paid_by_page_type_2001",
+      "question": "What was the net paid of the catalog sales of 2001 for each catalog page type?",
+      "sql": "SELECT g.TYPE, SUM(l.NET_PAID) FROM TPCDS.CATALOG_ORDER_LINES l JOIN TPCDS.CATALOG_PAGES g ON g.CATALOG_PAGE_KEY = l.CATALOG_PAGE_KEY JOIN TPCDS.CALENDAR c ON c.DATE_KEY = l.SOLD_DATE_KEY WHERE c.YEAR = 2001 GROUP BY g.TYPE"
+    },
+    {
+      "id": "medium_clients_by_birth_month",
+      "question": "How many customers were born in each month of the year? Ignore customers with no birth month. Order by month.",
+      "sql": "SELECT BIRTH_MONTH, COUNT(*) FROM TPCDS.CLIENTS WHERE BIRTH_MONTH IS NOT NULL GROUP BY BIRTH_MONTH ORDER BY BIRTH_MONTH",
+      "ordered": true
+    },
+    {
+      "id": "medium_online_lines_am_pm_2002",
+      "question": "How many web sale lines of 2002 were sold in the morning (AM) and how many in the afternoon or evening (PM)? Return one row for each value, AM or PM, with the number of lines.",
+      "sql": "SELECT t.AM_PM, COUNT(*) FROM TPCDS.ONLINE_ORDER_LINES o JOIN TPCDS.TIME_OF_DAY t ON t.TIME_KEY = o.SOLD_TIME_KEY JOIN TPCDS.CALENDAR c ON c.DATE_KEY = o.SOLD_DATE_KEY WHERE c.YEAR = 2002 GROUP BY t.AM_PM"
+    },
+    {
+      "id": "medium_shop_returns_by_shop_2001",
+      "question": "What was the amount returned of the store returns made in 2001 for each store (store code)?",
+      "sql": "SELECT h.SHOP_CODE, SUM(r.RETURN_AMOUNT) FROM TPCDS.SHOP_RETURNS r JOIN TPCDS.SHOPS h ON h.SHOP_KEY = r.SHOP_KEY JOIN TPCDS.CALENDAR c ON c.DATE_KEY = r.RETURNED_DATE_KEY WHERE c.YEAR = 2001 GROUP BY h.SHOP_CODE"
+    },
+    {
+      "id": "medium_online_paid_by_vehicle_count_2001",
+      "question": "What was the net paid of the web sales of 2001 by number of vehicles of the billing household demographics? Order by number of vehicles.",
+      "sql": "SELECT h.VEHICLE_COUNT, SUM(o.NET_PAID) FROM TPCDS.ONLINE_ORDER_LINES o JOIN TPCDS.HOUSEHOLD_PROFILES h ON h.PROFILE_KEY = o.BILL_HOUSEHOLD_PROFILE_KEY JOIN TPCDS.CALENDAR c ON c.DATE_KEY = o.SOLD_DATE_KEY WHERE c.YEAR = 2001 GROUP BY h.VEHICLE_COUNT ORDER BY h.VEHICLE_COUNT",
+      "ordered": true
+    },
+    {
+      "id": "medium_catalog_lines_with_coupon_2002",
+      "question": "How many catalog sale lines of 2002 have a coupon amount greater than zero?",
+      "sql": "SELECT COUNT(*) FROM TPCDS.CATALOG_ORDER_LINES l JOIN TPCDS.CALENDAR c ON c.DATE_KEY = l.SOLD_DATE_KEY WHERE c.YEAR = 2002 AND l.COUPON_AMOUNT > 0"
     }
   ]
 }
