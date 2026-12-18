@@ -1,6 +1,12 @@
 {
   "CALENDAR": {
-    "description": "The calendar: one row per day, from 1900-01-02 to 2100-01-01 (sales from 1998-01-02 to 2003-01-02). Join it to filter or group any sale, return or inventory row by date, day, week, month (MONTH, 1-12), quarter (QUARTER), year (YEAR) or weekday: every *_DATE_KEY column of the sales, returns and inventory tables references DATE_KEY. Use YEAR, MONTH and QUARTER rather than computing the date from the key."
+    "description": "The calendar: one row per day, from 1900-01-02 to 2100-01-01 (sales from 1998-01-02 to 2003-01-02). Needed by every question that names a time period: a year (in 2001, last year, year over year), a quarter, a month, a week, a day, a date range, a weekday or a weekend, a holiday, or a trend over time. Join it to filter or group any sale, return or inventory row by date, day, week, month (MONTH, 1-12), quarter (QUARTER), year (YEAR) or weekday: every *_DATE_KEY column of the sales, returns and inventory tables references DATE_KEY. Use YEAR, MONTH and QUARTER rather than computing the date from the key.",
+    "sample_questions": [
+      "What were the total sales in 2000?",
+      "How did the monthly revenue change during 1999?",
+      "Which quarter of 2002 had the most returns?",
+      "How many orders were placed on weekends?"
+    ]
   },
   "TIME_OF_DAY": {
     "description": "The time of day: one row per second, from 00:00:00 to 23:59:59. Join it to filter or group sales by hour (HOUR, 0-23), minute, AM/PM, shift or meal time: every *_TIME_KEY column of the sales tables references TIME_KEY. Group by HOUR, not by the key, to count per hour."
