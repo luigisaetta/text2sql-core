@@ -323,3 +323,35 @@ def test_task_prompt_names_the_hints_file_and_the_cases_path(reports_dir):
     )
     assert "Hints file: not given" in task_prompt(digest)
     assert "battery=examples/cases_en.json" in task_prompt(digest)
+
+
+class RecordingModel(FunctionModel):
+    """FunctionModel that records the keyword arguments of every call."""
+
+    def __init__(self, function):
+        """Record the calls of a scripted model."""
+        super().__init__(function)
+        self.calls = []
+
+    async def complete(self, messages, tools=None, **kwargs):
+        """Record the call, then answer as the script says."""
+        self.calls.append(kwargs)
+        return await super().complete(messages, tools, **kwargs)
+
+
+def advisor_needing_a_repair(messages, tools_offered):
+    """Answer first with prose, then with the JSON when Locus asks for a repair."""
+    if any("[Schema Repair]" in str(m.content) for m in messages):
+        return text(json.dumps(ADVICE))
+    return text("Here is my analysis, in prose.")
+
+
+def test_the_repair_of_the_answer_sends_no_response_format(reports_dir, index):
+    """An answer off the schema is repaired by prompt: response_format never reaches OCI."""
+    digest = load_digest(reports_dir)
+    model = RecordingModel(advisor_needing_a_repair)
+    agent = build_agent(model, build_tools(digest, index, None), "en")
+    advice, _ = advise(agent, digest)
+    assert advice.overview == ADVICE["overview"]
+    assert len(model.calls) == 2
+    assert all("response_format" not in call for call in model.calls)

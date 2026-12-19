@@ -60,6 +60,50 @@ class Advice(BaseModel):
     rejected: list[str] = Field(description="Ideas considered and not recommended, with why")
 
 
+class PromptedJSONModel:
+    """Wrap a Locus model so that the answer is checked against the schema by prompt only.
+
+    When the answer does not match Advice, Locus asks the model to repair it and passes
+    response_format. The OCI Responses provider of Locus 6.9 sends it at the top level of
+    the request, which the API refuses (400: it wants text.format). Without the parameter
+    Locus repairs the answer with the schema in the prompt, which works on every model.
+    """
+
+    supports_structured_output = False
+
+    def __init__(self, model: Any):
+        """Wrap a model.
+
+        Args:
+            model: The Locus model.
+        """
+        self._model = model
+
+    async def complete(self, *args: Any, **kwargs: Any) -> Any:
+        """Call the wrapped model without response_format.
+
+        Args:
+            *args: Positional arguments of the model call.
+            **kwargs: Keyword arguments of the model call; response_format is dropped.
+
+        Returns:
+            The response of the wrapped model.
+        """
+        kwargs.pop("response_format", None)
+        return await self._model.complete(*args, **kwargs)
+
+    def __getattr__(self, name: str) -> Any:
+        """Give every other attribute of the wrapped model (stream, model id, config).
+
+        Args:
+            name: The attribute name.
+
+        Returns:
+            The attribute of the wrapped model.
+        """
+        return getattr(self._model, name)
+
+
 def system_prompt(lang: str) -> str:
     """Return the system prompt of the advisor for a language.
 
@@ -92,7 +136,7 @@ def build_agent(
         The agent, with the eval-diagnosis skill and Advice as output schema.
     """
     return Agent(
-        model=model,
+        model=PromptedJSONModel(model),
         tools=tools,
         system_prompt=system_prompt(lang),
         skills=[SKILLS_DIR],
