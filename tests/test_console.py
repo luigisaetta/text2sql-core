@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-18
+Date last modified: 2026-12-19
 License: MIT
 Description: Tests of the console helpers and of the banner and summary of t2sql eval.
 """
@@ -90,6 +90,7 @@ def test_eval_summary_reports_the_margin_of_the_search():
     report = _retrieval_report([("SALES", 0.9), ("X", 0.5), ("TIMES", 0.4)])
     text = eval_summary(report, RetrievalConfig(candidates=12))
     assert "1/2 needed tables reached the generation" in text
+    assert "passed without a needed table: 1 (check their answers)" in text
     assert "every needed table within the first 3 hits" in text
     assert "the reranker sees the first 12: 9 of margin" in text
 

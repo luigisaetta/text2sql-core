@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-18
+Date last modified: 2026-12-19
 License: MIT
 Description: SQL test battery: compare the result of the generated SQL with the expected one.
 
@@ -103,19 +103,29 @@ class RetrievalCheck:
         """
         return [name for name in self.needed if self.ranks.get(name) is None]
 
+    @property
+    def missing(self) -> list[str]:
+        """Needed tables that did not reach the prompt of the generation.
+
+        Returns:
+            The table names.
+        """
+        return [name for name in self.needed if name not in self.in_prompt]
+
     def describe(self, passed: bool) -> str:
         """Describe the check in a few words, for the progress line.
 
         It says where each needed table is in the search hits (#1 = most similar) and how
-        many reached the prompt. A needed table missing from the prompt of a passed case was
-        not needed by that answer (e.g. a date range instead of a join with the calendar).
+        many reached the prompt. A passed case can do without a needed table: with another
+        correct query (a date range instead of a join with the calendar), or with a shortcut
+        that holds only for this data (a date computed from a surrogate key). The line names
+        it, so that the answer can be checked.
 
         Args:
             passed: Whether the case passed.
 
         Returns:
-            e.g. "search: SALES #1, TIMES #4 of 9 hits · prompt 1/2 (TIMES not needed by this
-            answer)".
+            e.g. "search: SALES #1, TIMES #4 of 9 hits · prompt 1/2 (passed without TIMES)".
         """
         positions = []
         for name in self.needed:
@@ -123,10 +133,9 @@ class RetrievalCheck:
             positions.append(f"{name} #{rank}" if rank else f"{name} not found")
         text = f"search: {', '.join(positions)} of {self.hits} hits"
         text += f" · prompt {len(self.in_prompt)}/{len(self.needed)}"
-        missing = [name for name in self.needed if name not in self.in_prompt]
-        if missing:
-            names = ", ".join(missing)
-            text += f" ({names} not needed by this answer)" if passed else f" (missing {names})"
+        if self.missing:
+            names = ", ".join(self.missing)
+            text += f" (passed without {names})" if passed else f" (missing {names})"
         return text
 
 
@@ -579,6 +588,25 @@ def _settings_as_dict(settings: Settings) -> dict:
     }
 
 
+def passed_without_needed(report: EvaluationReport) -> list[str]:
+    """Find the passed cases whose prompt lacked a table of the expected SQL.
+
+    The answer may be another correct query, or a shortcut that holds only for this data:
+    such cases make the accuracy look better than the retrieval is.
+
+    Args:
+        report: The outcomes of the run.
+
+    Returns:
+        The case ids, in the order of the run.
+    """
+    return [
+        outcome.case.id
+        for outcome in report.outcomes
+        if outcome.passed and outcome.retrieval and outcome.retrieval.missing
+    ]
+
+
 def _summary_as_dict(report: EvaluationReport) -> dict:
     """Totals of the run, as in the summary box.
 
@@ -586,7 +614,8 @@ def _summary_as_dict(report: EvaluationReport) -> dict:
         report: The outcomes of the run.
 
     Returns:
-        cases, passed, failed, accuracy, time, tokens, retrieval totals and failed ids.
+        cases, passed, failed, accuracy, time, tokens, retrieval totals, the ids of the cases
+        passed without a needed table and the failed ids.
     """
     total = len(report.outcomes)
     checks = [outcome.retrieval for outcome in report.outcomes if outcome.retrieval]
@@ -600,6 +629,7 @@ def _summary_as_dict(report: EvaluationReport) -> dict:
         "needed_tables": sum(len(check.needed) for check in checks),
         "needed_in_prompt": sum(len(check.in_prompt) for check in checks),
         "needed_not_in_search": sum(len(check.not_found) for check in checks),
+        "passed_without_needed_ids": passed_without_needed(report),
         "failed_ids": [outcome.case.id for outcome in report.outcomes if not outcome.passed],
     }
 

@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-18
+Date last modified: 2026-12-19
 License: MIT
 Description: The t2sql command line: preflight, init-store, index, load-examples, schema, sql, eval.
 
@@ -31,6 +31,7 @@ from .evaluation import (
     SQLEvaluator,
     default_report_path,
     load_cases,
+    passed_without_needed,
     report_as_dict,
     write_report,
 )
@@ -474,6 +475,9 @@ def _retrieval_rows(report: EvaluationReport, retrieval: RetrievalConfig) -> lis
     beyond = sum(1 for rank in ranks if rank > candidates)
 
     rows = [("Prompt", f"{in_prompt}/{needed} needed tables reached the generation")]
+    lucky = len(passed_without_needed(report))
+    if lucky:
+        rows.append(("", f"passed without a needed table: {lucky} (check their answers)"))
     if not_found:
         rows.append(("Search", f"{not_found} needed tables not in the {retrieval.k_search} hits"))
         rows.append(("Advice", "raise [retrieval] k_search, or improve the table hints"))

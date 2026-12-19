@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-18
+Date last modified: 2026-12-19
 License: MIT
 Description: Tests of the SQL test battery: cases file, comparison, evaluator, report.
 """
@@ -29,6 +29,7 @@ from text2sql_core.evaluation import (
     default_report_path,
     load_cases,
     normalize_value,
+    passed_without_needed,
     report_as_dict,
     tables_in_sql,
     write_report,
@@ -207,7 +208,8 @@ def test_check_retrieval():
     assert check.describe(passed=False) == (
         "search: SALES #3, TIMES #1, COSTS not found of 3 hits · prompt 1/3 (missing TIMES, COSTS)"
     )
-    assert check.describe(passed=True).endswith("(TIMES, COSTS not needed by this answer)")
+    assert check.describe(passed=True).endswith("(passed without TIMES, COSTS)")
+    assert check.missing == ["TIMES", "COSTS"]
 
 
 def test_evaluator_measures_the_retrieval_without_changing_the_outcome():
@@ -226,7 +228,8 @@ def test_evaluator_measures_the_retrieval_without_changing_the_outcome():
     assert outcome.passed
     assert outcome.retrieval.ranks == {"T": 2}
     assert "✔ same result (2 rows) · search: T #2 of 2 hits · prompt 0/1" in lines[0]
-    assert "(T not needed by this answer)" in lines[0]
+    assert "(passed without T)" in lines[0]
+    assert passed_without_needed(report) == ["same"]
 
 
 def _report_settings():
@@ -274,6 +277,7 @@ def test_report_has_settings_summary_and_cases_without_secrets(tmp_path):
     assert (summary["cases"], summary["passed"], summary["failed"]) == (2, 1, 1)
     assert summary["accuracy_pct"] == 50.0 and summary["failed_ids"] == ["invalid"]
     assert summary["needed_tables"] == 2 and summary["needed_not_in_search"] == 0
+    assert summary["passed_without_needed_ids"] == ["same"]  # T never reached the prompt
     first = saved["cases"][0]
     assert first["passed"] and first["attempts"] == 1
     assert first["generated_sql"] == "SELECT N AS X FROM T"

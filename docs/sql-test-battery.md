@@ -128,17 +128,27 @@ are in the search hits, before the rerank (#1 = the most similar table), and how
 the prompt of the generation:
 
 ```text
-✔ same result (4 rows) · search: SALES #1, TIMES #4 of 9 hits · prompt 1/2 (TIMES not needed by this answer)
+✔ same result (4 rows) · search: SALES #1, TIMES #4 of 9 hits · prompt 1/2 (passed without TIMES)
 ```
 
-"Needed" means used by the expected query: a different correct query may do without one
-(here a date range on `SALES.TIME_ID` instead of a join with `TIMES`).
+"Needed" means used by the expected query. A passed case can do without one in two ways:
+
+- with a different correct query (here a date range on `SALES.TIME_ID` instead of a join
+  with `TIMES`);
+- with a shortcut that holds only for this data. In TPC-DS the date keys are Julian day
+  numbers, so without the calendar the model can filter a year with
+  `TO_CHAR(DATE '2001-01-01', 'J')`: the result is right on TPC-DS, wrong on a schema whose
+  keys are plain surrogates.
+
+Such cases make the accuracy look better than the retrieval is: the summary counts them,
+and the report lists them in `summary.passed_without_needed_ids`.
 
 The summary says it in plain words. The reranker sees only the first `[retrieval]
 candidates` hits, so a needed table after them can never be chosen:
 
 ```text
 │  Prompt      43/45 needed tables reached the generation                │
+│              passed without a needed table: 2 (check their answers)    │
 │  Search      every needed table within the first 9 hits                │
 │              the reranker sees the first 12: 3 of margin               │
 ```
