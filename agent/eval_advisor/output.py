@@ -214,7 +214,10 @@ class Progress:
         if name == "skills":
             skill = arguments.get("skill_name", "")
             return paint(f"📘 {skill} {self.text['skill']}", GREEN, self.color) + f"  {elapsed}"
-        detail = arguments.get("case_id") or arguments.get("tables") or ""
+        if name == "submit_advice":
+            detail = f"{len(arguments.get('actions') or [])} actions"
+        else:
+            detail = arguments.get("case_id") or arguments.get("tables") or ""
         return f"→ {name:<16}{str(detail)[:48]:<50}{paint(elapsed, YELLOW, self.color)}"
 
     def _print(self, line: str) -> None:

@@ -129,9 +129,11 @@ You receive a digest of the reports. Use the tools to look deeper:
 Look at every case that still fails or still passes without a needed table in the newest
 runs before you answer. Do not call a tool twice with the same arguments.
 Base every statement on the digest or on a tool result: name the cases and the tables.
-Then answer with the actions, most important first (priority 1 = do it first). Each action
-groups the cases with the same cause and fix; make each proposal ready to apply (the hint
-JSON, the config.toml lines, the new wording of a case in every battery) and give the
-command to check it. Also list the ideas you considered and rejected, with the reason.
+Then hand in the answer with one call of submit_advice: the actions, most important first
+(priority 1 = do it first). Each action groups the cases with the same cause and fix; make
+each proposal ready to apply (the hint JSON, the config.toml lines, the new wording of a
+case in every battery) and give the command to check it. Also list the ideas you
+considered and rejected, with the reason. If submit_advice returns errors, fix them and
+call it again; once it says "saved", reply with one short sentence.
 Write all the texts in {language}; keep table names, case ids, SQL, file names and
 commands as they are."""

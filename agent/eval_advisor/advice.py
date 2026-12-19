@@ -4,8 +4,10 @@ Date last modified: 2026-12-19
 License: MIT
 Description: The advisor agent: Locus Agent with the eval-diagnosis skill and a typed answer.
 
-The answer is parsed into Advice (Locus output_schema), so the console summary and the
-Markdown report are written from the same data.
+The agent hands in its answer with the submit_advice tool, whose arguments are the Advice
+schema: tool calls are reliable on every model, while a final message in JSON is not (the
+model may close the run in prose). The console summary and the Markdown report are
+written from the same Advice.
 """
 
 from __future__ import annotations
@@ -15,7 +17,8 @@ from pathlib import Path
 from typing import Any
 
 from locus import Agent
-from pydantic import BaseModel, Field
+from locus.tools import tool
+from pydantic import BaseModel, Field, ValidationError
 
 from text2sql_core.prompts import ADVISOR_SYSTEM
 
@@ -60,48 +63,45 @@ class Advice(BaseModel):
     rejected: list[str] = Field(description="Ideas considered and not recommended, with why")
 
 
-class PromptedJSONModel:
-    """Wrap a Locus model so that the answer is checked against the schema by prompt only.
+class AdviceBox:
+    """Keeps the advice handed in with submit_advice."""
 
-    When the answer does not match Advice, Locus asks the model to repair it and passes
-    response_format. The OCI Responses provider of Locus 6.9 sends it at the top level of
-    the request, which the API refuses (400: it wants text.format). Without the parameter
-    Locus repairs the answer with the schema in the prompt, which works on every model.
+    def __init__(self):
+        """Start empty."""
+        self.advice: Advice | None = None
+
+
+def submit_tool(box: AdviceBox) -> Any:
+    """Create the tool with which the agent hands in its answer.
+
+    Args:
+        box: Where the valid advice is kept.
+
+    Returns:
+        The Locus tool submit_advice.
     """
 
-    supports_structured_output = False
-
-    def __init__(self, model: Any):
-        """Wrap a model.
-
-        Args:
-            model: The Locus model.
-        """
-        self._model = model
-
-    async def complete(self, *args: Any, **kwargs: Any) -> Any:
-        """Call the wrapped model without response_format.
+    @tool
+    def submit_advice(overview: str, actions: list[Action], rejected: list[str]) -> str:
+        """Hand in the final answer: call it once, at the end of the analysis.
 
         Args:
-            *args: Positional arguments of the model call.
-            **kwargs: Keyword arguments of the model call; response_format is dropped.
+            overview: The state of the runs in 2-4 sentences.
+            actions: The actions, priority 1 first, each with all its fields.
+            rejected: Ideas considered and not recommended, each with the reason.
 
         Returns:
-            The response of the wrapped model.
+            "saved", or the errors to fix before calling it again.
         """
-        kwargs.pop("response_format", None)
-        return await self._model.complete(*args, **kwargs)
+        try:
+            box.advice = Advice.model_validate(
+                {"overview": overview, "actions": actions, "rejected": rejected}
+            )
+        except ValidationError as error:
+            return f"not saved, fix these errors and call submit_advice again:\n{error}"
+        return "saved: now reply with one short sentence"
 
-    def __getattr__(self, name: str) -> Any:
-        """Give every other attribute of the wrapped model (stream, model id, config).
-
-        Args:
-            name: The attribute name.
-
-        Returns:
-            The attribute of the wrapped model.
-        """
-        return getattr(self._model, name)
+    return submit_advice
 
 
 def system_prompt(lang: str) -> str:
@@ -122,7 +122,11 @@ def system_prompt(lang: str) -> str:
 
 
 def build_agent(
-    model: Any, tools: list, lang: str, on_event: Callable[[Any], None] | None = None
+    model: Any,
+    tools: list,
+    lang: str,
+    box: AdviceBox,
+    on_event: Callable[[Any], None] | None = None,
 ) -> Agent:
     """Create the advisor agent.
 
@@ -130,17 +134,17 @@ def build_agent(
         model: The Locus model (tests pass a double).
         tools: The tools of tools.build_tools.
         lang: "en" or "it", the language of the answer.
+        box: Receives the advice handed in with submit_advice.
         on_event: Called with every Locus event, to show the progress.
 
     Returns:
-        The agent, with the eval-diagnosis skill and Advice as output schema.
+        The agent, with the eval-diagnosis skill and the submit_advice tool.
     """
     return Agent(
-        model=PromptedJSONModel(model),
-        tools=tools,
+        model=model,
+        tools=[*tools, submit_tool(box)],
         system_prompt=system_prompt(lang),
         skills=[SKILLS_DIR],
-        output_schema=Advice,
         max_iterations=MAX_ITERATIONS,
         callback_handler=on_event,
         reflexion=False,
@@ -165,11 +169,14 @@ def task_prompt(digest: Digest, hints_file: str | None = None) -> str:
     )
 
 
-def advise(agent: Agent, digest: Digest, hints_file: str | None = None) -> tuple[Advice, Any]:
+def advise(
+    agent: Agent, box: AdviceBox, digest: Digest, hints_file: str | None = None
+) -> tuple[Advice, Any]:
     """Run the analysis.
 
     Args:
         agent: The agent of build_agent.
+        box: The box given to build_agent.
         digest: The digest of the reports.
         hints_file: The hints file of the index, or None.
 
@@ -177,11 +184,10 @@ def advise(agent: Agent, digest: Digest, hints_file: str | None = None) -> tuple
         The advice and the Locus result (metrics: iterations, tool calls, tokens).
 
     Raises:
-        RuntimeError: If the agent stops without a valid answer.
+        RuntimeError: If the agent stops without handing in a valid advice.
     """
     result = agent.run_sync(task_prompt(digest, hints_file))
-    parsed = getattr(result, "parsed", None)
-    if parsed is None:
-        reason = result.parse_error or result.error or result.stop_reason
-        raise RuntimeError(f"the advisor gave no valid answer ({reason})")
-    return parsed, result
+    if box.advice is None:
+        reason = result.error or result.stop_reason
+        raise RuntimeError(f"the advisor stopped without calling submit_advice ({reason})")
+    return box.advice, result

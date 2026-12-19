@@ -30,7 +30,7 @@ from text2sql_core.indexer import load_hints
 from text2sql_core.llm import create_openai_client
 from text2sql_core.store import OracleSchemaStore
 
-from .advice import LANGUAGES, advise, build_agent
+from .advice import LANGUAGES, AdviceBox, advise, build_agent
 from .output import Progress, banner, labels, markdown_report, run_lines, summary_text
 from .reports import load_digest
 from .tools import IndexAccess, build_tools
@@ -133,10 +133,10 @@ def run(args: argparse.Namespace, settings: Settings, digest, hints) -> int:
         embedder = make_embedder(settings.embeddings, settings.provider, client)
         index = IndexAccess(store, embedder, settings.schema_owner, settings.retrieval)
         progress = Progress(args.lang, sys.stdout, color)
-        agent = build_agent(
-            build_model(settings), build_tools(digest, index, hints), args.lang, progress
-        )
-        advice, result = advise(agent, digest, args.hints)
+        box = AdviceBox()
+        tools = build_tools(digest, index, hints)
+        agent = build_agent(build_model(settings), tools, args.lang, box, progress)
+        advice, result = advise(agent, box, digest, args.hints)
     finally:
         pool.close()
     metrics = result.metrics

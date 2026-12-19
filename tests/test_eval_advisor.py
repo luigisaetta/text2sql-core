@@ -12,7 +12,14 @@ import json
 
 import pytest
 from eval_advisor import cli
-from eval_advisor.advice import Advice, advise, build_agent, system_prompt, task_prompt
+from eval_advisor.advice import (
+    Advice,
+    AdviceBox,
+    advise,
+    build_agent,
+    system_prompt,
+    task_prompt,
+)
 from eval_advisor.output import Progress, banner, markdown_report, summary_text
 from eval_advisor.reports import case_details_text, digest_text, load_digest
 from eval_advisor.tools import (
@@ -257,31 +264,48 @@ ADVICE = {
 
 
 def scripted_advisor(messages, tools_offered):
-    """Activate the skill, read one case, then give the advice."""
+    """Activate the skill, read a case, hand in a wrong advice, fix it, then close."""
     tool_messages = [m for m in messages if m.role == "tool"]
     if not tool_messages:
         return tool_call("skills", skill_name="eval-diagnosis")
     if len(tool_messages) == 1:
         assert "Diagnosing t2sql eval runs" in tool_messages[0].content
         return tool_call("case_details", case_id="flaky")
-    return text(json.dumps(ADVICE))
+    if len(tool_messages) == 2:
+        return tool_call("submit_advice", overview="x", actions=[{"title": "no"}], rejected=[])
+    if len(tool_messages) == 3:
+        assert "not saved" in tool_messages[2].content
+        return tool_call("submit_advice", **ADVICE)
+    assert "saved" in tool_messages[3].content
+    return text("Done.")
 
 
-def test_the_agent_uses_the_skill_and_the_tools(reports_dir, index):
-    """The agent activates eval-diagnosis, calls a tool and returns a parsed Advice."""
+def test_the_agent_uses_the_skill_and_hands_in_the_advice(reports_dir, index):
+    """The agent activates eval-diagnosis, uses a tool and hands in a valid Advice."""
     digest = load_digest(reports_dir)
     out = io.StringIO()
     progress = Progress("en", out)
-    agent = build_agent(
-        FunctionModel(scripted_advisor), build_tools(digest, index, None), "en", progress
-    )
-    advice, result = advise(agent, digest)
+    box = AdviceBox()
+    tools = build_tools(digest, index, None)
+    agent = build_agent(FunctionModel(scripted_advisor), tools, "en", box, progress)
+    advice, _ = advise(agent, box, digest)
     assert isinstance(advice, Advice)
     assert [action.priority for action in advice.actions] == [2, 1]
     lines = out.getvalue()
     assert "eval-diagnosis skill activated" in lines
     assert "→ case_details    flaky" in lines
-    assert progress.tool_calls == 2
+    assert "→ submit_advice   2 actions" in lines
+    assert progress.tool_calls == 4
+
+
+def test_an_agent_that_never_hands_in_the_advice_is_an_error(reports_dir, index):
+    """Ending the run in prose, without submit_advice, raises a clear error."""
+    digest = load_digest(reports_dir)
+    box = AdviceBox()
+    model = FunctionModel(lambda messages, tools: text("My analysis, in prose."))
+    agent = build_agent(model, build_tools(digest, index, None), "en", box)
+    with pytest.raises(RuntimeError, match="without calling submit_advice"):
+        advise(agent, box, digest)
 
 
 def test_summary_and_report_in_both_languages(reports_dir):
@@ -323,35 +347,3 @@ def test_task_prompt_names_the_hints_file_and_the_cases_path(reports_dir):
     )
     assert "Hints file: not given" in task_prompt(digest)
     assert "battery=examples/cases_en.json" in task_prompt(digest)
-
-
-class RecordingModel(FunctionModel):
-    """FunctionModel that records the keyword arguments of every call."""
-
-    def __init__(self, function):
-        """Record the calls of a scripted model."""
-        super().__init__(function)
-        self.calls = []
-
-    async def complete(self, messages, tools=None, **kwargs):
-        """Record the call, then answer as the script says."""
-        self.calls.append(kwargs)
-        return await super().complete(messages, tools, **kwargs)
-
-
-def advisor_needing_a_repair(messages, tools_offered):
-    """Answer first with prose, then with the JSON when Locus asks for a repair."""
-    if any("[Schema Repair]" in str(m.content) for m in messages):
-        return text(json.dumps(ADVICE))
-    return text("Here is my analysis, in prose.")
-
-
-def test_the_repair_of_the_answer_sends_no_response_format(reports_dir, index):
-    """An answer off the schema is repaired by prompt: response_format never reaches OCI."""
-    digest = load_digest(reports_dir)
-    model = RecordingModel(advisor_needing_a_repair)
-    agent = build_agent(model, build_tools(digest, index, None), "en")
-    advice, _ = advise(agent, digest)
-    assert advice.overview == ADVICE["overview"]
-    assert len(model.calls) == 2
-    assert all("response_format" not in call for call in model.calls)

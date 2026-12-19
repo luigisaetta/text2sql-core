@@ -56,9 +56,11 @@ how to write a proposal. The agent loads it on demand (a Locus skill: the catalo
 the system prompt, the instructions are read when the agent activates it). Edit this file
 to teach the advisor something new.
 
-The system prompt is `ADVISOR_SYSTEM` in `src/text2sql_core/prompts.py`; the answer is
-typed (Locus `output_schema`, the `Advice` model in
-[`advice.py`](../agent/eval_advisor/advice.py)).
+The system prompt is `ADVISOR_SYSTEM` in `src/text2sql_core/prompts.py`. The agent hands
+in its answer with the tool `submit_advice`, whose arguments are the `Advice` model of
+[`advice.py`](../agent/eval_advisor/advice.py): invalid arguments come back to the model
+as errors to fix. A tool call is reliable on every model, while a final message in JSON
+is not (the model may end the run in prose).
 
 ## Tools
 
