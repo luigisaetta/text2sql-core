@@ -215,11 +215,17 @@ lookup table is a leaf of the FK graph.
 `expand_references` adds the tables referenced by the foreign keys of the candidates (the
 "parents", never the tables that reference a candidate, which can be many), before the
 rerank. A fact table can reference more dimensions than `max_expanded` (e.g. 17 foreign
-keys): the referenced tables are ranked by the similarity of their summary to the question
-(the question embedding is already computed, one more query on the index) and the best
-`max_expanded` are kept. The default, 6, comes from the Italian TPC-DS business battery:
-with 4 the calendar was left out of 25 of the 74 questions that need it, with 6 only of 6,
-for about 13% more input tokens. What it costs:
+keys), so the referenced tables are ranked and the best `max_expanded` are kept:
+
+1. first the tables referenced by more candidates. A dimension shared by the fact tables
+   among the candidates, typically the calendar, is needed by most questions, but a
+   question names it only by a value ("in 2001"), so its summary is not similar to it;
+2. then by the similarity of their summary to the question (the question embedding is
+   already computed: one more query on the index).
+
+The default of `max_expanded`, 6, comes from the Italian TPC-DS business battery (ranked
+by similarity only): with 4 the calendar was left out of 25 of the 74 questions that need
+it, with 6 only of 6, for about 13% more input tokens. What it costs:
 
 - **Rerank prompt:** one line per added table (its summary), about 100 to 150 tokens each,
   so at most `max_expanded` lines more. The other LLM calls do not change.

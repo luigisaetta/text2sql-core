@@ -6,15 +6,16 @@ Description: Tests for schema retrieval, rank fusion, references, rerank and joi
 """
 
 from text2sql_core.indexer import SchemaIndexer
+from text2sql_core.models import ForeignKey, IndexedTable
 from text2sql_core.retriever import (
     RetrievalConfig,
     SchemaRetriever,
     build_graph,
     complete_join_paths,
+    count_references,
     expand_with_references,
     parse_rerank,
     reciprocal_rank_fusion,
-    referenced_names,
     shortest_path,
 )
 
@@ -188,13 +189,34 @@ def test_expand_with_references_keeps_the_most_similar(sales_schema):
     assert expand_with_references(["ORDER_ITEMS"], tables, 4, {"ORDERS": 0.2}) == ["ORDERS"]
 
 
-def test_referenced_names_excludes_candidates(sales_schema):
-    """The referenced tables, sorted, without the candidates themselves."""
+def test_count_references_excludes_candidates(sales_schema):
+    """Each referenced table, with the number of candidates that reference it."""
     store = _indexed_store(sales_schema)
     tables = store.get_tables("SALES", ["ORDER_ITEMS", "ORDERS"])
 
-    assert referenced_names(["ORDER_ITEMS"], tables) == ["ORDERS", "PRODUCTS"]
-    assert referenced_names(["ORDER_ITEMS", "ORDERS"], tables) == ["CUSTOMERS", "PRODUCTS"]
+    assert count_references(["ORDER_ITEMS"], tables) == {"ORDERS": 1, "PRODUCTS": 1}
+    assert count_references(["ORDER_ITEMS", "ORDERS"], tables) == {"CUSTOMERS": 1, "PRODUCTS": 1}
+
+
+def _fact(name, *parents):
+    """An indexed fact table with one foreign key to each parent (twice to the first)."""
+    keys = [ForeignKey(name, (f"{p}_ID",), p, ("ID",)) for p in parents]
+    keys.append(ForeignKey(name, (f"{parents[0]}_ID2",), parents[0], ("ID",)))
+    return IndexedTable(name, f"CREATE TABLE {name} (X NUMBER)", name, keys)
+
+
+def test_a_table_shared_by_more_candidates_comes_first():
+    """A dimension referenced by two candidates beats a more similar one referenced by one;
+    a second foreign key to the same table does not count twice."""
+    tables = {
+        "WEB_SALES": _fact("WEB_SALES", "CALENDAR", "PRODUCTS"),
+        "STORE_SALES": _fact("STORE_SALES", "CALENDAR", "STORES"),
+    }
+    candidates = ["WEB_SALES", "STORE_SALES"]
+    similarity = {"CALENDAR": 0.1, "PRODUCTS": 0.9, "STORES": 0.5}
+
+    assert count_references(candidates, tables) == {"CALENDAR": 2, "PRODUCTS": 1, "STORES": 1}
+    assert expand_with_references(candidates, tables, 2, similarity) == ["CALENDAR", "PRODUCTS"]
 
 
 def test_retriever_adds_the_reference_most_similar_to_the_question(sales_schema):

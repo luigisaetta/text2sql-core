@@ -9,9 +9,9 @@ Steps:
    by default) also keyword search with Oracle Text, merged with Reciprocal Rank Fusion;
    the first hits are the candidates;
 2. references (expand_references, on by default): the tables referenced by the foreign
-   keys of the candidates are added to them, the most similar to the question first, up
-   to max_expanded. A question often names a lookup table only by a value ("in Italy",
-   "shipped orders"), so the search misses it;
+   keys of the candidates are added to them, up to max_expanded: first those referenced
+   by more candidates, then the most similar to the question. A question often names a
+   lookup table only by a value ("in Italy", "shipped orders"), so the search misses it;
 3. rerank (optional): the LLM picks the needed tables among the candidates and answers
    in JSON; names are validated, and the search ranking is used if the answer is unusable;
 4. join paths: tables needed to connect the selected ones through foreign keys
@@ -140,7 +140,12 @@ def expand_with_references(
 
     Only the referenced tables (the "parents": lookup and dimension tables) are added, never
     the tables that reference a candidate, which can be many. A fact table can reference
-    many dimensions, more than max_added: the ones most similar to the question are kept.
+    many dimensions, more than max_added, so they are ranked:
+
+    1. by the number of candidates that reference them: a dimension shared by the fact
+       tables among the candidates (a calendar) is needed by most questions, even when the
+       question names it only by a value ("in 2001") and so is not similar to it;
+    2. then by similarity to the question.
 
     Args:
         candidates: The candidate tables, best first.
@@ -150,29 +155,34 @@ def expand_with_references(
             is not in the index and is skipped.
 
     Returns:
-        The tables to add, most similar first (ties in alphabetical order).
+        The tables to add, best first (ties in alphabetical order).
     """
-    referenced = [name for name in referenced_names(candidates, tables) if name in similarity]
-    ranked = sorted(referenced, key=lambda name: (-similarity[name], name))
+    counts = count_references(candidates, tables)
+    referenced = [name for name in counts if name in similarity]
+    ranked = sorted(referenced, key=lambda name: (-counts[name], -similarity[name], name))
     return ranked[:max_added]
 
 
-def referenced_names(candidates: list[str], tables: dict[str, IndexedTable]) -> list[str]:
-    """List the tables referenced by the foreign keys of the candidates, not candidates yet.
+def count_references(candidates: list[str], tables: dict[str, IndexedTable]) -> dict[str, int]:
+    """Count, for each table referenced by the candidates, how many candidates reference it.
 
     Args:
         candidates: The candidate tables.
         tables: The candidate tables loaded from the index (with their foreign keys).
 
     Returns:
-        The referenced table names, sorted.
+        Referenced table (not a candidate) -> number of candidates referencing it, sorted
+        by table name.
     """
-    names = set()
+    counts: dict[str, int] = defaultdict(int)
     for name in candidates:
         table = tables.get(name)
-        if table is not None:
-            names.update(fk.to_table for fk in table.foreign_keys)
-    return sorted(names - set(candidates))
+        if table is None:
+            continue
+        for parent in {fk.to_table for fk in table.foreign_keys}:
+            if parent not in candidates:
+                counts[parent] += 1
+    return dict(sorted(counts.items()))
 
 
 def parse_rerank(answer: str, candidates: list[str]) -> list[str]:
@@ -286,7 +296,7 @@ class SchemaRetriever:
     def _add_references(
         self, candidates: list[str], tables: dict[str, IndexedTable], embedding: list[float]
     ) -> list[str]:
-        """Add to the candidates the referenced tables most similar to the question.
+        """Add to the candidates the tables their foreign keys reference, the best ranked.
 
         See expand_with_references; the similarity of the referenced tables is computed
         in the index, and the added tables are loaded from it.
@@ -299,7 +309,7 @@ class SchemaRetriever:
         Returns:
             The candidates followed by the added tables.
         """
-        referenced = referenced_names(candidates, tables)
+        referenced = list(count_references(candidates, tables))
         if not referenced:
             return candidates
         similarity = self.store.similarities(self.owner, embedding, referenced)
