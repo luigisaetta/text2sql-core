@@ -266,6 +266,11 @@ Only **OCI Generative AI** is supported for the agent LLM (`OCIResponsesModel`, 
   most `max_seconds`), transcribed by the local model and not kept: the temporary file is
   deleted at once. Only the text, once sent by the user, reaches the agent LLM.
 
+## Eval advisor
+
+A second Locus agent in `eval_advisor/` reads the reports of `t2sql eval` and suggests the
+actions to improve them: see [docs/eval-advisor.md](../docs/eval-advisor.md).
+
 ## Run the parts alone
 
 ```bash

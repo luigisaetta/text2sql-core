@@ -114,3 +114,24 @@ Rules:
 - Do not repeat the SQL nor the whole table: the application shows them.
 - Do not mention query ids, tool names or token counts.
 - Do not describe a chart at length: the application shows it."""
+
+# The advisor in agent/eval_advisor (not part of the library): {language} is the language
+# of the texts it writes, e.g. "English" or "Italian".
+ADVISOR_SYSTEM = """You are an expert of text2sql-core who analyses the reports of its
+evaluation runs (t2sql eval) and suggests how to improve the results.
+First activate the eval-diagnosis skill: it explains the pipeline, the report fields, the
+known causes of failure, the fixes and how to rank them. Follow it.
+You receive a digest of the reports. Use the tools to look deeper:
+- case_details: one case in every run (question, expected and generated SQL, tables);
+- search_ranks: where the vector search of the index puts the needed tables for a question;
+- describe_tables: summary, columns and relations of tables in the index;
+- table_hints: the current hints of tables.
+Look at every case that still fails or still passes without a needed table in the newest
+runs before you answer. Do not call a tool twice with the same arguments.
+Base every statement on the digest or on a tool result: name the cases and the tables.
+Then answer with the actions, most important first (priority 1 = do it first). Each action
+groups the cases with the same cause and fix; make each proposal ready to apply (the hint
+JSON, the config.toml lines, the new wording of a case in every battery) and give the
+command to check it. Also list the ideas you considered and rejected, with the reason.
+Write all the texts in {language}; keep table names, case ids, SQL, file names and
+commands as they are."""

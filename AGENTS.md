@@ -70,8 +70,9 @@ def find_tables(question: str, k: int = 10) -> list[str]:
 - Python >= 3.11, type hints on public functions, `from __future__ import annotations`.
 - Formatting and lint with **ruff** (`ruff format`, `ruff check`); line length 100.
 - Keep dependencies minimal: discuss before adding a new one. No LangChain.
-  The SQL agent in `agent/` uses the **Locus SDK** (`locus-sdk`, uv group `agent`): its
-  dependencies are not dependencies of the library. The web UI in `ui/` is Next.js (npm),
+  The SQL agent and the eval advisor in `agent/` use the **Locus SDK** (`locus-sdk`, uv
+  group `agent`): their dependencies are not dependencies of the library. The advisor
+  only reads (reports, index, hints): it executes no SQL. The web UI in `ui/` is Next.js (npm),
   with Recharts for the charts.
 - **Voice questions** in the agent UI are **experimental and macOS only** (Apple Silicon):
   the speech is transcribed locally by Cohere Transcribe 2.0 nano with **mlx-audio** (uv

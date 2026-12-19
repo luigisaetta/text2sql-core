@@ -120,6 +120,9 @@ on public sample schemas, such as SH.
 To compare settings (e.g. another model, no rerank), keep a copy of `config.toml` and run
 `t2sql --config other.toml eval`: the banner shows the settings of the run.
 
+To analyse a set of reports and get the fixes in order of priority, use the
+[eval advisor](eval-advisor.md).
+
 ## Retrieval
 
 The battery also measures the retrieval, without changing the outcome of a case. The tables

@@ -224,6 +224,16 @@ uv run t2sql eval
 File format, comparison rules, reports and retrieval metrics:
 [docs/sql-test-battery.md](docs/sql-test-battery.md).
 
+The **eval advisor**, a second Locus agent, reads the reports of the runs and suggests the
+actions to improve them, in order of priority (case wording, hints, settings), with a
+summary on screen and a detailed Markdown report:
+
+```bash
+scripts/eval_advisor.sh eval-reports --last 2 --lang it --hints examples/hints_tpcds_biz.json
+```
+
+Details: [docs/eval-advisor.md](docs/eval-advisor.md).
+
 ## Security
 
 The generated SQL comes from an LLM and must be treated as untrusted input.
@@ -251,6 +261,7 @@ The generated SQL comes from an LLM and must be treated as untrusted input.
 | [docs/errors-and-retries.md](docs/errors-and-retries.md) | the correction loop and the error messages |
 | [docs/hints-sh.md](docs/hints-sh.md) | the hints file for the SH schema |
 | [agent/README.md](agent/README.md) | the SQL agent and its web UI |
+| [docs/eval-advisor.md](docs/eval-advisor.md) | the agent that analyses the eval reports and suggests improvements |
 | [docs/voice-cohere-transcribe.md](docs/voice-cohere-transcribe.md) | voice questions of the agent (experimental, macOS only): versions, models, languages |
 | [docs/possible-improvements.md](docs/possible-improvements.md) | ideas to evaluate, not yet planned |
 | [docs/project-layout.md](docs/project-layout.md) | the project layout |
@@ -265,7 +276,7 @@ the changes are in the [CHANGELOG](CHANGELOG.md).
 |---|---|
 | **Tested end to end** | Autonomous Database 26ai, Oracle SH sample schema (9 tables), OCI Generative AI (Frankfurt) with `user_principal` authentication: indexing, retrieval, generation, SQL test battery, SQL agent and web UI |
 | **Accuracy measured** | 30 cases on SH (20 base, 10 hard), four LLMs, without hints: from 25.5 to 27.5 correct out of 30 on average ([results](docs/eval-summary-2026-12-12.md)) |
-| **Unit tests** | 339 tests, no database or LLM needed: configuration, preflight, indexing, retrieval, guardrails, generation loop, result comparison, tokens, error messages, agent tools |
+| **Unit tests** | 370 tests, no database or LLM needed: configuration, preflight, indexing, retrieval, guardrails, generation loop, result comparison, tokens, error messages, agent tools, eval advisor |
 | **Experimental** (implemented and unit tested, not yet tested on a real system) | the `openai` provider and its `base_url`; the OCI `api_key`, `resource_principal` and `instance_principal` authentication; the Oracle Text keyword search |
 | **Not yet measured** | a large schema (hundreds of tables), where the table search matters most |
 
