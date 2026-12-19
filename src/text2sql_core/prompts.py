@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-12
+Date last modified: 2026-12-19
 License: MIT
 Description: Prompts. Kept in one place so they can be reviewed and tuned per domain.
 """
@@ -9,7 +9,13 @@ TABLE_SUMMARY_SYSTEM = """You document database tables for a text-to-SQL system.
 Write a concise summary (max 120 words) of what the table contains and which business
 questions it can answer. Mention the key columns, the meaning of codes when evident and
 how the table joins to other tables. Do not invent information that is not supported by
-the DDL, the comments, the hints or the sample rows. Plain text, no markdown."""
+the DDL, the comments, the hints or the sample rows. Plain text, no markdown.
+
+Then add one last line starting with "Business terms:" and up to 15 words or short phrases,
+separated by commas, that a business user would use when asking about this data: everyday
+names of what one row is and of the main facts it records, synonyms of the table and column
+names (e.g. a SHOP table holds "stores"), in English and in Italian. Use only terms that the
+meaning of the table supports."""
 
 TABLE_SUMMARY_USER = """DDL:
 {ddl}

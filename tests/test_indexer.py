@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-12
+Date last modified: 2026-12-19
 License: MIT
 Description: Tests for incremental indexing, pruning, error isolation, hints and relations.
 """
@@ -180,3 +180,14 @@ def test_filtered_run_keeps_the_tables_it_did_not_read(sales_schema):
     report = filtered.run(force=True)
     assert report.deleted == [] and report.indexed == [sales_schema[0].name]
     assert len(store.get_fingerprints("SALES")) == len(sales_schema)
+
+
+def test_summary_asks_for_business_terms_and_keeps_them(sales_schema):
+    """The summary prompt asks for the business terms; they are kept in the summary."""
+    llm = ScriptedLLM(["Customers of the shop.\nBusiness terms: clients, buyers, clienti"])
+    store = InMemoryStore()
+    SchemaIndexer(FakeReader(sales_schema[:1]), store, llm, BagOfWordsEmbedder()).run()
+
+    assert "Business terms:" in llm.calls[0][0]["content"]
+    summary = store.get_tables("SALES", ["CUSTOMERS"])["CUSTOMERS"].summary
+    assert summary.endswith("Business terms: clients, buyers, clienti")

@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-18
+Date last modified: 2026-12-19
 License: MIT
 Description: Select the portion of the schema relevant to a question.
 
@@ -391,7 +391,9 @@ class SchemaRetriever:
             table = tables.get(name)
             if table is None:
                 continue
-            line = f"- {name}: {table.summary}"
+            # one line per candidate: the summary ends with a "Business terms:" line
+            summary = " ".join(table.summary.split())
+            line = f"- {name}: {summary}"
             referenced = sorted({fk.to_table for fk in table.foreign_keys})
             if referenced:
                 line += f" (references: {', '.join(referenced)})"

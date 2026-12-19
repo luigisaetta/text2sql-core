@@ -79,6 +79,24 @@ table), a line per table with an estimate of the time left:
 Done in 36s: indexed=9 unchanged=0 deleted=0 failed=0
 ```
 
+## Business terms in the summaries
+
+The search compares the question with the summary of each table, but users rarely use the
+names of the tables: they ask about "store purchases" when the table is
+`SHOP_RECEIPT_LINES`. So the summary written at indexing time ends with a line of business
+terms, in English and in Italian:
+
+```text
+... joins PRODUCTS on PRODUCT_KEY and CALENDAR on SOLD_DATE_KEY.
+Business terms: store sales, store purchases, receipts, tickets, in-store sales, vendite in negozio, scontrini, ...
+```
+
+The terms are written by the LLM from the DDL, the comments and the hints, and they cost
+nothing at question time: they are part of the summary, embedded once. The prompt is
+`TABLE_SUMMARY_SYSTEM` in `prompts.py`. Changing it does not change the fingerprint of the
+tables: run `t2sql index --force` to write the summaries again. When a term is still missing
+for an important table, add it to its hints.
+
 ## Hints
 
 A hints file adds, for some tables, what the data dictionary does not say: the meaning of

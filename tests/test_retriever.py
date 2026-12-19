@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-18
+Date last modified: 2026-12-19
 License: MIT
 Description: Tests for schema retrieval, rank fusion, references, rerank and join paths.
 """
@@ -237,3 +237,15 @@ def test_without_expansion_only_the_search_candidates_reach_the_rerank(sales_sch
     contexts = _order_lines_retriever(store, llm, expand=False).retrieve("order lines amount")
 
     assert [c.name for c in contexts] == ["ORDER_ITEMS"]
+
+
+def test_rerank_shows_each_candidate_on_one_line(sales_schema):
+    """A summary on several lines (text, then business terms) is one line of the list."""
+    store = _indexed_store(sales_schema)
+    row = store.rows[("SALES", "ORDER_ITEMS")]
+    row["summary"] = "Order lines.\nBusiness terms: order items, righe ordine"
+    llm = ScriptedLLM(['{"tables": ["ORDER_ITEMS"]}'])
+    _order_lines_retriever(store, llm, expand=True).retrieve("order lines amount")
+
+    rerank_prompt = llm.calls[0][1]["content"]
+    assert "- ORDER_ITEMS: Order lines. Business terms: order items, righe ordine" in rerank_prompt
