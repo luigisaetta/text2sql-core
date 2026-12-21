@@ -1,0 +1,32 @@
+# Select AI profile used by the comparison with text2sql-core (select_ai_bench).
+# No secrets and no connection details: the DB user comes from .env (T2S_DATA_DB_*),
+# the schema from config.toml ([index] schema_owner), the compartment from
+# T2S_OCI_COMPARTMENT_ID. After a change run `scripts/select_ai_eval.sh profile` again.
+
+[profile]
+# Name of the Select AI profile, created in the schema of the data DB user.
+name = "T2S_SELECT_AI"
+# Credential to call OCI Generative AI: OCI$RESOURCE_PRINCIPAL, or the name of a
+# credential created with DBMS_CLOUD.CREATE_CREDENTIAL (see setup_admin.sql).
+credential = "OCI$RESOURCE_PRINCIPAL"
+# OCI region of Generative AI.
+region = "eu-frankfurt-1"
+# LLM that writes the SQL: any chat model of OCI Generative AI supported by Select AI.
+model = "openai.gpt-6.2-sol"
+# Embedding model of the vector index on the table metadata (only for Select AI:
+# text2sql-core keeps its own [embeddings] model).
+embedding_model = "cohere.embed-v4.0"
+# "automated": Select AI picks the relevant tables with a vector search;
+# "all": it sends the metadata of every table of the schema.
+object_list_mode = "automated"
+# Send the primary and foreign keys, and the table and column comments.
+constraints = true
+comments = true
+# Generate SQL only on the tables of the schema.
+enforce_object_list = true
+# Tokens of the answer (Select AI default: 1024); reasoning models need more.
+max_tokens = 8192
+
+[run]
+# Maximum wait for one Select AI answer (the LLM call happens in the database), seconds.
+timeout_s = 180

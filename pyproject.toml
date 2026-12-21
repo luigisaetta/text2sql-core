@@ -54,7 +54,7 @@ ignore = ["SIM103"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src", "agent"]
+pythonpath = ["src", "agent", "benchmarks"]
 # integration tests need the database and the models: uv run pytest -m integration
 addopts = "-m 'not integration'"
 markers = ["integration: needs the database and the models of config.toml and .env"]

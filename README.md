@@ -31,7 +31,8 @@ Oracle **SH** sample schema, and works on any schema indexed by the library.
 
 The library **never executes the generated SQL**: executing it, and enforcing security, is
 the job of the application that uses it (see [Security](#security)). The only exceptions
-are the test battery and the agent, both with a read-only user.
+are the test battery (also with Select AI, for the comparison) and the agent, all with a
+read-only user.
 
 ## Two separate phases
 
@@ -238,6 +239,14 @@ scripts/eval_advisor.sh eval-reports --last 2 --lang it --hints examples/hints_t
 
 Details: [docs/eval-advisor.md](docs/eval-advisor.md).
 
+To compare with **Oracle Select AI** on the same batteries (same cases, comparison and
+report format, Select AI in place of the text2sql-core generator), see
+[benchmarks/select_ai_bench/README.md](benchmarks/select_ai_bench/README.md):
+
+```bash
+scripts/select_ai_eval.sh eval examples/sql_cases_tpcds_biz.json --report
+```
+
 ## Security
 
 The generated SQL comes from an LLM and must be treated as untrusted input.
@@ -248,6 +257,7 @@ The generated SQL comes from an LLM and must be treated as untrusted input.
 - A `SELECT` can still call PL/SQL functions, including packages with side effects (e.g. `UTL_HTTP`, `UTL_TCP`, `DBMS_PIPE`): the guard does not block function calls. Do not grant `EXECUTE` on such packages to the user that executes the SQL, and check what `PUBLIC` can execute.
 - Add timeouts and row limits when executing (`call_timeout`, `FETCH FIRST`, Resource Manager).
 - `t2sql eval` executes queries: run it only with the read-only data DB user, on a test copy of the data if possible.
+- The Select AI comparison in `benchmarks/` executes the SQL written by Select AI, with the same checks as `t2sql eval`.
 - The SQL agent in `agent/` executes the queries it generates (only those, by id): same read-only user, row limit and timeout. Its server listens on 127.0.0.1 only, behind a bearer key.
 - Summaries and DDL are sent to the configured LLM; sample rows only with `--samples`. Check that this matches your data policies.
 
@@ -280,7 +290,7 @@ the changes are in the [CHANGELOG](CHANGELOG.md).
 |---|---|
 | **Tested end to end** | Autonomous Database 26ai, Oracle SH sample schema (9 tables), OCI Generative AI (Frankfurt) with `user_principal` authentication: indexing, retrieval, generation, SQL test battery, SQL agent and web UI |
 | **Accuracy measured** | 30 cases on SH (20 base, 10 hard), four LLMs, without hints: from 25.5 to 27.5 correct out of 30 on average ([results](docs/eval-summary-2026-12-12.md)) |
-| **Unit tests** | 398 tests, no database or LLM needed: configuration, preflight, indexing, retrieval, guardrails, generation loop, result comparison, tokens, error messages, agent tools, eval advisor, admin pages |
+| **Unit tests** | 420 tests, no database or LLM needed: configuration, preflight, indexing, retrieval, guardrails, generation loop, result comparison, tokens, error messages, agent tools, eval advisor, admin pages, Select AI comparison |
 | **Experimental** (implemented and unit tested, not yet tested on a real system) | the `openai` provider and its `base_url`; the OCI `api_key`, `resource_principal` and `instance_principal` authentication; the Oracle Text keyword search |
 | **Not yet measured** | a large schema (hundreds of tables), where the table search matters most |
 

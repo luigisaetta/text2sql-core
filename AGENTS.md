@@ -72,7 +72,8 @@ def find_tables(question: str, k: int = 10) -> list[str]:
 - Keep dependencies minimal: discuss before adding a new one. No LangChain.
   The SQL agent and the eval advisor in `agent/` use the **Locus SDK** (`locus-sdk`, uv
   group `agent`): their dependencies are not dependencies of the library. The advisor
-  only reads (reports, index, hints): it executes no SQL. The web UI in `ui/` is Next.js (npm),
+  only reads (reports, index, hints): it executes no SQL. The Select AI comparison in
+  `benchmarks/` uses only the library and the database (`DBMS_CLOUD_AI`). The web UI in `ui/` is Next.js (npm),
   with Recharts for the charts.
 - **Voice questions** in the agent UI are **experimental and macOS only** (Apple Silicon):
   the speech is transcribed locally by Cohere Transcribe 2.0 nano with **mlx-audio** (uv
@@ -94,12 +95,15 @@ def find_tables(question: str, k: int = 10) -> list[str]:
 ## 6. Security (non-negotiable)
 
 - The library **never executes generated SQL**. Only `EXPLAIN PLAN` is allowed for validation.
-  There are **two exceptions**, both only with the read-only data DB user, after
+  There are **three exceptions**, all only with the read-only data DB user, after
   `check_read_only`, with a row limit and a timeout:
   - the SQL test battery (`evaluation.py`, `t2sql eval`): it executes the expected and the
     generated queries to compare their results;
   - the SQL agent in `agent/` (not part of the library): it executes only the queries that
-    text2sql-core generated and validated, by id; its LLM never sends SQL to execute.
+    text2sql-core generated and validated, by id; its LLM never sends SQL to execute;
+  - the Select AI comparison in `benchmarks/select_ai_bench/` (not part of the library):
+    it runs the test battery with the SQL written by Oracle Select AI (`showsql`), through
+    `SQLEvaluator`, without changing `t2sql eval`.
 
   Nothing else may execute generated SQL.
 - Every generated query goes through `sql_guard.check_read_only` before reaching the DB.
