@@ -162,6 +162,11 @@ export function applyEvent(turn: Turn, event: AgentEvent): Turn {
     case "tool_complete":
       return applyToolResult(turn, event);
     case "custom": {
+      // the id of the request on the agent server (ActivityHook), for the feedback
+      if (event.name === "request") {
+        const id = (event.data as { id?: unknown } | undefined)?.id;
+        return typeof id === "string" ? { ...turn, requestId: id } : turn;
+      }
       // tokens of one call of the agent model (UsageHook of the agent server)
       if (event.name !== "model_usage") return turn;
       const tokens = modelTokens((event.data ?? {}) as Record<string, unknown>);

@@ -4,6 +4,7 @@ import { currentActivity } from "@/lib/progress";
 import type { Query, Turn } from "@/lib/types";
 import { Answer } from "./Answer";
 import { ChartCard, type DrillActions } from "./ChartCard";
+import { FeedbackBar } from "./FeedbackBar";
 import { Spinner } from "./icons";
 import { ResultTable } from "./ResultTable";
 import { TokenBar } from "./TokenBar";
@@ -28,7 +29,15 @@ function EarlierResult({ query, index }: { query: Query; index: number }) {
 }
 
 /** One exchange of the conversation: the question, the answer and the data behind it. */
-export function TurnCard({ turn, drill }: { turn: Turn; drill?: Omit<DrillActions, "language"> }) {
+export function TurnCard({
+  turn,
+  drill,
+  feedback = false,
+}: {
+  turn: Turn;
+  drill?: Omit<DrillActions, "language">;
+  feedback?: boolean; // show the thumbs up and down (the agent records its requests)
+}) {
   const withRows = turn.queries
     .map((query, i) => ({ query, index: i + 1 }))
     .filter(({ query }) => query.rows);
@@ -68,6 +77,7 @@ export function TurnCard({ turn, drill }: { turn: Turn; drill?: Omit<DrillAction
           </div>
         )}
         {turn.finished && <TokenBar sql={turn.sqlTokens} agent={turn.agentTokens} elapsedMs={turn.elapsedMs} />}
+        {feedback && turn.finished && !turn.error && turn.requestId && <FeedbackBar requestId={turn.requestId} />}
       </div>
     </article>
   );

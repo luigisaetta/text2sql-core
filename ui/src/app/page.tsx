@@ -167,6 +167,16 @@ export default function Home() {
               Activity: requests, queries and tokens ↗
             </a>
           )}
+          {info?.admin && (
+            <a
+              href="/admin"
+              target="_blank"
+              rel="noopener"
+              className="block w-full rounded-lg px-3 py-1.5 text-center text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50"
+            >
+              Admin: problem requests and signals ↗
+            </a>
+          )}
         </div>
       </aside>
 
@@ -198,7 +208,7 @@ export default function Home() {
               </div>
             )}
             {turns.map((turn) => (
-              <TurnCard key={turn.id} turn={turn} drill={drill} />
+              <TurnCard key={turn.id} turn={turn} drill={drill} feedback={info?.activity} />
             ))}
             <div ref={bottom} />
           </div>

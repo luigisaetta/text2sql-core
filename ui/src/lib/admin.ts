@@ -1,0 +1,76 @@
+// The figures of the admin pages, as the agent server returns them (GET /admin/...).
+"use client";
+import { useCallback, useEffect, useState } from "react";
+import type { ActivityRequest } from "./activity";
+
+export interface Signal {
+  code: string;
+  weight: number;
+  text: string;
+}
+
+export interface AdminRequest extends ActivityRequest {
+  signals: Signal[];
+  score: number;
+  problem: boolean;
+}
+
+export interface Overview {
+  days: number;
+  totals: {
+    requests: number;
+    problems: number;
+    problem_pct: number;
+    thumbs_up: number;
+    thumbs_down: number;
+    queries: number;
+    avg_tokens: number;
+    avg_elapsed_s: number;
+  };
+  signals: (Signal & { count: number })[];
+  by_day: DayRow[]; // the oldest day first
+}
+
+export interface DayRow {
+  day: string;
+  requests: number;
+  problems: number;
+  thumbs_down: number;
+}
+
+export interface TableRow {
+  name: string;
+  requests: number;
+  in_prompt: number;
+  used: number;
+  used_pct: number;
+  in_problems: number;
+  problem_pct: number;
+  thumbs_down: number;
+}
+
+/** Read one admin view for a number of days; reload() reads it again. */
+export function useAdminView<T>(view: string, params: Record<string, string | number>) {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState("");
+  const query = new URLSearchParams(Object.entries(params).map(([key, value]) => [key, String(value)])).toString();
+
+  const reload = useCallback(async () => {
+    try {
+      const response = await fetch(`/api/admin/${view}?${query}`);
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.detail ?? `HTTP ${response.status}`);
+      setData(body);
+      setError("");
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : String(failure));
+    }
+  }, [view, query]);
+
+  useEffect(() => {
+    const first = setTimeout(reload, 0);
+    return () => clearTimeout(first);
+  }, [reload]);
+
+  return { data, error, reload };
+}

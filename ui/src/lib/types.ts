@@ -108,6 +108,7 @@ export interface Turn {
   agentTokens: Tokens; // the agent LLM
   startedAt: number;
   elapsedMs?: number;
+  requestId?: string; // id of the request on the agent server, for the feedback
 }
 
 export interface AgentInfo {
@@ -118,6 +119,7 @@ export interface AgentInfo {
   voice?: boolean; // voice questions available (experimental, macOS only)
   voice_max_seconds?: number;
   activity?: boolean; // the agent records its requests for the Activity page
+  admin?: boolean; // the requests are saved for the admin pages
 }
 
 export function newTurn(question: string): Turn {

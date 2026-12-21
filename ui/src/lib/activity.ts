@@ -22,6 +22,7 @@ export interface ActivityQuery {
   truncated: boolean;
   execute_s: number | null;
   execute_error: string | null;
+  search_score?: number | null; // best search score of the tables of the prompt
 }
 
 export interface ActivityRequest {
@@ -41,6 +42,8 @@ export interface ActivityRequest {
   requeried: boolean; // the agent generated more than one query
   corrected: boolean; // a query needed more than one attempt
   no_tools: boolean; // answered without tools
+  feedback?: number | null; // 1 thumbs up, -1 thumbs down
+  feedback_note?: string;
 }
 
 export interface ActivityResponse {
