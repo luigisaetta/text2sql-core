@@ -1,14 +1,16 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-18
+Date last modified: 2026-12-20
 License: MIT
 Description: The HTTP server of the agent: Locus AgentServer plus the routes of the UI.
 
 Routes of AgentServer used by the UI: POST /stream (SSE of one turn: tool_start,
 tool_complete, custom model_usage with the tokens, done with the answer). Added here:
 GET /info (model and schema), GET /queries/{query_id} (all the rows of a query),
-GET /activity (the last requests, in memory) and POST /transcribe (a voice question as
-text; experimental, macOS only, [agent.voice]).
+GET /activity (the last requests, in memory), POST /feedback (thumbs up or down on a
+request), POST /transcribe (a voice question as text; experimental, macOS only,
+[agent.voice]) and, with [agent.admin] enabled, GET /admin/overview, /admin/requests and
+/admin/tables (the requests saved in the store DB, see history.py and admin.py).
 With LOCUS_SERVER_API_KEY set, every route but /health needs "Authorization: Bearer <key>".
 
 Run from the repository root (config.toml and .env are read from the current directory):
@@ -24,17 +26,20 @@ import secrets
 import threading
 from typing import Any
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from locus import Agent
 from locus.memory.backends.memory import MemoryCheckpointer
 from locus.server import AgentServer
+from pydantic import BaseModel, Field
 
 from text2sql_core import Text2SQL
 from text2sql_core.config import VoiceConfig
 from text2sql_core.prompts import AGENT_SYSTEM
 
+from . import admin
 from .activity import ActivityHook, ActivityLog
+from .history import OracleHistory
 from .model import agent_model_name, build_model
 from .results import QueryCache
 from .tools import build_tools
@@ -49,8 +54,19 @@ API_KEY_VARIABLE = "LOCUS_SERVER_API_KEY"
 CHECKPOINTS_PER_THREAD = 2
 
 
+class Feedback(BaseModel):
+    """The feedback of the user on the answer to a request."""
+
+    request_id: str = Field(min_length=1, max_length=64)
+    rating: int = Field(description="1 thumbs up, -1 thumbs down")
+    note: str = Field(default="", max_length=2000)
+
+
 def create_app(
-    t2sql: Text2SQL | None = None, model: Any = None, transcriber: Transcriber | None = None
+    t2sql: Text2SQL | None = None,
+    model: Any = None,
+    transcriber: Transcriber | None = None,
+    history: Any = None,
 ) -> FastAPI:
     """Build the agent and its HTTP application.
 
@@ -61,6 +77,8 @@ def create_app(
             Tests pass a model double.
         transcriber: The speech model of voice questions; default: the [agent.voice]
             model when voice questions are enabled and available. Tests pass a double.
+        history: Where the requests are saved for the admin pages; default: an
+            OracleHistory in the store DB when [agent.admin] is enabled. Tests pass a double.
 
     Returns:
         The FastAPI application, to serve with uvicorn.
@@ -70,8 +88,19 @@ def create_app(
         atexit.register(t2sql.close)
     settings = t2sql.settings
     cache = QueryCache()
-    # the last requests, in memory, for the Activity page (off with activity_size = 0)
-    activity = ActivityLog(settings.agent.activity_size) if settings.agent.activity_size else None
+    admin_config = settings.agent.admin
+    if history is None and admin_config.enabled:
+        history = start_history(t2sql)
+    # the last requests, in memory, for the Activity page (off with activity_size = 0);
+    # with the admin pages on, each finished request is also saved in the store DB
+    on_finish = history.save if history is not None else None
+    activity = (
+        ActivityLog(settings.agent.activity_size, on_finish)
+        if settings.agent.activity_size
+        else None
+    )
+    # the search scores are cosine similarities only without the keyword search
+    low_similarity = None if settings.retrieval.text_search else admin_config.low_similarity
     hooks: list = [UsageHook()]
     if activity is not None:
         hooks.append(ActivityHook(activity))
@@ -121,6 +150,7 @@ def create_app(
             "voice": transcriber is not None,
             "voice_max_seconds": voice.max_seconds,
             "activity": activity is not None,
+            "admin": history is not None,
         }
 
     @app.post("/transcribe", dependencies=[Depends(check_key)])
@@ -161,6 +191,94 @@ def create_app(
             return {"enabled": False, "requests": []}
         return {"enabled": True, "requests": activity.requests()}
 
+    @app.post("/feedback", dependencies=[Depends(check_key)])
+    def feedback(body: Feedback) -> dict:
+        """Record a thumbs up or down, with an optional note, on a request.
+
+        Args:
+            body: The id of the request, the rating and the note.
+
+        Returns:
+            {"saved": true}.
+
+        Raises:
+            HTTPException: 400 for a rating other than 1 or -1, 404 if the request is
+                unknown (or no longer in memory), 503 if the activity is off.
+        """
+        if activity is None:
+            raise HTTPException(status_code=503, detail="the activity is off")
+        if body.rating not in (1, -1):
+            raise HTTPException(status_code=400, detail="rating must be 1 or -1")
+        note = body.note.strip()
+        if not activity.set_feedback(body.request_id, body.rating, note):
+            raise HTTPException(status_code=404, detail="unknown request")
+        if history is not None:
+            history.set_feedback(body.request_id, body.rating, note)
+        return {"saved": True}
+
+    def saved_requests(days: int) -> list[dict]:
+        """Load and annotate the saved requests of the last days.
+
+        Args:
+            days: How many days back (at most the retention).
+
+        Returns:
+            The requests with their signals and problem score.
+
+        Raises:
+            HTTPException: 404 if the admin pages are off.
+        """
+        if history is None:
+            raise HTTPException(status_code=404, detail="the admin pages are off")
+        requests = history.load(min(days, admin_config.retention_days))
+        admin.annotate(requests, low_similarity)
+        return requests
+
+    @app.get("/admin/overview", dependencies=[Depends(check_key)])
+    def admin_overview(days: int = Query(7, ge=1)) -> dict:
+        """Sum up the saved requests of the last days.
+
+        Args:
+            days: How many days back.
+
+        Returns:
+            Totals, counts of the signals and one row per day.
+        """
+        return {"days": days, **admin.overview(saved_requests(days))}
+
+    @app.get("/admin/requests", dependencies=[Depends(check_key)])
+    def admin_requests(
+        days: int = Query(7, ge=1),
+        signal: str = "",
+        min_score: int = Query(admin.PROBLEM_SCORE, ge=0),
+        q: str = "",
+    ) -> dict:
+        """Return the problem requests of the last days, the worst first.
+
+        Args:
+            days: How many days back.
+            signal: Only the requests with this signal; empty = any.
+            min_score: Only the requests with this problem score or more.
+            q: Only the requests whose question contains this text.
+
+        Returns:
+            The requests with their signals, score, queries and feedback.
+        """
+        requests = admin.problem_requests(saved_requests(days), signal, min_score, q)
+        return {"days": days, "requests": requests}
+
+    @app.get("/admin/tables", dependencies=[Depends(check_key)])
+    def admin_tables(days: int = Query(7, ge=1)) -> dict:
+        """Return how each table was found, used and involved in problems.
+
+        Args:
+            days: How many days back.
+
+        Returns:
+            One row per table, the tables most often in problems first.
+        """
+        return {"days": days, "tables": admin.table_stats(saved_requests(days))}
+
     @app.get("/queries/{query_id}", dependencies=[Depends(check_key)])
     def query_rows(query_id: str) -> dict:
         """Return a generated query and all the rows fetched for it.
@@ -188,6 +306,28 @@ def create_app(
         }
 
     return app
+
+
+def start_history(t2sql: Text2SQL) -> OracleHistory:
+    """Open the history of the requests in the store DB, creating its table if needed.
+
+    Args:
+        t2sql: The Text2SQL with the store pool and the settings.
+
+    Returns:
+        The history, closed (its writes finished) when the process exits.
+    """
+    settings = t2sql.settings
+    history = OracleHistory(
+        t2sql.store_pool,
+        settings.table_prefix,
+        settings.schema_owner,
+        settings.agent.admin.retention_days,
+    )
+    history.init_table()
+    atexit.register(history.close)
+    logger.info("admin pages on: requests saved in %s", history.table)
+    return history
 
 
 def start_transcriber(voice: VoiceConfig) -> tuple[Transcriber | None, str | None]:

@@ -195,6 +195,10 @@ A conversational agent built with the **[OCI Locus SDK](https://locusagents.ai)*
   they are enough;
 - an **Activity** page lists the last requests with their queries, tokens and times, and
   shows when the agent re-queried or the SQL was corrected (kept in memory only);
+- the user can give a thumbs up or down on each answer, and optional **admin pages** save
+  the requests in the store DB and rank the problem ones by their signals (errors,
+  corrections, empty results, weak search, thumbs down), with the tables most often
+  involved;
 - questions can also be asked by voice, transcribed on the Mac by a local model
   (**experimental, macOS on Apple Silicon only**, off by default).
 
@@ -276,7 +280,7 @@ the changes are in the [CHANGELOG](CHANGELOG.md).
 |---|---|
 | **Tested end to end** | Autonomous Database 26ai, Oracle SH sample schema (9 tables), OCI Generative AI (Frankfurt) with `user_principal` authentication: indexing, retrieval, generation, SQL test battery, SQL agent and web UI |
 | **Accuracy measured** | 30 cases on SH (20 base, 10 hard), four LLMs, without hints: from 25.5 to 27.5 correct out of 30 on average ([results](docs/eval-summary-2026-12-12.md)) |
-| **Unit tests** | 370 tests, no database or LLM needed: configuration, preflight, indexing, retrieval, guardrails, generation loop, result comparison, tokens, error messages, agent tools, eval advisor |
+| **Unit tests** | 398 tests, no database or LLM needed: configuration, preflight, indexing, retrieval, guardrails, generation loop, result comparison, tokens, error messages, agent tools, eval advisor, admin pages |
 | **Experimental** (implemented and unit tested, not yet tested on a real system) | the `openai` provider and its `base_url`; the OCI `api_key`, `resource_principal` and `instance_principal` authentication; the Oracle Text keyword search |
 | **Not yet measured** | a large schema (hundreds of tables), where the table search matters most |
 

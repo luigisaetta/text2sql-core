@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-12
+Date last modified: 2026-12-20
 License: MIT
 Description: Tests for the SQL generation loop: validation, self-correction, few-shot examples.
 """
@@ -50,6 +50,14 @@ def test_valid_on_first_attempt(sales_schema):
     assert result.sql == "SELECT NAME FROM CUSTOMERS"
     assert "CUSTOMERS" in result.tables
     assert "CREATE TABLE CUSTOMERS" in llm.calls[0][0]["content"]
+
+
+def test_result_reports_the_search_score_of_each_table(sales_schema):
+    """Every table of the prompt has its search score; the best is above zero."""
+    gen, _, _ = _generator(sales_schema, ["```sql\nSELECT NAME FROM CUSTOMERS\n```"])
+    result = gen.generate("list customer names")
+    assert set(result.scores) == set(result.tables)
+    assert max(result.scores.values()) > 0
 
 
 def test_prompt_asks_for_schema_qualified_tables(sales_schema):

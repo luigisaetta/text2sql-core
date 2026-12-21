@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-12
+Date last modified: 2026-12-20
 License: MIT
 Description: The tools of the agent: describe_tables, generate_sql, execute_sql, make_chart.
 
@@ -57,7 +57,8 @@ def generation_payload(result: GenerationResult, cache: QueryCache) -> dict[str,
 
     Returns:
         The tool result: query_id (valid SQL only), SQL, tables, attempts, error,
-        time and the tokens used by text2sql-core.
+        time, the tokens used by text2sql-core and the best search score of the tables
+        (for the admin pages; one number, so it costs the agent LLM only a few tokens).
     """
     query_id = None
     if result.valid and result.sql:
@@ -71,6 +72,7 @@ def generation_payload(result: GenerationResult, cache: QueryCache) -> dict[str,
         "error": result.error,
         "elapsed_s": round(result.elapsed_s, 2),
         "usage": usage_as_dict(result.usage),
+        "search_score": max(result.scores.values(), default=None),
     }
 
 

@@ -139,3 +139,16 @@ model = "CohereLabs/cohere-transcribe-2.0-nano"
 language = "it"
 # Longest recording accepted, in seconds.
 max_seconds = 30
+
+[agent.admin]
+# Admin pages of the agent UI (/admin): problem requests, signals, tables. With
+# enabled = true every request is saved in the store DB, in the table
+# <table_prefix>ACTIVITY (created at the first start): question, SQL, tables, tokens,
+# answer and feedback, never the rows of the results. The pages have no login: protect
+# them in the deployment (reverse proxy, IAM) before enabling them on a shared server.
+enabled = false
+# Saved requests older than this are deleted, in days.
+retention_days = 30
+# A request whose best table has a lower search similarity (cosine, 0-1) gets the
+# low_similarity signal. Ignored with [retrieval] text_search = true.
+low_similarity = 0.3

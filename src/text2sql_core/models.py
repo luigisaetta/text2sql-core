@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-12
+Date last modified: 2026-12-20
 License: MIT
 Description: Plain data structures shared across the package.
 """
@@ -232,6 +232,9 @@ class GenerationResult:
     elapsed_s: float = 0.0
     # LLM tokens of the request: rerank and generation attempts
     usage: TokenUsage = field(default_factory=TokenUsage)
+    # search score of each table of the prompt: the cosine similarity to the question
+    # (Reciprocal Rank Fusion score with text_search); 0 for expanded and bridge tables
+    scores: dict[str, float] = field(default_factory=dict)
 
 
 def render_schema(contexts: list[TableContext]) -> str:

@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-18
+Date last modified: 2026-12-20
 License: MIT
 Description: Configuration: settings from config.toml, connections and secrets from .env.
 
@@ -213,6 +213,17 @@ class VoiceConfig:
 
 
 @dataclass(frozen=True)
+class AdminConfig:
+    """Admin pages of the agent UI, [agent.admin]: the requests saved in the store DB."""
+
+    enabled: bool = False  # off: nothing is saved and the admin routes do not exist
+    retention_days: int = 30  # older requests are deleted
+    # a request whose best table has a lower search similarity gets the low_similarity
+    # signal (cosine similarity; ignored with [retrieval] text_search)
+    low_similarity: float = 0.3
+
+
+@dataclass(frozen=True)
 class AgentConfig:
     """Settings of the SQL agent in agent/ (the library does not use them)."""
 
@@ -223,6 +234,7 @@ class AgentConfig:
     max_iterations: int = 8  # model turns of the agent for one question
     activity_size: int = 500  # requests kept in memory for the Activity page; 0 = off
     voice: VoiceConfig = field(default_factory=VoiceConfig)
+    admin: AdminConfig = field(default_factory=AdminConfig)
 
 
 # sections and keys accepted in config.toml
@@ -239,7 +251,10 @@ KNOWN_KEYS = {
 }
 # subsections, e.g. [agent.voice]: section -> subsection -> accepted keys
 KNOWN_SUBSECTIONS = {
-    "agent": {"voice": set(VoiceConfig.__dataclass_fields__)},
+    "agent": {
+        "voice": set(VoiceConfig.__dataclass_fields__),
+        "admin": set(AdminConfig.__dataclass_fields__),
+    },
 }
 
 
@@ -382,7 +397,7 @@ def pool_config(section: dict) -> PoolConfig:
 
 
 def agent_config(section: dict) -> AgentConfig:
-    """Build the [agent] settings, with the [agent.voice] subsection.
+    """Build the [agent] settings, with the [agent.voice] and [agent.admin] subsections.
 
     Args:
         section: The [agent] table of config.toml.
@@ -391,13 +406,22 @@ def agent_config(section: dict) -> AgentConfig:
         The agent settings.
 
     Raises:
-        ValueError: If activity_size is negative.
+        ValueError: If activity_size is negative, retention_days is less than 1,
+            low_similarity is not between 0 and 1, or the admin pages are enabled with
+            activity_size = 0.
     """
     values = dict(section)
     voice = VoiceConfig(**values.pop("voice", {}))
-    agent = AgentConfig(**values, voice=voice)
+    admin = AdminConfig(**values.pop("admin", {}))
+    agent = AgentConfig(**values, voice=voice, admin=admin)
     if agent.activity_size < 0:
         raise ValueError("[agent] activity_size must be 0 (off) or more")
+    if admin.retention_days < 1:
+        raise ValueError("[agent.admin] retention_days must be at least 1")
+    if not 0.0 <= admin.low_similarity <= 1.0:
+        raise ValueError("[agent.admin] low_similarity must be between 0 and 1")
+    if admin.enabled and agent.activity_size == 0:
+        raise ValueError("[agent.admin] enabled needs [agent] activity_size of 1 or more")
     return agent
 
 

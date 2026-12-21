@@ -15,7 +15,7 @@ Import from the package root, `text2sql_core`:
 | `Text2SQL` | `Text2SQL.from_config(config=None, env_file=None)`, `retrieve(question)`, `generate(question, extra_instructions=None)`, `index(...)` with the keyword arguments `include`, `exclude`, `views`, `samples`, `hints`, `relations`, `force`, `progress`, `close()`, use as a context manager (`with`) |
 | `Settings` | `Settings.load(path=None)`, and the sections and fields that mirror `config.toml` |
 | `build` | `build(settings)` → `Text2SQL` |
-| `GenerationResult` | the fields `question`, `sql`, `valid`, `attempts`, `tables`, `error`, `elapsed_s`, `usage` |
+| `GenerationResult` | the fields `question`, `sql`, `valid`, `attempts`, `tables`, `error`, `elapsed_s`, `usage`, `scores` |
 | `TableContext` | the fields `name`, `ddl`, `summary`, `score`, `reason` |
 | `IndexReport` | the fields `indexed`, `unchanged`, `deleted`, `failed`, `usage` |
 | `check_read_only` | `check_read_only(sql)`: returns nothing, raises `UnsafeSQLError` |

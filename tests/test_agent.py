@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-12
+Date last modified: 2026-12-20
 License: MIT
 Description: Tests of the SQL agent in agent/ with a model double, a fake Text2SQL and a fake DB.
 """
@@ -27,7 +27,12 @@ from text2sql_agent.results import (
 from text2sql_agent.server import API_KEY_VARIABLE, create_app
 from text2sql_agent.usage import USAGE_EVENT, usage_fields
 
-from text2sql_core.config import AgentConfig, ProviderSettings, check_known_keys
+from text2sql_core.config import (
+    AgentConfig,
+    ProviderSettings,
+    RetrievalConfig,
+    check_known_keys,
+)
 from text2sql_core.models import GenerationResult, IndexedTable, TableContext, TokenUsage
 from text2sql_core.sql_guard import UnsafeSQLError
 
@@ -128,6 +133,7 @@ class FakeText2SQL:
         self.settings = SimpleNamespace(
             agent=agent or AgentConfig(model_chars=30),  # two rows of ROWS
             llm=SimpleNamespace(model="openai.sql-model", max_output_tokens=100),
+            retrieval=RetrievalConfig(),
             schema_owner="SH",
         )
 
@@ -147,6 +153,7 @@ class FakeText2SQL:
             error=None if self.valid else "ORA-00904: invalid identifier",
             elapsed_s=1.234,
             usage=TokenUsage(2, 1000, 200, 50),
+            scores={"SALES": 0.61},
         )
 
 

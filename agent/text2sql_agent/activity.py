@@ -1,14 +1,17 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-18
+Date last modified: 2026-12-20
 License: MIT
 Description: The activity of the agent in memory: each user request with its queries and tokens.
 
 A Locus hook fills one record per user message (a Locus run): the question, the tokens of
 the agent LLM, the queries generated and executed with the tokens of text2sql-core, the
 charts, the answer and the time. GET /activity serves the records to the UI.
-The records live only in the memory of the server (lost when it stops), the oldest are
+The records live in the memory of the server (lost when it stops), the oldest are
 dropped beyond [agent] activity_size, and they never hold the rows of the results.
+With the admin pages on, every finished request is also passed to on_finish, which saves
+it in the store DB (see history.py). The hook sends the id of the request to the stream
+(custom event "request"), so the UI can send a feedback for it.
 """
 
 from __future__ import annotations
@@ -18,9 +21,11 @@ import json
 import threading
 import time
 from collections import OrderedDict
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
+from locus.core.events import CustomEvent
 from locus.hooks.provider import (
     AfterModelCallEvent,
     AfterToolCallEvent,
@@ -32,6 +37,8 @@ from .usage import usage_fields
 
 # the answer is kept for the Activity page, cut at this length
 ANSWER_CHARS = 2000
+# custom event with the id of the request, for the feedback of the UI
+REQUEST_EVENT = "request"
 
 
 def no_tokens() -> dict[str, int]:
@@ -61,6 +68,7 @@ class QueryRecord:
     truncated: bool = False
     execute_s: float | None = None
     execute_error: str | None = None
+    search_score: float | None = None  # best search score of the tables of the prompt
 
 
 @dataclass
@@ -79,6 +87,8 @@ class RequestRecord:
     charts: int = 0
     described: bool = False  # describe_tables was called
     tool_errors: list[str] = field(default_factory=list)
+    feedback: int | None = None  # 1 thumbs up, -1 thumbs down, None not given
+    feedback_note: str = ""
     started: float = 0.0  # time.monotonic() at the start, for elapsed_s
 
     def as_dict(self) -> dict[str, Any]:
@@ -128,13 +138,19 @@ def result_as_dict(result: Any) -> dict[str, Any]:
 class ActivityLog:
     """The last requests of the agent, in memory, safe to use from several threads."""
 
-    def __init__(self, max_requests: int = 500):
+    def __init__(
+        self,
+        max_requests: int = 500,
+        on_finish: Callable[[dict[str, Any]], None] | None = None,
+    ):
         """Create an empty log.
 
         Args:
             max_requests: Requests kept; the oldest is dropped when the log is full.
+            on_finish: Called with each finished request (as JSON), e.g. to save it.
         """
         self.max_requests = max_requests
+        self.on_finish = on_finish
         self._requests: OrderedDict[str, RequestRecord] = OrderedDict()
         self._lock = threading.Lock()
 
@@ -213,6 +229,28 @@ class ActivityLog:
             record.status = "done" if success else "error"
             record.elapsed_s = round(time.monotonic() - record.started, 2)
             record.answer = answer[:ANSWER_CHARS]
+            data = record.as_dict()
+        if self.on_finish is not None:
+            self.on_finish(data)
+
+    def set_feedback(self, run_id: str, rating: int, note: str) -> bool:
+        """Record the feedback of the user on a request.
+
+        Args:
+            run_id: The id of the request.
+            rating: 1 (thumbs up) or -1 (thumbs down).
+            note: An optional comment.
+
+        Returns:
+            False if the request is not in the log (unknown or already dropped).
+        """
+        with self._lock:
+            record = self._requests.get(run_id)
+            if record is None:
+                return False
+            record.feedback = rating
+            record.feedback_note = note
+            return True
 
     def requests(self) -> list[dict[str, Any]]:
         """Return all the requests kept, the newest first.
@@ -246,6 +284,7 @@ def query_record(question: str, data: dict[str, Any]) -> QueryRecord:
         generate_s=float(data.get("elapsed_s") or 0.0),
         tokens=tokens,
         query_id=data.get("query_id"),
+        search_score=data.get("search_score"),
     )
 
 
@@ -320,7 +359,7 @@ class ActivityHook(HookProvider):
         return state
 
     async def on_after_model_call(self, event: AfterModelCallEvent) -> None:
-        """Add the tokens of a call of the agent LLM.
+        """Add the tokens of a call of the agent LLM and send the id of the request.
 
         Args:
             event: The hook event, with the model response.
@@ -328,6 +367,7 @@ class ActivityHook(HookProvider):
         if event.run is not None:
             usage = getattr(event.response, "usage", None)
             self.log.add_model_call(event.run.run_id, event.run.thread_id, usage)
+            event.emit(CustomEvent(name=REQUEST_EVENT, data={"id": event.run.run_id}))
 
     async def on_after_tool_call(self, event: AfterToolCallEvent) -> None:
         """Add what a tool call did.

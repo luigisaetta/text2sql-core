@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-16
+Date last modified: 2026-12-20
 License: MIT
 Description: Question -> relevant schema -> SQL, validated with a self-correction loop.
 
@@ -81,6 +81,7 @@ class SQLGenerator:
         embedding = self.retriever.embedder.embed_query(question)
         contexts = self.retriever.retrieve(question, embedding=embedding)
         tables = [c.name for c in contexts]
+        scores = {c.name: round(c.score, 4) for c in contexts}
         if not contexts:
             return GenerationResult(question, None, False, 0, [], "No relevant tables found")
 
@@ -95,7 +96,9 @@ class SQLGenerator:
                 error = self.validator.validate(sql)
             if error is None:
                 elapsed = time.perf_counter() - start
-                return GenerationResult(question, sql, True, attempt, tables, None, elapsed)
+                return GenerationResult(
+                    question, sql, True, attempt, tables, None, elapsed, scores=scores
+                )
 
             log.info("Attempt %d failed: %s", attempt, error)
             # keep the conversation: the model sees its answer and the error
@@ -103,7 +106,9 @@ class SQLGenerator:
             messages.append({"role": "user", "content": SQL_RETRY.format(error=error)})
 
         elapsed = time.perf_counter() - start
-        return GenerationResult(question, sql, False, self.max_attempts, tables, error, elapsed)
+        return GenerationResult(
+            question, sql, False, self.max_attempts, tables, error, elapsed, scores=scores
+        )
 
     def _build_messages(
         self,

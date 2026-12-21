@@ -55,8 +55,11 @@ conversation shows the rows of the last query, the earlier ones collapsed.
 
 | File | Role |
 |---|---|
-| `text2sql_agent/server.py` | builds the agent and the `AgentServer`; adds `GET /info`, `GET /queries/{id}`, `GET /activity` and `POST /transcribe` |
+| `text2sql_agent/server.py` | builds the agent and the `AgentServer`; adds `GET /info`, `GET /queries/{id}`, `GET /activity`, `POST /feedback`, `POST /transcribe` and the `GET /admin/...` routes |
 | `text2sql_agent/activity.py` | a hook that records each request in memory, for the Activity page |
+| `text2sql_agent/history.py` | the requests saved in the store DB, for the admin pages |
+| `text2sql_agent/signals.py` | the signals of a problem in a request and its problem score |
+| `text2sql_agent/admin.py` | the figures of the admin pages |
 | `text2sql_agent/voice.py` | voice questions (experimental, macOS only): checks the recording and transcribes it with the local speech model |
 | `text2sql_agent/tools.py` | the four tools |
 | `text2sql_agent/charts.py` | the checks of a chart request against the rows of a query |
@@ -226,6 +229,54 @@ returns them. They live **only in the memory of the agent server**: they are los
 stops, and beyond `activity_size` requests the oldest are dropped. `activity_size = 0`
 turns it off.
 
+Under each answer the user can give a **thumbs up or down**; the thumbs down asks for an
+optional note. The feedback is shown in the Activity page and, with the admin pages on,
+saved with the request.
+
+## Admin pages
+
+With `enabled = true` in `[agent.admin]`, the agent server also **saves every request in
+the store DB**, and the UI has three admin pages (`/admin`, linked in the side panel) to
+find the requests with a problem and what to improve:
+
+- **Overview**: requests, problems, thumbs up and down, tokens and time; the requests by
+  day, the problems stacked on the others; how many requests show each signal (a link
+  opens them);
+- **Problem requests**: the requests with a problem score of 2 or more, the worst first,
+  with a filter by signal and a search; each opens on its signals, queries (SQL, tables,
+  best search score, attempts, rows), feedback and answer;
+- **Tables**: for each table, the requests that had it in the prompt, how often the SQL
+  used it, and how often it was in a problem request. A table often in problems is a
+  candidate for a hint or a better summary.
+
+A request has no expected SQL, so nothing says for sure that its answer is wrong: the
+**signals** are clues, and the problem score is the sum of their weights.
+
+| Signal | Weight | When |
+|---|---|---|
+| thumbs down | 5 | the user gave a thumbs down |
+| run error | 5 | the agent run ended with an error |
+| invalid SQL | 4 | no valid SQL after all the attempts |
+| execute error | 4 | a query failed or timed out in execution |
+| tool error | 3 | another tool call failed (e.g. a chart) |
+| no rows | 2 | a query returned no rows |
+| requeried | 2 | the agent generated more than one query |
+| low similarity | 2 | the best table of a query has a search similarity below `low_similarity` (not with `text_search`) |
+| corrected | 1 | the SQL was corrected after an `EXPLAIN PLAN` error |
+| unused tables | 1 | some tables of the prompt are not named in the SQL |
+
+A no rows or a weak search hints at the **retrieval** (the right tables did not reach the
+prompt); corrections, invalid SQL and a thumbs down with the right tables in the prompt
+hint at the **generation**. To measure a case for sure, add it to a test battery with its
+expected SQL (see [docs/sql-test-battery.md](../docs/sql-test-battery.md)).
+
+The requests are saved in the table `<table_prefix>ACTIVITY` of the schema of the index
+(the store user), created at the first start with the admin pages on: one row per
+request, with its record as JSON (question, queries, SQL, tables, tokens, answer, never
+the rows of the results) and the feedback. The writes run in one background thread: the
+answer never waits for the database, and a failed write is logged, not raised. Requests
+older than `retention_days` are deleted once a day.
+
 ## Settings
 
 Section `[agent]` of `config.toml` (the library ignores it; `[agent.voice]` is described in [Voice questions](#voice-questions-experimental-macos-only)):
@@ -238,6 +289,14 @@ Section `[agent]` of `config.toml` (the library ignores it; `[agent.voice]` is d
 | `timeout_s` | 60 | maximum time of a query |
 | `max_iterations` | 8 | model turns of the agent for one message (one per tool call, plus the answer) |
 | `activity_size` | 500 | requests kept in memory for the Activity page; 0 = off |
+
+Section `[agent.admin]`:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `enabled` | `false` | save the requests in the store DB and add the admin pages; needs `activity_size` above 0 |
+| `retention_days` | 30 | saved requests older than this are deleted |
+| `low_similarity` | 0.3 | below this best search similarity (cosine) a query gets the low similarity signal; ignored with `[retrieval] text_search` |
 
 Environment, set by the start script: `AGENT_PORT` (8000), `UI_PORT` (3000),
 `LOCUS_SERVER_API_KEY` (a new random key at each start, unless already set) and
@@ -261,6 +320,11 @@ Only **OCI Generative AI** is supported for the agent LLM (`OCIResponsesModel`, 
 - The Activity records (questions, SQL, answers; never the rows of the results) stay in
   the memory of the agent server, behind the bearer key, and are lost when it stops. The
   questions may contain personal data: set `activity_size = 0` where they must not be kept.
+- With the admin pages on, the same records and the feedback are **saved in the store DB**
+  (table `<table_prefix>ACTIVITY`), for at most `retention_days`. All values are bound.
+  The admin pages have **no login** of their own: like the rest of the UI they rely on the
+  bearer key between the servers and on listening on 127.0.0.1. Before enabling them on a
+  shared server, protect `/admin` and `/api/admin` in the deployment (reverse proxy, IAM).
 - Voice questions (experimental): the recording goes only from the browser to the agent
   server on the same Mac, behind the bearer key. It is checked (a mono WAV at 16 kHz, at
   most `max_seconds`), transcribed by the local model and not kept: the temporary file is
