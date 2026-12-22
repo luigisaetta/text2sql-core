@@ -265,6 +265,7 @@ The generated SQL comes from an LLM and must be treated as untrusted input.
 
 | Document | Content |
 |---|---|
+| [docs/text2sql-explained.md](docs/text2sql-explained.md) | text-to-SQL explained: the challenges, the approach, what changed since the first version and why |
 | [docs/setup.md](docs/setup.md) | step-by-step setup, troubleshooting |
 | [docs/install.md](docs/install.md) | add the library to your own application |
 | [docs/stable-api.md](docs/stable-api.md) | what an application can rely on between releases |
