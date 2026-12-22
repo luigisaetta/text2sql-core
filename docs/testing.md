@@ -77,6 +77,9 @@ they use the real database and models, so they cost tokens and take minutes.
 If the configuration cannot be loaded (e.g. a setting is missing from `.env`), the tests are
 skipped, not failed; without a cases file the battery has no cases to run.
 To run one case of the battery: `uv run pytest -m integration -k <case id>`.
+The cases file must match the indexed schema (`[index] schema_owner`): SH cases against a
+TPC-DS index all fail. Another configuration file: `T2S_CONFIG=other.toml uv run pytest -m
+integration`, used for both the settings and the cases.
 
 ## SQL test battery
 

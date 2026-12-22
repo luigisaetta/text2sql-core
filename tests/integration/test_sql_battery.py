@@ -1,11 +1,12 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-12
+Date last modified: 2026-12-22
 License: MIT
 Description: The SQL test battery as pytest tests: one test per case of [evaluation] cases_file.
 
 Deselected by default (marker "integration"): run with `uv run pytest -m integration`
-from the directory with config.toml and .env. It calls the LLM and executes the queries.
+from the directory with config.toml and .env (another configuration with T2S_CONFIG). It
+calls the LLM and executes the queries.
 """
 
 import tomllib
@@ -14,7 +15,7 @@ from pathlib import Path
 import pytest
 from dotenv import load_dotenv
 
-from text2sql_core.config import EvaluationConfig, Settings
+from text2sql_core.config import EvaluationConfig, Settings, config_path
 from text2sql_core.evaluation import OracleQueryRunner, SQLEvaluator, load_cases
 from text2sql_core.factory import build
 
@@ -22,8 +23,12 @@ pytestmark = pytest.mark.integration
 
 
 def _cases():
-    """Read the cases of the configured cases file (none if it cannot be found)."""
-    config = Path("config.toml")
+    """Read the cases of the configured cases file (none if it cannot be found).
+
+    The same file as Settings.load ($T2S_CONFIG, or config.toml), so that the cases match
+    the schema of the settings.
+    """
+    config = config_path()
     data = tomllib.loads(config.read_text(encoding="utf-8")) if config.exists() else {}
     path = Path(EvaluationConfig(**data.get("evaluation", {})).cases_file)
     return load_cases(path).cases if path.exists() else []
