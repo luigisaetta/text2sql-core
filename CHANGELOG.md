@@ -6,6 +6,12 @@ All notable changes to text2sql-core are listed here. The project follows
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-22
+
+First stable release: from now on the [stable API](docs/stable-api.md) changes only with a
+new major version. The release test is the TPC-DS battery with business names: 98 of 100
+cases with `openai.gpt-6.2-sol`.
+
 **Upgrading from 0.9.0:** run `t2sql index --force` to write the table summaries again
 (they now end with a line of business terms), and add the `embed_query` method to a custom
 `Embedder` if you have one.
@@ -204,4 +210,6 @@ change before 1.0, and every change will be listed here.
   and drawn by the web UI, with a table view and the export as a PNG image.
 - A Next.js web UI (`ui/`) and a start script (`scripts/start_agent_ui.sh`).
 
+[Unreleased]: https://github.com/luigisaetta/text2sql-core/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/luigisaetta/text2sql-core/releases/tag/v1.0.0
 [0.9.0]: https://github.com/luigisaetta/text2sql-core/releases/tag/v0.9.0

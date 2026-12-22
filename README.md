@@ -282,8 +282,8 @@ The generated SQL comes from an LLM and must be treated as untrusted input.
 
 ## Status
 
-**0.9.0**, a preview of 1.0: complete and tested on the Oracle SH and TPC-DS schemas. What an
-application can rely on between releases is in [docs/stable-api.md](docs/stable-api.md);
+**1.0.0**, the first stable release: complete and tested on the Oracle SH and TPC-DS schemas.
+What an application can rely on between releases is in [docs/stable-api.md](docs/stable-api.md);
 the changes are in the [CHANGELOG](CHANGELOG.md).
 
 | | |
@@ -294,7 +294,7 @@ the changes are in the [CHANGELOG](CHANGELOG.md).
 | **Experimental** (implemented and unit tested, not yet tested on a real system) | the `openai` provider and its `base_url`; the OCI `api_key`, `resource_principal` and `instance_principal` authentication; the Oracle Text keyword search |
 | **Not yet measured** | a large schema (hundreds of tables), where the table search matters most |
 
-The release test for 1.0 is the TPC-DS battery with business names: the tables and the
+The release test of 1.0 was the TPC-DS battery with business names: the tables and the
 columns are renamed (e.g. `STORE_SALES` becomes `SHOP_RECEIPT_LINES`), so that the model
 cannot answer from what it remembers of the public TPC-DS benchmark. On its 100 cases,
 from easy to expert, `openai.gpt-6.2-sol` gave 98 correct answers. A schema with hundreds
