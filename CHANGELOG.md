@@ -6,8 +6,39 @@ All notable changes to text2sql-core are listed here. The project follows
 
 ## [Unreleased]
 
+**Upgrading from 0.9.0:** run `t2sql index --force` to write the table summaries again
+(they now end with a line of business terms), and add the `embed_query` method to a custom
+`Embedder` if you have one.
+
 ### Library
 
+- Business terms in the table summaries: each summary now ends with a line of the terms
+  users may use for the table, in English and Italian (e.g. "store purchases" for
+  `SHOP_RECEIPT_LINES`), written once at indexing time, so a question costs no extra call.
+  The rerank shows each summary on one line. Run `t2sql index --force` to write them.
+- FK expansion: the referenced tables are now ranked first by how many candidates reference
+  them (e.g. the calendar shared by the fact tables, for a question that names only a year),
+  then by similarity to the question, computed by the store; before, they were taken in
+  alphabetical order. Tables not in the index are skipped.
+- `[retrieval] max_expanded`: the default goes from 4 to 6. On the Italian TPC-DS
+  business battery the calendar was missing in 25 of the 74 questions that need it with 4,
+  and in 6 with 6, for about 13% more input tokens in the rerank.
+- `GenerationResult.scores`: the search score of each table of the prompt (the cosine
+  similarity to the question, the Reciprocal Rank Fusion score with `text_search`; 0 for
+  expanded and bridge tables).
+- Synonyms to tables and views of other schemas are indexed under the synonym name, with
+  the columns, comments and keys of their target; FKs between targets become relations
+  between the synonyms. Synonyms to the owner's own objects, and second synonyms to the
+  same target, are skipped. A facade schema of synonyms and views gives one schema over
+  several.
+- `[index] views` (default `false`): index the views of `schema_owner` too, before
+  possible only with `t2sql index --views`.
+- `[llm] timeout_s` (default 120 s), sent with each Responses request. Before, the client
+  default of 600 s with two SDK retries could block an eval run for about 30 minutes on a
+  single stalled answer.
+- `[provider] base_url`: with `name = "openai"`, points the shared SDK client (Responses and
+  Embeddings API) to an OpenAI-compatible endpoint; empty means api.openai.com. Rejected
+  with the `oci` provider; it must be an http(s) URL.
 - `[pool]` section in `config.toml`: `min_size` (1) and `max_size` (4) of the DB
   connection pools, before fixed in the code. Invalid sizes are rejected when the
   configuration is loaded.
@@ -25,13 +56,22 @@ All notable changes to text2sql-core are listed here. The project follows
 
 ### SQL test battery
 
+- `t2sql eval` counts the cases passed without a needed table: a case can pass with a
+  shortcut that holds only for the test data (e.g. a year computed from the Julian date
+  keys of TPC-DS when the calendar is not in the prompt). The progress line says "passed
+  without X", the summary counts these cases and the report lists their ids.
+- `DUAL` is no longer counted as a needed table in the retrieval check.
 - `examples/sql_cases_tpcds.json`: 20 cases for the TPC-DS schema, 10 easy and 10 hard
   (`hard_*`), a first step beyond SH.
 - `examples/sql_cases_tpcds_ita.json`: the same 20 TPC-DS cases with the questions in Italian.
 - `examples/hints_tpcds.json`: hints for the TPC-DS tables DATE_DIM, TIME_DIM and STORE.
   Report: `docs/eval-tpcds-hints-2026-12-15.md`.
-- `examples/*_tpcds_biz*.json`: the TPC-DS cases and hints with the tables and the columns
-  renamed to business names.
+- `examples/sql_cases_tpcds_biz.json` and `examples/sql_cases_tpcds_biz_ita.json`: 100
+  TPC-DS cases each, in English and in Italian (same ids and SQL), with the tables and the
+  columns renamed to business names: easy, medium, hard and expert cases (business
+  concepts defined in the question, comparisons between periods, shares, cohorts, running
+  totals, sales net of returns). `examples/hints_tpcds_biz.json` has the hints, with the
+  time periods named in the CALENDAR hint.
 - Fixed the expected SQL of the TPC-DS case `stores_by_state`: STORE has several versions
   of each store, so stores are counted with `COUNT(DISTINCT s_store_id)`.
 
@@ -58,11 +98,51 @@ All notable changes to text2sql-core are listed here. The project follows
   The agent server records them in memory with a Locus hook (`activity.py`) and serves
   them at `GET /activity`; they are lost when it stops, never hold the rows of the
   results, and `[agent] activity_size` (500; 0 = off) bounds them.
+- Admin pages (`/admin`): the totals, the requests by day and the signals; the problem
+  requests with their detail (`/admin/requests`); how each table is used (`/admin/tables`).
+  With `[agent.admin] enabled = true` the agent saves every request in the store DB (table
+  `<table_prefix>ACTIVITY`, created at the first start, kept `retention_days`) and computes
+  signals and a problem score for each one; never the rows of the results. Off by
+  default; the pages have no login, so protect them in the deployment before enabling
+  them on a shared server. Endpoints: `GET /admin/overview|requests|tables`.
+- Feedback: thumbs up or down on every answer, with an optional note on thumbs down
+  (`POST /feedback`), saved with the request.
+
+### Eval advisor (not part of the library)
+
+- `scripts/eval_advisor.sh`: a Locus agent (`agent/eval_advisor/`) that reads the JSON
+  reports of `t2sql eval`, sums them up without an LLM (runs, setting differences, problem
+  cases by kind, missing tables), then looks deeper with read-only tools on the reports,
+  the schema index and the hints file. It writes a Markdown report with the actions in
+  order of priority, each with evidence, cause, a proposal and the command to check it,
+  in English or Italian (`--lang`). It executes no SQL and reads no data. See
+  `docs/eval-advisor.md`.
+
+### Select AI comparison (not part of the library)
+
+- `benchmarks/select_ai_bench/` (`scripts/select_ai_eval.sh`): runs the cases of
+  `t2sql eval` with Oracle Select AI (`DBMS_CLOUD_AI.GENERATE`, `showsql`) in place of the
+  text2sql-core generator, with the same comparison and report format; `t2sql eval` and
+  the library are unchanged. It includes the ADMIN setup, the profile settings
+  (`select_ai.toml`) and the scripts that add and remove the date comments of TPCDS used
+  for the comparison. AGENTS.md lists it as the third exception to the rule on executing
+  generated SQL.
 
 ### Configuration
 
 - New subsection `[agent.voice]` in `config.toml`: `enabled`, `model`, `language`,
   `max_seconds`.
+- New subsection `[agent.admin]`: `enabled` (`false`), `retention_days` (30),
+  `low_similarity` (0.3).
+- New keys: `[index] views`, `[llm] timeout_s`, `[provider] base_url`; new default of
+  `[retrieval] max_expanded` (6).
+
+### Documentation
+
+- `docs/setup.md` and `docs/install.md` (moved from the root), `docs/testing.md` (unit and
+  integration tests, SQL battery, UI checks), `docs/proposal-schema-selection.md`.
+- The docs say Oracle Database, with 23ai or later as the minimum release; tested on
+  Autonomous Database 26ai.
 
 ## [0.9.0] - 2026-12-14
 
