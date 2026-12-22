@@ -22,13 +22,13 @@ The details of each requirement are in [`setup.md`](setup.md), sections 1 and 3.
 From a release tag of the repository (you need read access to it):
 
 ```bash
-uv add "text2sql-core @ git+https://github.com/luigisaetta/text2sql-core@v0.9.0"
+uv add "text2sql-core @ git+https://github.com/luigisaetta/text2sql-core@v1.0.0"
 ```
 
 Or from a wheel file, when it is delivered as a file:
 
 ```bash
-uv add ./text2sql_core-0.9.0-py3-none-any.whl
+uv add ./text2sql_core-1.0.0-py3-none-any.whl
 ```
 
 The wheel is built from a clone of the repository with `uv build --wheel` (in `dist/`).

@@ -19,7 +19,9 @@ All notable changes to text2sql-core are listed here. The project follows
 - FK expansion: the referenced tables are now ranked first by how many candidates reference
   them (e.g. the calendar shared by the fact tables, for a question that names only a year),
   then by similarity to the question, computed by the store; before, they were taken in
-  alphabetical order. Tables not in the index are skipped.
+  alphabetical order. Tables not in the index are skipped. For this the `SchemaStore`
+  Protocol has a new method, `similarities(owner, embedding, names)`: a custom store must
+  add it.
 - `[retrieval] max_expanded`: the default goes from 4 to 6. On the Italian TPC-DS
   business battery the calendar was missing in 25 of the 74 questions that need it with 4,
   and in 6 with 6, for about 13% more input tokens in the rerank.
@@ -139,6 +141,9 @@ All notable changes to text2sql-core are listed here. The project follows
 
 ### Documentation
 
+- `docs/stable-api.md`: the Protocols `LLMClient` and `Embedder` are part of the stable API
+  (a new method only with a new major version); `SchemaStore` stays internal, with the
+  other building blocks.
 - `docs/setup.md` and `docs/install.md` (moved from the root), `docs/testing.md` (unit and
   integration tests, SQL battery, UI checks), `docs/proposal-schema-selection.md`.
 - The docs say Oracle Database, with 23ai or later as the minimum release; tested on

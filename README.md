@@ -282,14 +282,14 @@ The generated SQL comes from an LLM and must be treated as untrusted input.
 
 ## Status
 
-**0.9.0**, a preview of 1.0: complete and tested on the Oracle SH sample schema. What an
+**0.9.0**, a preview of 1.0: complete and tested on the Oracle SH and TPC-DS schemas. What an
 application can rely on between releases is in [docs/stable-api.md](docs/stable-api.md);
 the changes are in the [CHANGELOG](CHANGELOG.md).
 
 | | |
 |---|---|
-| **Tested end to end** | Autonomous Database 26ai, Oracle SH sample schema (9 tables), OCI Generative AI (Frankfurt) with `user_principal` authentication: indexing, retrieval, generation, SQL test battery, SQL agent and web UI |
-| **Accuracy measured** | 30 cases on SH (20 base, 10 hard), four LLMs, without hints: from 25.5 to 27.5 correct out of 30 on average ([results](docs/eval-summary-2026-12-12.md)) |
+| **Tested end to end** | Autonomous Database 26ai, the Oracle SH sample schema (9 tables) and TPC-DS (24 tables, also with business names), OCI Generative AI (Frankfurt) with `user_principal` authentication and `openai.text-embedding-3-large`: indexing, retrieval, generation, SQL test battery, SQL agent and web UI |
+| **Accuracy measured** | SH: 30 cases (20 base, 10 hard), four LLMs, without hints: from 25.5 to 27.5 correct out of 30 on average ([results](docs/eval-summary-2026-12-12.md)). TPC-DS with business names: 100 cases from easy to expert, `openai.gpt-6.2-sol` with `k_search = 8` and `candidates = 8`: 98 correct out of 100 in English, 97 in Italian ([the batteries](docs/sql-test-battery.md#the-tpc-ds-cases)) |
 | **Unit tests** | 420 tests, no database or LLM needed: configuration, preflight, indexing, retrieval, guardrails, generation loop, result comparison, tokens, error messages, agent tools, eval advisor, admin pages, Select AI comparison |
 | **Experimental** (implemented and unit tested, not yet tested on a real system) | the `openai` provider and its `base_url`; the OCI `api_key`, `resource_principal` and `instance_principal` authentication; the Oracle Text keyword search |
 | **Not yet measured** | a large schema (hundreds of tables), where the table search matters most |

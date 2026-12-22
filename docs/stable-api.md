@@ -1,8 +1,8 @@
 # Stable API
 
 What an application can rely on. From 1.0 these parts change only with a new major version
-(Semantic Versioning). In 0.9.x they are already meant to stay as they are: a change, if
-needed before 1.0, will be listed in the [CHANGELOG](../CHANGELOG.md) with what to do.
+(Semantic Versioning): a minor release only adds, and every change is listed in the
+[CHANGELOG](../CHANGELOG.md) with what to do.
 
 Everything not listed here is **internal**: it may change in any release, without notice.
 
@@ -28,12 +28,29 @@ its block (`calls`, `input_tokens`, `output_tokens`, `reasoning_tokens`, `total_
 New fields, new optional arguments and new functions may be added in a minor release:
 code that uses only the names above keeps working.
 
+## Protocols for other providers
+
+From `text2sql_core.llm`, the two Protocols an application implements to use an API
+provider that is not built in (see
+[Other providers](advanced-configuration.md#other-providers)):
+
+| Protocol | Methods |
+|---|---|
+| `LLMClient` | `complete(messages) -> str`, with `messages` a list of `{"role", "content"}` |
+| `Embedder` | `embed(texts) -> list[list[float]]` for the texts to store, `embed_query(text) -> list[float]` for the question |
+
+A new method in these Protocols breaks the classes that implement them, so it comes only
+with a new major version. Passing an implementation to the library still goes through the
+building blocks below, which are not stable yet.
+
 **Advanced and internal.** The package root also exports the building blocks used by
 `Text2SQL` (`SchemaReader`, `SchemaIndexer`, `SchemaRetriever`, `SQLGenerator`,
 `SQLValidator`, `SchemaStore`, `OracleSchemaStore`, `RetrievalConfig`, `TableInfo`,
 `render_schema`), and `Text2SQL` exposes them as attributes (`retriever`, `generator`,
 `store`, `llm`, `embedder`, `data_pool`, ...). They are available for advanced uses, but
-their signatures are not part of the stable API yet.
+their signatures are not part of the stable API yet. This includes the `SchemaStore`
+Protocol: the index belongs to the library (see below), so the store may get new methods
+in a minor release, as `similarities` did after 0.9.0.
 
 ## Command line
 
