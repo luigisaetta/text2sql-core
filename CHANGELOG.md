@@ -20,6 +20,12 @@ All notable changes to text2sql-core are listed here. The project follows
   Configuration (Settings). The side panel of the conversation links Statistics and
   Settings.
 
+### Fixed
+
+- The admin pages failed with an internal error on Oracle 23ai: python-oracledb returns
+  the `IS JSON` column of the saved requests already parsed, and the history now reads it
+  as a dict as well as a string or a LOB.
+
 ## [1.0.0] - 2026-12-22
 
 First stable release: from now on the [stable API](docs/stable-api.md) changes only with a

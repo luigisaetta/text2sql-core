@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-20
+Date last modified: 2026-12-23
 License: MIT
 Description: Tests of the admin pages of the agent: signals, figures, feedback and saved requests.
 """
@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 from locus.testing import FunctionModel
 from text2sql_agent import admin
 from text2sql_agent.activity import REQUEST_EVENT
-from text2sql_agent.history import OracleHistory, history_table_name, parse_time
+from text2sql_agent.history import OracleHistory, history_table_name, parse_time, read_detail
 from text2sql_agent.server import API_KEY_VARIABLE, create_app
 from text2sql_agent.signals import (
     PROBLEM_SCORE,
@@ -375,6 +375,27 @@ def test_history_load_adds_the_feedback():
     sql, binds = history.pool.cursor_.statements[0]
     assert "FROM T2S_ACTIVITY" in sql
     assert binds == {"o": "SH", "d": 7}
+    history.close()
+
+
+def test_history_load_reads_the_json_as_fetched():
+    """On 23ai the IS JSON column comes back as a dict; a LOB or a string also works."""
+
+    class Lob:
+        """A CLOB as fetched without the JSON conversion."""
+
+        def read(self):
+            """Return the text of the LOB."""
+            return json.dumps(request(id="c"))
+
+    rows = [
+        (request(id="a"), None, None),
+        (Lob(), 1, None),
+        (json.dumps(request(id="d")), None, None),
+    ]
+    history = OracleHistory(RecordingPool(rows), "T2S_", "SH", retention_days=30)
+    assert [r["id"] for r in history.load(7)] == ["a", "c", "d"]
+    assert read_detail(b'{"id": "e"}') == {"id": "e"}
     history.close()
 
 

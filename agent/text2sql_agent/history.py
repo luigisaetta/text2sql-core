@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-20
+Date last modified: 2026-12-23
 License: MIT
 Description: The requests of the agent saved in the store DB, for the admin pages.
 
@@ -44,6 +44,23 @@ def history_table_name(prefix: str) -> str:
         ValueError: If the prefix is not a simple Oracle identifier.
     """
     return f"{safe_identifier(prefix)}ACTIVITY"
+
+
+def read_detail(detail: Any) -> dict[str, Any]:
+    """Read the JSON record of a request as fetched from the detail column.
+
+    Args:
+        detail: The fetched value. On Oracle 23ai python-oracledb returns a column with an
+            IS JSON check already parsed (a dict); otherwise a string, bytes or a LOB.
+
+    Returns:
+        The record as a dict.
+    """
+    if isinstance(detail, dict):
+        return detail
+    if hasattr(detail, "read"):
+        detail = detail.read()
+    return json.loads(detail)
 
 
 def parse_time(text: str) -> dt.datetime:
@@ -140,7 +157,7 @@ class OracleHistory:
         with self.pool.acquire() as conn, conn.cursor() as cur:
             cur.execute(sql, o=self.owner, d=days)
             for detail, feedback, note in cur:
-                request = json.loads(detail)
+                request = read_detail(detail)
                 request["feedback"] = int(feedback) if feedback is not None else None
                 request["feedback_note"] = note or ""
                 requests.append(request)
