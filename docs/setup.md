@@ -292,7 +292,9 @@ The admin pages (`/admin`: problem requests, signals, tables) are off by default
 `enabled = true` in `[agent.admin]`, the agent server saves every request in the store DB,
 in the table `<table_prefix>ACTIVITY` that it creates at the first start, see
 [agent/README.md](../agent/README.md#admin-pages). The pages have no login: protect them
-in the deployment before enabling them on a shared server.
+in the deployment before enabling them on a shared server. The read-only **Settings** page
+(`/admin/settings`: the configuration in use and the state of the index) is always on, see
+[agent/README.md](../agent/README.md#settings-page).
 
 ## Working on the code
 

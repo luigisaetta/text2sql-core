@@ -37,7 +37,7 @@ export default function AdminOverviewPage() {
   const totals = data?.totals;
   return (
     <AdminShell
-      title="Admin"
+      title="Overview"
       description="The requests saved in the store DB: how many had a problem, and which signals they show."
       days={days}
       onDays={setDays}

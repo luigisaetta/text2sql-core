@@ -55,11 +55,12 @@ conversation shows the rows of the last query, the earlier ones collapsed.
 
 | File | Role |
 |---|---|
-| `text2sql_agent/server.py` | builds the agent and the `AgentServer`; adds `GET /info`, `GET /queries/{id}`, `GET /activity`, `POST /feedback`, `POST /transcribe` and the `GET /admin/...` routes |
+| `text2sql_agent/server.py` | builds the agent and the `AgentServer`; adds `GET /info`, `GET /queries/{id}`, `GET /activity`, `POST /feedback`, `POST /transcribe`, `GET /admin/settings` and the `GET /admin/...` routes |
 | `text2sql_agent/activity.py` | a hook that records each request in memory, for the Activity page |
 | `text2sql_agent/history.py` | the requests saved in the store DB, for the admin pages |
 | `text2sql_agent/signals.py` | the signals of a problem in a request and its problem score |
 | `text2sql_agent/admin.py` | the figures of the admin pages |
+| `text2sql_agent/settings_view.py` | the configuration in use, for the Settings page (never a secret) |
 | `text2sql_agent/voice.py` | voice questions (experimental, macOS only): checks the recording and transcribes it with the local speech model |
 | `text2sql_agent/tools.py` | the four tools |
 | `text2sql_agent/charts.py` | the checks of a chart request against the rows of a query |
@@ -236,8 +237,9 @@ saved with the request.
 ## Admin pages
 
 With `enabled = true` in `[agent.admin]`, the agent server also **saves every request in
-the store DB**, and the UI has three admin pages (`/admin`, linked in the side panel) to
-find the requests with a problem and what to improve:
+the store DB**, and the UI has three statistics pages (`/admin`, linked as **Statistics** in
+the side panel; they open in a new tab, with their own side menu) to find the requests with
+a problem and what to improve:
 
 - **Overview**: requests, problems, thumbs up and down, tokens and time; the requests by
   day, the problems stacked on the others; how many requests show each signal (a link
@@ -276,6 +278,17 @@ request, with its record as JSON (question, queries, SQL, tables, tokens, answer
 the rows of the results) and the feedback. The writes run in one background thread: the
 answer never waits for the database, and a failed write is logged, not raised. Requests
 older than `retention_days` are deleted once a day.
+
+### Settings page
+
+The **Settings** page (`/admin/settings`, linked in the side panel, after Statistics in the
+side menu of the admin pages) shows, read-only, the configuration in use: the version, the
+schema, the state of the index (tables and few-shot examples in the store, last update),
+the models, and every section of `config.toml` used by the library and the agent, with
+what a change needs besides a restart (e.g. `t2sql index --force`). It is always on, also
+with `[agent.admin] enabled = false`. The values are read at the start of the agent
+server: to change one, edit `config.toml` and restart. The DB connections, the
+compartment and the secrets of `.env` are never shown.
 
 ## Settings
 
@@ -322,7 +335,7 @@ Only **OCI Generative AI** is supported for the agent LLM (`OCIResponsesModel`, 
   questions may contain personal data: set `activity_size = 0` where they must not be kept.
 - With the admin pages on, the same records and the feedback are **saved in the store DB**
   (table `<table_prefix>ACTIVITY`), for at most `retention_days`. All values are bound.
-  The admin pages have **no login** of their own: like the rest of the UI they rely on the
+  The admin pages (and the Settings page) have **no login** of their own: like the rest of the UI they rely on the
   bearer key between the servers and on listening on 127.0.0.1. Before enabling them on a
   shared server, protect `/admin` and `/api/admin` in the deployment (reverse proxy, IAM).
 - Voice questions (experimental): the recording goes only from the browser to the agent

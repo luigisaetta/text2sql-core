@@ -6,6 +6,20 @@ All notable changes to text2sql-core are listed here. The project follows
 
 ## [Unreleased]
 
+### Library
+
+- `OracleSchemaStore.index_status(owner)`: the tables and few-shot examples in the store for
+  a schema, and when the index was last updated.
+
+### Agent and UI
+
+- `GET /admin/settings` and a read-only **Settings** page in the UI: the configuration in
+  use, the state of the index and what a change of each setting needs. Always on; never
+  shows the DB connections or the secrets.
+- The admin pages have a side menu: Statistics (Overview, Problem requests, Tables), then
+  Configuration (Settings). The side panel of the conversation links Statistics and
+  Settings.
+
 ## [1.0.0] - 2026-12-22
 
 First stable release: from now on the [stable API](docs/stable-api.md) changes only with a

@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-20
+Date last modified: 2026-12-23
 License: MIT
 Description: The HTTP server of the agent: Locus AgentServer plus the routes of the UI.
 
@@ -10,7 +10,8 @@ GET /info (model and schema), GET /queries/{query_id} (all the rows of a query),
 GET /activity (the last requests, in memory), POST /feedback (thumbs up or down on a
 request), POST /transcribe (a voice question as text; experimental, macOS only,
 [agent.voice]) and, with [agent.admin] enabled, GET /admin/overview, /admin/requests and
-/admin/tables (the requests saved in the store DB, see history.py and admin.py).
+/admin/tables (the requests saved in the store DB, see history.py and admin.py), and
+always GET /admin/settings (the configuration in use, read-only, see settings_view.py).
 With LOCUS_SERVER_API_KEY set, every route but /health needs "Authorization: Bearer <key>".
 
 Run from the repository root (config.toml and .env are read from the current directory):
@@ -37,7 +38,7 @@ from text2sql_core import Text2SQL
 from text2sql_core.config import VoiceConfig
 from text2sql_core.prompts import AGENT_SYSTEM
 
-from . import admin
+from . import admin, settings_view
 from .activity import ActivityHook, ActivityLog
 from .history import OracleHistory
 from .model import agent_model_name, build_model
@@ -278,6 +279,18 @@ def create_app(
             One row per table, the tables most often in problems first.
         """
         return {"days": days, "tables": admin.table_stats(saved_requests(days))}
+
+    @app.get("/admin/settings", dependencies=[Depends(check_key)])
+    def admin_settings() -> dict:
+        """Describe the configuration in use and the index, read-only.
+
+        Returns:
+            The version, the models, the index status and the sections of config.toml,
+            without the passwords, DSNs, wallets, compartment and API key of .env.
+        """
+        return settings_view.describe(
+            settings, t2sql.store, transcriber is not None, history is not None
+        )
 
     @app.get("/queries/{query_id}", dependencies=[Depends(check_key)])
     def query_rows(query_id: str) -> dict:

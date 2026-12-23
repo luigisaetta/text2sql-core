@@ -77,3 +77,43 @@ export function Moon({ className = "h-4 w-4" }: Props) {
     </svg>
   );
 }
+
+export function ChartBars({ className = "h-4 w-4" }: Props) {
+  return (
+    <svg className={className} viewBox="0 0 20 20" fill="currentColor" aria-hidden>
+      <path d="M3 16.25a.75.75 0 0 1 .75-.75h12.5a.75.75 0 0 1 0 1.5H3.75a.75.75 0 0 1-.75-.75ZM4.5 10.5A1.5 1.5 0 0 1 6 9h.5A1.5 1.5 0 0 1 8 10.5V14H4.5v-3.5ZM8.25 6.5a1.5 1.5 0 0 1 1.5-1.5h.5a1.5 1.5 0 0 1 1.5 1.5V14h-3.5V6.5ZM12 9a1.5 1.5 0 0 1 1.5-1.5h.5A1.5 1.5 0 0 1 15.5 9v5H12V9Z" />
+    </svg>
+  );
+}
+
+export function Alert({ className = "h-4 w-4" }: Props) {
+  return (
+    <svg className={className} viewBox="0 0 20 20" fill="currentColor" aria-hidden>
+      <path fillRule="evenodd" d="M8.48 2.88a1.75 1.75 0 0 1 3.04 0l6.25 11A1.75 1.75 0 0 1 16.25 16.5H3.75a1.75 1.75 0 0 1-1.52-2.62l6.25-11ZM10 6.5a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5A.75.75 0 0 1 10 6.5Zm0 7.75a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z" clipRule="evenodd" />
+    </svg>
+  );
+}
+
+export function TableGrid({ className = "h-4 w-4" }: Props) {
+  return (
+    <svg className={className} viewBox="0 0 20 20" fill="currentColor" aria-hidden>
+      <path fillRule="evenodd" d="M2.5 4.75A2.25 2.25 0 0 1 4.75 2.5h10.5a2.25 2.25 0 0 1 2.25 2.25v10.5a2.25 2.25 0 0 1-2.25 2.25H4.75a2.25 2.25 0 0 1-2.25-2.25V4.75ZM4 8v3h5V8H4Zm6.5 0v3H16V8h-5.5ZM16 12.5h-5.5V16h4.75a.75.75 0 0 0 .75-.75V12.5ZM9 16v-3.5H4v2.75c0 .41.34.75.75.75H9ZM4 6.5h12V4.75a.75.75 0 0 0-.75-.75H4.75a.75.75 0 0 0-.75.75V6.5Z" clipRule="evenodd" />
+    </svg>
+  );
+}
+
+export function Cog({ className = "h-4 w-4" }: Props) {
+  return (
+    <svg className={className} viewBox="0 0 20 20" fill="currentColor" aria-hidden>
+      <path fillRule="evenodd" d="M8.34 1.8A1 1 0 0 1 9.32 1h1.36a1 1 0 0 1 .98.8l.27 1.36c.4.15.78.37 1.13.63l1.31-.45a1 1 0 0 1 1.19.45l.68 1.18a1 1 0 0 1-.21 1.25l-1.04.92a5.6 5.6 0 0 1 0 1.3l1.04.92a1 1 0 0 1 .21 1.25l-.68 1.18a1 1 0 0 1-1.19.45l-1.31-.45c-.35.26-.73.48-1.13.63l-.27 1.36a1 1 0 0 1-.98.8H9.32a1 1 0 0 1-.98-.8l-.27-1.36a5 5 0 0 1-1.13-.63l-1.31.45a1 1 0 0 1-1.19-.45l-.68-1.18a1 1 0 0 1 .21-1.25l1.04-.92a5.6 5.6 0 0 1 0-1.3l-1.04-.92a1 1 0 0 1-.21-1.25l.68-1.18a1 1 0 0 1 1.19-.45l1.31.45c.35-.26.73-.48 1.13-.63l.27-1.36ZM10 10.75a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z" clipRule="evenodd" transform="translate(0 1.25)" />
+    </svg>
+  );
+}
+
+export function ArrowLeft({ className = "h-4 w-4" }: Props) {
+  return (
+    <svg className={className} viewBox="0 0 20 20" fill="currentColor" aria-hidden>
+      <path fillRule="evenodd" d="M17 10a.75.75 0 0 1-.75.75H5.6l3.95 3.95a.75.75 0 1 1-1.06 1.06l-5.25-5.25a.75.75 0 0 1 0-1.06l5.25-5.25a.75.75 0 1 1 1.06 1.06L5.6 9.25h10.65A.75.75 0 0 1 17 10Z" clipRule="evenodd" />
+    </svg>
+  );
+}

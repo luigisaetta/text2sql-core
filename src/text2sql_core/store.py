@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-18
+Date last modified: 2026-12-23
 License: MIT
 Description: Schema index stored in Oracle Database (VECTOR column + optional Oracle Text).
 
@@ -179,6 +179,26 @@ class OracleSchemaStore:
                     e,
                 )
                 self.text_search_enabled = False
+
+    def index_status(self, owner: str) -> dict:
+        """Count what is indexed for a schema, for the settings page of the agent.
+
+        Args:
+            owner: Schema owner.
+
+        Returns:
+            {"tables": n, "examples": n, "last_indexed": the newest update or None}.
+        """
+        tables_sql = (
+            f"SELECT COUNT(*), MAX(updated_at) FROM {self.index_table} WHERE schema_owner = :o"
+        )
+        examples_sql = f"SELECT COUNT(*) FROM {self.examples_table} WHERE schema_owner = :o"
+        with self.pool.acquire() as conn, conn.cursor() as cur:
+            cur.execute(tables_sql, o=owner)
+            tables, last_indexed = cur.fetchone()
+            cur.execute(examples_sql, o=owner)
+            (examples,) = cur.fetchone()
+        return {"tables": tables, "examples": examples, "last_indexed": last_indexed}
 
     # ---------------------------------------------------------------- write
     def get_fingerprints(self, owner: str) -> dict[str, str]:

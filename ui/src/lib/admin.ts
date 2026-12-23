@@ -74,3 +74,27 @@ export function useAdminView<T>(view: string, params: Record<string, string | nu
 
   return { data, error, reload };
 }
+
+export interface SettingItem {
+  key: string;
+  value: string | number | boolean | null;
+  needs: string; // what a change needs besides a restart; empty = only the restart
+}
+
+export interface SettingSection {
+  name: string; // the section of config.toml, e.g. "retrieval"
+  title: string;
+  description: string;
+  items: SettingItem[];
+}
+
+export interface SettingsView {
+  version: string;
+  schema_owner: string;
+  sql_model: string;
+  agent_model: string;
+  embedding_model: string;
+  index: { tables?: number; examples?: number; last_indexed?: string | null; error?: string };
+  running: { admin: boolean; voice: boolean };
+  sections: SettingSection[];
+}
