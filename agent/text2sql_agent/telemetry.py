@@ -2,12 +2,15 @@
 Author: L. Saetta
 Date last modified: 2026-12-26
 License: MIT
-Description: Traces and metrics of the agent to OCI APM, without the content of the requests.
+Description: Traces of the agent to OCI APM, without the content of the requests.
 
 With [agent.telemetry] enabled, the TelemetryHook of Locus turns each request into an
 OpenTelemetry trace (a span per model call and per tool call, with the tool names, the
 times and the tokens) and the OCI APM exporter of Locus sends it to the domain named by
 OCI_APM_DATA_UPLOAD_ENDPOINT, with OCI_APM_PRIVATE_DATA_KEY (both in .env).
+
+Only the traces are exported: the OTLP metrics path of the Locus exporter is answered
+with 404 by OCI APM. The tokens and the times are in the attributes of the spans.
 
 Privacy: only names, times, token counts and error types leave the server. The hook
 records no tool arguments, tool results or messages; on top of that, every span goes
@@ -21,8 +24,7 @@ import logging
 import os
 from typing import Any
 
-from opentelemetry import metrics, trace
-from opentelemetry.sdk.metrics import MeterProvider
+from opentelemetry import trace
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import Event, ReadableSpan, TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor, SpanExporter, SpanExportResult
@@ -149,15 +151,14 @@ def telemetry_unavailable(config: TelemetryConfig) -> str | None:
     return None
 
 
-def install_providers(
-    config: TelemetryConfig, span_exporter: SpanExporter, metric_reader: Any
-) -> TracerProvider:
-    """Set the global OpenTelemetry providers: spans without content, and the metrics.
+def install_tracer_provider(config: TelemetryConfig, span_exporter: SpanExporter) -> TracerProvider:
+    """Set the global OpenTelemetry tracer provider, exporting the spans without content.
+
+    No meter provider is set: the metrics of the hook go nowhere.
 
     Args:
         config: The [agent.telemetry] settings (the service name).
         span_exporter: Where the spans go, e.g. the OCI APM span exporter.
-        metric_reader: The reader that exports the metrics.
 
     Returns:
         The tracer provider, to flush it or shut it down.
@@ -166,7 +167,6 @@ def install_providers(
     tracer_provider = TracerProvider(resource=resource)
     tracer_provider.add_span_processor(BatchSpanProcessor(ContentFreeExporter(span_exporter)))
     trace.set_tracer_provider(tracer_provider)
-    metrics.set_meter_provider(MeterProvider(resource=resource, metric_readers=[metric_reader]))
     return tracer_provider
 
 
@@ -211,7 +211,7 @@ def start_telemetry(config: TelemetryConfig) -> tuple[Any, str | None]:
         except ValueError as error:
             reason = f"{ENDPOINT_VARIABLE}: {error}"
         else:
-            install_providers(config, apm.span_exporter(), apm.metric_reader())
+            install_tracer_provider(config, apm.span_exporter())
             logger.info("telemetry on: traces to OCI APM as %s", config.service_name)
             return telemetry_hook(config), None
     if config.enabled:

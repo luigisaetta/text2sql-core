@@ -61,7 +61,7 @@ conversation shows the rows of the last query, the earlier ones collapsed.
 | `text2sql_agent/signals.py` | the signals of a problem in a request and its problem score |
 | `text2sql_agent/admin.py` | the figures of the console: source of the requests, signals, overview, tables |
 | `text2sql_agent/settings_view.py` | the configuration in use, for the Settings page (never a secret) |
-| `text2sql_agent/telemetry.py` | traces and metrics to OCI APM, without the content of the requests |
+| `text2sql_agent/telemetry.py` | traces to OCI APM, without the content of the requests |
 | `text2sql_agent/voice.py` | voice questions (experimental, macOS only): checks the recording and transcribes it with the local speech model |
 | `text2sql_agent/tools.py` | the four tools |
 | `text2sql_agent/charts.py` | the checks of a chart request against the rows of a query |
@@ -290,9 +290,10 @@ With `enabled = true` in `[agent.telemetry]`, each request becomes an **OpenTele
 trace** in OCI Application Performance Monitoring: an `invoke_agent` span for the
 request, a `chat` span for each call of the agent LLM and an `execute_tool` span for each
 tool (`describe_tables`, `generate_sql`, `execute_sql`, `make_chart`), with the times,
-the tokens and the error types, plus the metrics of the GenAI conventions (token counts,
-durations). The `TelemetryHook` of Locus records the spans and the OCI APM exporter of
-Locus sends them (`locus-sdk[telemetry]`, in the `agent` group).
+the tokens and the error types as attributes. The `TelemetryHook` of Locus records the
+spans and the OCI APM exporter of Locus sends them (`locus-sdk[telemetry]`, in the
+`agent` group). Only the traces are exported, not the OpenTelemetry metrics: OCI APM
+answers 404 to the metrics path of the Locus exporter.
 
 To turn it on:
 
@@ -336,7 +337,7 @@ Section `[agent.telemetry]` (see [Telemetry](#telemetry-oci-apm)):
 
 | Key | Default | Meaning |
 |---|---|---|
-| `enabled` | `false` | export the traces and the metrics to OCI APM; needs `OCI_APM_DATA_UPLOAD_ENDPOINT` and `OCI_APM_PRIVATE_DATA_KEY` in `.env` |
+| `enabled` | `false` | export the traces to OCI APM; needs `OCI_APM_DATA_UPLOAD_ENDPOINT` and `OCI_APM_PRIVATE_DATA_KEY` in `.env` |
 | `service_name` | `"text2sql-agent"` | the service of the traces in APM |
 
 Environment, set by the start script: `AGENT_PORT` (8000), `UI_PORT` (3000),

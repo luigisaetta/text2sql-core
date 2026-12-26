@@ -155,7 +155,7 @@ retention_days = 30
 low_similarity = 0.3
 
 [agent.telemetry]
-# Traces and metrics of the agent to OCI Application Performance Monitoring, with
+# Traces of the agent to OCI Application Performance Monitoring, with
 # OpenTelemetry: one trace per request, a span per model call and per tool call, with
 # the tool names, the times and the tokens. The questions, the SQL, the answers and the
 # error messages are never sent. Needs OCI_APM_DATA_UPLOAD_ENDPOINT and

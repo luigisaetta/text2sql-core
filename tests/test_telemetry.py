@@ -13,7 +13,6 @@ import pytest
 from fastapi.testclient import TestClient
 from locus.hooks.builtin.telemetry import TelemetryHook
 from locus.testing import FunctionModel
-from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 from opentelemetry.sdk.trace import Event, ReadableSpan
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import Status, StatusCode
@@ -21,7 +20,7 @@ from text2sql_agent.server import API_KEY_VARIABLE, create_app
 from text2sql_agent.telemetry import (
     ENDPOINT_VARIABLE,
     KEY_VARIABLE,
-    install_providers,
+    install_tracer_provider,
     start_telemetry,
     telemetry_hook,
     telemetry_unavailable,
@@ -123,7 +122,7 @@ def test_the_traces_of_a_request_carry_no_question_sql_or_answer(monkeypatch):
     """A whole request, even with a hook that records everything, exports no content."""
     monkeypatch.delenv(API_KEY_VARIABLE, raising=False)
     exporter = InMemorySpanExporter()
-    tracer_provider = install_providers(ON, exporter, InMemoryMetricReader())
+    tracer_provider = install_tracer_provider(ON, exporter)
     hooks = {
         "default": telemetry_hook(ON),
         "records everything": TelemetryHook(
