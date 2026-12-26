@@ -13,6 +13,8 @@ All notable changes to text2sql-core are listed here. The project follows
 
 ### Agent and UI
 
+- The `agent` group needs `locus-sdk` 6.13.1, with the `telemetry` extra (OpenTelemetry API,
+  SDK and OTLP exporter), ready for traces to OCI APM.
 - `GET /admin/settings` and a read-only **Settings** page in the UI: the configuration in
   use, the state of the index and what a change of each setting needs. Always on; never
   shows the DB connections or the secrets.

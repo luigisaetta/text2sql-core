@@ -22,7 +22,7 @@ dependencies = [
 dev = ["pytest>=8.0", "ruff>=0.6"]
 # the SQL agent in agent/ (Locus Agent + AgentServer, FastAPI, uvicorn)
 agent = [
-    "locus-sdk[oci,server]>=6.9",
+    "locus-sdk[oci,server,telemetry]>=6.13.1",
 ]
 # experimental: voice questions in the agent UI, transcribed locally with MLX (macOS on
 # Apple Silicon only); not installed by default: `uv sync --group voice`
