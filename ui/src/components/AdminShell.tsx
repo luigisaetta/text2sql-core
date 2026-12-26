@@ -1,18 +1,19 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Alert, ArrowLeft, ChartBars, Cog, Database, TableGrid } from "./icons";
+import type { Source } from "@/lib/admin";
+import { ArrowLeft, ChartBars, Cog, Database, ListRows, TableGrid } from "./icons";
 import { ThemeButton } from "./ThemeButton";
 
 type Icon = (props: { className?: string }) => React.ReactNode;
 
-// the navigation of the admin pages, in the side bar: statistics first, then settings
+// the navigation of the console, in the side bar: the monitoring first, then the settings
 const GROUPS: { title: string; pages: { href: string; label: string; icon: Icon }[] }[] = [
   {
-    title: "Statistics",
+    title: "Monitoring",
     pages: [
       { href: "/admin", label: "Overview", icon: ChartBars },
-      { href: "/admin/requests", label: "Problem requests", icon: Alert },
+      { href: "/admin/requests", label: "Requests", icon: ListRows },
       { href: "/admin/tables", label: "Tables", icon: TableGrid },
     ],
   },
@@ -34,7 +35,7 @@ function SideNav({ path }: { path: string }) {
         </span>
         <div className="min-w-0">
           <p className="text-sm font-semibold">text2sql agent</p>
-          <p className="text-xs text-slate-400">Admin</p>
+          <p className="text-xs text-slate-400">Console</p>
         </div>
         <ThemeButton className="ml-auto shrink-0" />
       </div>
@@ -96,9 +97,45 @@ function TopNav({ path }: { path: string }) {
   );
 }
 
+const since = (iso: string) => new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+
+/** Where the requests of the page come from, next to the title. */
+function SourcePill({ source }: { source: Source }) {
+  const db = source.kind === "db";
+  const text = db ? `Store DB · last ${source.days === 1 ? "24 hours" : `${source.days} days`}` : "Memory only · not saved";
+  return (
+    <span
+      title={db ? "The requests saved in the store DB ([agent.admin] enabled)" : "The requests kept in the memory of the agent server"}
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ${
+        db ? "bg-emerald-50 text-emerald-700 ring-emerald-200" : "bg-amber-50 text-amber-800 ring-amber-200"
+      }`}
+    >
+      <Database className="h-3.5 w-3.5" />
+      {text}
+    </span>
+  );
+}
+
+/** With the requests only in memory: what is shown and how to keep it. */
+function MemoryNote({ source }: { source: Source }) {
+  return (
+    <div className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200">
+      <p>
+        <span className="font-semibold">Not saved.</span> These are the requests kept in the memory of the agent server (up to the
+        last {source.limit?.toLocaleString()}){source.since && <>, started {since(source.since)}</>}: they are lost when it restarts.
+      </p>
+      <p className="mt-1 text-amber-800">
+        To keep them, set <code className="font-mono text-[13px]">enabled = true</code> in{" "}
+        <code className="font-mono text-[13px]">[agent.admin]</code> of config.toml and restart the agent: the requests are then
+        saved in the store DB.
+      </p>
+    </div>
+  );
+}
+
 /**
- * The frame of the admin pages: the side bar, the title and, for the statistics, the
- * period and the Refresh button.
+ * The frame of the console pages: the side bar, the title, where the data comes from and,
+ * for the monitoring, the period and the Refresh button.
  */
 export function AdminShell({
   title,
@@ -107,10 +144,12 @@ export function AdminShell({
   onDays,
   onRefresh,
   error,
+  source,
   children,
 }: {
   title: string;
   description: string;
+  source?: Source;
   days?: number;
   onDays?: (days: number) => void;
   onRefresh: () => void;
@@ -126,7 +165,10 @@ export function AdminShell({
           <TopNav path={path} />
           <header className="flex flex-wrap items-end justify-between gap-3">
             <div className="max-w-3xl">
-              <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+              <div className="flex flex-wrap items-center gap-3">
+                <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+                {source && <SourcePill source={source} />}
+              </div>
               <p className="mt-1 text-sm text-slate-500">{description}</p>
             </div>
             <div className="flex items-center gap-2">
@@ -153,6 +195,7 @@ export function AdminShell({
             </div>
           </header>
           {error && <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700 ring-1 ring-rose-200">{error}</p>}
+          {source?.kind === "memory" && <MemoryNote source={source} />}
           {children}
         </div>
       </main>

@@ -1,22 +1,57 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-20
+Date last modified: 2026-12-26
 License: MIT
-Description: The figures of the admin pages, computed from the saved requests.
+Description: The figures of the console pages, computed from the requests of the agent.
 
-Plain functions over the requests as JSON (see history.OracleHistory.load): the signals
-and the problem score of each request, the overview by day, the problem requests and
-the state of each table. The volume is that of the requests of a few weeks, so the
-figures are computed in Python, not in SQL.
+Plain functions over the requests as JSON, the same record whether it comes from the
+store DB (history.OracleHistory.load) or from the memory of the server
+(activity.ActivityLog.requests): which requests to show, their signals and problem
+score, the overview by day, the list of requests and the state of each table. The
+volume is that of the requests of a few weeks, so the figures are computed in Python,
+not in SQL.
 """
 
 from __future__ import annotations
 
+import datetime as dt
 from collections import Counter
 from dataclasses import asdict
 from typing import Any
 
 from .signals import PROBLEM_SCORE, SIGNALS, problem_score, request_signals, tables_in_sql
+
+
+def started_since(requests: list[dict[str, Any]], days: int, now: dt.datetime) -> list[dict]:
+    """Keep the requests started in the last days.
+
+    Args:
+        requests: The requests as JSON, with started_at as an ISO time.
+        days: How many days back.
+        now: The current time, with its time zone.
+
+    Returns:
+        The requests started after now minus the days, in the same order.
+    """
+    start = now - dt.timedelta(days=days)
+    return [r for r in requests if dt.datetime.fromisoformat(r["started_at"]) >= start]
+
+
+def add_recent(saved: list[dict[str, Any]], recent: list[dict[str, Any]]) -> list[dict]:
+    """Put before the saved requests the recent ones that are not saved yet.
+
+    A request is saved when it finishes, by a background thread: the ones still running,
+    or just finished, are only in memory.
+
+    Args:
+        saved: The requests read from the store DB, the newest first.
+        recent: The requests in memory, the newest first.
+
+    Returns:
+        The recent requests missing from the saved ones, then the saved ones.
+    """
+    saved_ids = {request["id"] for request in saved}
+    return [request for request in recent if request["id"] not in saved_ids] + saved
 
 
 def annotate(requests: list[dict[str, Any]], low_similarity: float | None) -> None:
@@ -85,6 +120,7 @@ def overview(requests: list[dict[str, Any]]) -> dict[str, Any]:
         "queries": sum(len(request.get("queries") or []) for request in requests),
         "avg_tokens": round(sum(total_tokens(r) for r in requests) / count) if count else 0,
         "avg_elapsed_s": round(sum(elapsed) / len(elapsed), 1) if elapsed else 0.0,
+        "running": sum(1 for request in requests if request.get("status") == "running"),
     }
     signals = [
         {"code": code, "text": text, "weight": weight, "count": signal_counts[code]}
@@ -112,19 +148,26 @@ def by_day(requests: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [days[day] for day in sorted(days)]
 
 
-def problem_requests(
-    requests: list[dict[str, Any]], signal: str = "", min_score: int = PROBLEM_SCORE, text: str = ""
+def select_requests(
+    requests: list[dict[str, Any]],
+    signal: str = "",
+    min_score: int = 0,
+    text: str = "",
+    worst_first: bool = False,
 ) -> list[dict[str, Any]]:
-    """Select the problem requests, the worst first.
+    """Select the requests to list, the newest or the worst first.
 
     Args:
         requests: The annotated requests.
         signal: Keep only the requests with this signal; empty = any.
-        min_score: Keep only the requests with this score or more.
-        text: Keep only the requests whose question contains it (any case); empty = all.
+        min_score: Keep only the requests with this score or more; 0 = all,
+            PROBLEM_SCORE = the problem requests.
+        text: Keep only the requests whose question, or the question of one of their
+            queries, contains it (any case); empty = all.
+        worst_first: Order by score, then newest first; otherwise only newest first.
 
     Returns:
-        The requests, by score then newest first.
+        The selected requests.
     """
     selected = []
     for request in requests:
@@ -132,12 +175,29 @@ def problem_requests(
             continue
         if signal and signal not in {item["code"] for item in request["signals"]}:
             continue
-        if text and text.lower() not in request.get("question", "").lower():
+        if text and not mentions(request, text):
             continue
         selected.append(request)
     selected.sort(key=lambda request: request["started_at"], reverse=True)
-    selected.sort(key=lambda request: request["score"], reverse=True)
+    if worst_first:
+        selected.sort(key=lambda request: request["score"], reverse=True)
     return selected
+
+
+def mentions(request: dict[str, Any], text: str) -> bool:
+    """Tell whether the questions of a request contain a text.
+
+    Args:
+        request: A request as JSON.
+        text: The text to look for, in any case.
+
+    Returns:
+        True if the question of the user, or the question of one of its queries,
+        contains the text.
+    """
+    questions = [request.get("question", "")]
+    questions += [query.get("question", "") for query in request.get("queries") or []]
+    return any(text.lower() in question.lower() for question in questions)
 
 
 def table_stats(requests: list[dict[str, Any]]) -> list[dict[str, Any]]:

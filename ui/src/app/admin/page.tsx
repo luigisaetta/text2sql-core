@@ -38,16 +38,21 @@ export default function AdminOverviewPage() {
   return (
     <AdminShell
       title="Overview"
-      description="The requests saved in the store DB: how many had a problem, and which signals they show."
+      description="The requests of the agent: how many had a problem, and which signals they show."
       days={days}
       onDays={setDays}
       onRefresh={reload}
       error={error}
+      source={data?.source}
     >
       {data && totals && (
         <>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-            <Tile label="Requests" value={totals.requests.toLocaleString()} note={`${totals.queries.toLocaleString()} queries`} />
+            <Tile
+              label="Requests"
+              value={totals.requests.toLocaleString()}
+              note={`${totals.queries.toLocaleString()} queries${totals.running ? ` · ${totals.running} running` : ""}`}
+            />
             <Tile label="Problems" value={totals.problems.toLocaleString()} note={`${totals.problem_pct}% of the requests`} />
             <Tile label="Thumbs down" value={totals.thumbs_down.toLocaleString()} />
             <Tile label="Thumbs up" value={totals.thumbs_up.toLocaleString()} />

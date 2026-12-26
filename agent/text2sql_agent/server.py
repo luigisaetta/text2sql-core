@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-23
+Date last modified: 2026-12-26
 License: MIT
 Description: The HTTP server of the agent: Locus AgentServer plus the routes of the UI.
 
@@ -9,9 +9,10 @@ tool_complete, custom model_usage with the tokens, done with the answer). Added 
 GET /info (model and schema), GET /queries/{query_id} (all the rows of a query),
 GET /activity (the last requests, in memory), POST /feedback (thumbs up or down on a
 request), POST /transcribe (a voice question as text; experimental, macOS only,
-[agent.voice]) and, with [agent.admin] enabled, GET /admin/overview, /admin/requests and
-/admin/tables (the requests saved in the store DB, see history.py and admin.py), and
-always GET /admin/settings (the configuration in use, read-only, see settings_view.py).
+[agent.voice]), and the routes of the console: GET /admin/overview, /admin/requests and
+/admin/tables (the requests saved in the store DB with [agent.admin] enabled, otherwise
+the ones in memory, see history.py and admin.py) and GET /admin/settings (the
+configuration in use, read-only, see settings_view.py).
 With LOCUS_SERVER_API_KEY set, every route but /health needs "Authorization: Bearer <key>".
 
 Run from the repository root (config.toml and .env are read from the current directory):
@@ -21,11 +22,12 @@ uv run --group agent uvicorn --factory text2sql_agent.server:create_app --app-di
 from __future__ import annotations
 
 import atexit
+import datetime as dt
 import logging
 import os
 import secrets
 import threading
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
@@ -78,7 +80,7 @@ def create_app(
             Tests pass a model double.
         transcriber: The speech model of voice questions; default: the [agent.voice]
             model when voice questions are enabled and available. Tests pass a double.
-        history: Where the requests are saved for the admin pages; default: an
+        history: Where the requests are saved for the console; default: an
             OracleHistory in the store DB when [agent.admin] is enabled. Tests pass a double.
 
     Returns:
@@ -88,12 +90,13 @@ def create_app(
         t2sql = Text2SQL.from_config()
         atexit.register(t2sql.close)
     settings = t2sql.settings
+    started_at = dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
     cache = QueryCache()
     admin_config = settings.agent.admin
     if history is None and admin_config.enabled:
         history = start_history(t2sql)
-    # the last requests, in memory, for the Activity page (off with activity_size = 0);
-    # with the admin pages on, each finished request is also saved in the store DB
+    # the last requests, in memory, for the console (off with activity_size = 0); with
+    # [agent.admin] enabled, each finished request is also saved in the store DB
     on_finish = history.save if history is not None else None
     activity = (
         ActivityLog(settings.agent.activity_size, on_finish)
@@ -217,56 +220,77 @@ def create_app(
             history.set_feedback(body.request_id, body.rating, note)
         return {"saved": True}
 
-    def saved_requests(days: int) -> list[dict]:
-        """Load and annotate the saved requests of the last days.
+    def console_requests(days: int) -> tuple[list[dict], dict]:
+        """Read the requests of the last days for the console, from one source.
 
-        Args:
-            days: How many days back (at most the retention).
-
-        Returns:
-            The requests with their signals and problem score.
-
-        Raises:
-            HTTPException: 404 if the admin pages are off.
-        """
-        if history is None:
-            raise HTTPException(status_code=404, detail="the admin pages are off")
-        requests = history.load(min(days, admin_config.retention_days))
-        admin.annotate(requests, low_similarity)
-        return requests
-
-    @app.get("/admin/overview", dependencies=[Depends(check_key)])
-    def admin_overview(days: int = Query(7, ge=1)) -> dict:
-        """Sum up the saved requests of the last days.
+        With [agent.admin] enabled they come from the store DB, plus the requests in
+        memory not saved yet (running or just finished); otherwise from the memory of the
+        server only, lost when it restarts.
 
         Args:
             days: How many days back.
 
         Returns:
-            Totals, counts of the signals and one row per day.
+            The annotated requests, the newest first, and where they come from: kind
+            ("db" or "memory"), days, since (the start of the server, for the memory)
+            and limit (the requests kept in memory).
+
+        Raises:
+            HTTPException: 503 if the requests are neither saved nor kept in memory.
         """
-        return {"days": days, **admin.overview(saved_requests(days))}
+        recent = activity.requests() if activity is not None else []
+        if history is not None:
+            days = min(days, admin_config.retention_days)
+            requests = admin.add_recent(history.load(days), recent)
+            source = {"kind": "db", "days": days, "since": None, "limit": None}
+        elif activity is not None:
+            requests = admin.started_since(recent, days, dt.datetime.now(dt.UTC))
+            limit = settings.agent.activity_size
+            source = {"kind": "memory", "days": days, "since": started_at, "limit": limit}
+        else:
+            raise HTTPException(
+                status_code=503,
+                detail="the requests are not recorded: set [agent] activity_size above 0",
+            )
+        admin.annotate(requests, low_similarity)
+        return requests, source
+
+    @app.get("/admin/overview", dependencies=[Depends(check_key)])
+    def admin_overview(days: int = Query(7, ge=1)) -> dict:
+        """Sum up the requests of the last days.
+
+        Args:
+            days: How many days back.
+
+        Returns:
+            The source, totals, counts of the signals and one row per day.
+        """
+        requests, source = console_requests(days)
+        return {"days": days, "source": source, **admin.overview(requests)}
 
     @app.get("/admin/requests", dependencies=[Depends(check_key)])
     def admin_requests(
         days: int = Query(7, ge=1),
         signal: str = "",
-        min_score: int = Query(admin.PROBLEM_SCORE, ge=0),
+        min_score: int = Query(0, ge=0),
         q: str = "",
+        order: Literal["time", "score"] = "time",
     ) -> dict:
-        """Return the problem requests of the last days, the worst first.
+        """Return the requests of the last days, with their signals and score.
 
         Args:
             days: How many days back.
             signal: Only the requests with this signal; empty = any.
-            min_score: Only the requests with this problem score or more.
-            q: Only the requests whose question contains this text.
+            min_score: Only the requests with this problem score or more; 0 = all.
+            q: Only the requests whose questions contain this text.
+            order: "time" = the newest first, "score" = the worst first.
 
         Returns:
-            The requests with their signals, score, queries and feedback.
+            The source and the requests with their signals, score, queries and feedback.
         """
-        requests = admin.problem_requests(saved_requests(days), signal, min_score, q)
-        return {"days": days, "requests": requests}
+        requests, source = console_requests(days)
+        selected = admin.select_requests(requests, signal, min_score, q, order == "score")
+        return {"days": days, "source": source, "requests": selected}
 
     @app.get("/admin/tables", dependencies=[Depends(check_key)])
     def admin_tables(days: int = Query(7, ge=1)) -> dict:
@@ -276,9 +300,10 @@ def create_app(
             days: How many days back.
 
         Returns:
-            One row per table, the tables most often in problems first.
+            The source and one row per table, the tables most often in problems first.
         """
-        return {"days": days, "tables": admin.table_stats(saved_requests(days))}
+        requests, source = console_requests(days)
+        return {"days": days, "source": source, "tables": admin.table_stats(requests)}
 
     @app.get("/admin/settings", dependencies=[Depends(check_key)])
     def admin_settings() -> dict:

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { ActivityPanel } from "@/components/ActivityPanel";
-import { ChartBars, Cog, Database, Send, Stop } from "@/components/icons";
+import { ChartBars, Database, Send, Stop } from "@/components/icons";
 import { ThemeButton } from "@/components/ThemeButton";
 import { TurnCard } from "@/components/TurnCard";
 import { VoiceButton } from "@/components/VoiceButton";
@@ -156,39 +156,16 @@ export default function Home() {
           <button onClick={reset} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
             New conversation
           </button>
-          {info?.activity && (
+          {info && (
             // a new tab: the conversation of this page is kept in its memory only
             <a
-              href="/activity"
+              href="/admin"
               target="_blank"
               rel="noopener"
-              className="block w-full rounded-lg px-3 py-1.5 text-center text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50"
+              className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900"
             >
-              Activity: requests, queries and tokens ↗
+              <ChartBars className="h-3.5 w-3.5 text-indigo-600" /> Console: requests, statistics, settings ↗
             </a>
-          )}
-          {info && (
-            // the admin pages open in a new tab, like the Activity page: statistics, then settings
-            <nav aria-label="Admin" className="grid grid-cols-2 gap-2">
-              {info.admin && (
-                <a
-                  href="/admin"
-                  target="_blank"
-                  rel="noopener"
-                  className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900"
-                >
-                  <ChartBars className="h-3.5 w-3.5 text-indigo-600" /> Statistics ↗
-                </a>
-              )}
-              <a
-                href="/admin/settings"
-                target="_blank"
-                rel="noopener"
-                className={`flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 ${info.admin ? "" : "col-span-2"}`}
-              >
-                <Cog className="h-3.5 w-3.5 text-indigo-600" /> Settings ↗
-              </a>
-            </nav>
           )}
         </div>
       </aside>

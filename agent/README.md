@@ -55,11 +55,11 @@ conversation shows the rows of the last query, the earlier ones collapsed.
 
 | File | Role |
 |---|---|
-| `text2sql_agent/server.py` | builds the agent and the `AgentServer`; adds `GET /info`, `GET /queries/{id}`, `GET /activity`, `POST /feedback`, `POST /transcribe`, `GET /admin/settings` and the `GET /admin/...` routes |
-| `text2sql_agent/activity.py` | a hook that records each request in memory, for the Activity page |
-| `text2sql_agent/history.py` | the requests saved in the store DB, for the admin pages |
+| `text2sql_agent/server.py` | builds the agent and the `AgentServer`; adds `GET /info`, `GET /queries/{id}`, `GET /activity`, `POST /feedback`, `POST /transcribe` and the `GET /admin/...` routes of the console |
+| `text2sql_agent/activity.py` | a hook that records each request in memory, for the console |
+| `text2sql_agent/history.py` | the requests saved in the store DB, for the console |
 | `text2sql_agent/signals.py` | the signals of a problem in a request and its problem score |
-| `text2sql_agent/admin.py` | the figures of the admin pages |
+| `text2sql_agent/admin.py` | the figures of the console: source of the requests, signals, overview, tables |
 | `text2sql_agent/settings_view.py` | the configuration in use, for the Settings page (never a secret) |
 | `text2sql_agent/voice.py` | voice questions (experimental, macOS only): checks the recording and transcribes it with the local speech model |
 | `text2sql_agent/tools.py` | the four tools |
@@ -190,7 +190,7 @@ are streamed anyway, because they are events of the run.
 
 ## Dark mode
 
-The moon button at the top of the side panel (and of the Activity page) switches the UI to
+The moon button at the top of the side panel (and of the console) switches the UI to
 dark mode; the sun button switches it back. The choice is kept in the browser
 (`localStorage`); without a choice the UI follows the mode of the system. The dark colors
 are in `ui/src/app/globals.css`: the Tailwind palette the UI uses is reversed there, so the
@@ -205,51 +205,46 @@ Every turn shows two counts, and the activity panel their sum for the session:
 - **Agent**: the calls of the agent LLM (one before each tool and one for the answer), from
   the `model_usage` events.
 
-## Activity
+## Console
 
-The agent server records every message of the user in memory, and the **Activity** page of
-the UI (`/activity`, linked in the side panel, opens in a new tab) shows them, the newest
-first:
+The **console** of the UI (`/admin`, linked as **Console** in the side panel, opens in a
+new tab) has a side menu with two groups:
 
-- the question, the time, the duration, the tokens of the agent LLM and of text2sql-core;
-- each query: the question the agent wrote for `generate_sql`, the SQL, the tables, the
-  attempts, the rows returned (their number, not the rows) and the times;
-- what happened, as badges: **Re-queried** (the agent generated more than one query, e.g.
-  because the first result did not answer), **SQL corrected** (a query needed more than
-  one attempt, after an `EXPLAIN PLAN` error), **Error**, **Chart**, **Schema**
-  (`describe_tables`), **No tools** (answered from the rows it already had, or no data
-  needed);
-- the answer.
+- **Monitoring**
+  - **Overview**: requests, problems, thumbs up and down, tokens and time; the requests by
+    day, the problems stacked on the others; how many requests show each signal (a link
+    opens them);
+  - **Requests**: every request, the newest first, or only the problems (score 2 or
+    more), the worst first; a filter by signal and a search in the questions. Each row
+    shows the time, the question with what happened as badges (its signals, running,
+    chart, schema, no tools), the queries, the tokens, the seconds and the problem score;
+    it opens on its signals, queries (SQL, tables, best search score, attempts, rows),
+    tokens, feedback and answer;
+  - **Tables**: for each table, the requests that had it in the prompt, how often the SQL
+    used it, and how often it was in a problem request. A table often in problems is a
+    candidate for a hint or a better summary.
+- **Configuration**
+  - **Settings**: the configuration in use, read-only (see [Settings page](#settings-page)).
 
-At the top, the totals of the requests shown: requests and queries, tokens, average time,
-and how many were re-queried, corrected or had an error. The filters and the search
-narrow the list.
+**Where the requests come from.** The agent server records every request in memory (a
+Locus hook, `activity.py`), up to `activity_size`. With `enabled = true` in
+`[agent.admin]` it also **saves each finished request in the store DB**. The monitoring
+pages use one source, shown next to the title of each page:
 
-A Locus hook (`activity.py`) fills the records from the events of each run; `GET /activity`
-returns them. They live **only in the memory of the agent server**: they are lost when it
-stops, and beyond `activity_size` requests the oldest are dropped. `activity_size = 0`
-turns it off.
+| `[agent.admin] enabled` | Source | Period | After a restart |
+|---|---|---|---|
+| `true` | **Store DB**, plus the requests still running (only in memory) | 1, 7 or 30 days, at most `retention_days` | kept |
+| `false` | **Memory only**, with a notice | 1, 7 or 30 days, since the start of the server | lost |
+
+The figures are the same in both cases: they are computed when a page is read, from the
+records of the requests (`admin.py`). With `activity_size = 0` and the DB off nothing is
+recorded, and the pages say so.
 
 Under each answer the user can give a **thumbs up or down**; the thumbs down asks for an
-optional note. The feedback is shown in the Activity page and, with the admin pages on,
-saved with the request.
+optional note. The feedback is kept with the request, in memory and, when saved, in the
+store DB.
 
-## Admin pages
-
-With `enabled = true` in `[agent.admin]`, the agent server also **saves every request in
-the store DB**, and the UI has three statistics pages (`/admin`, linked as **Statistics** in
-the side panel; they open in a new tab, with their own side menu) to find the requests with
-a problem and what to improve:
-
-- **Overview**: requests, problems, thumbs up and down, tokens and time; the requests by
-  day, the problems stacked on the others; how many requests show each signal (a link
-  opens them);
-- **Problem requests**: the requests with a problem score of 2 or more, the worst first,
-  with a filter by signal and a search; each opens on its signals, queries (SQL, tables,
-  best search score, attempts, rows), feedback and answer;
-- **Tables**: for each table, the requests that had it in the prompt, how often the SQL
-  used it, and how often it was in a problem request. A table often in problems is a
-  candidate for a hint or a better summary.
+### Signals
 
 A request has no expected SQL, so nothing says for sure that its answer is wrong: the
 **signals** are clues, and the problem score is the sum of their weights.
@@ -273,7 +268,7 @@ hint at the **generation**. To measure a case for sure, add it to a test battery
 expected SQL (see [docs/sql-test-battery.md](../docs/sql-test-battery.md)).
 
 The requests are saved in the table `<table_prefix>ACTIVITY` of the schema of the index
-(the store user), created at the first start with the admin pages on: one row per
+(the store user), created at the first start with `[agent.admin] enabled`: one row per
 request, with its record as JSON (question, queries, SQL, tables, tokens, answer, never
 the rows of the results) and the feedback. The writes run in one background thread: the
 answer never waits for the database, and a failed write is logged, not raised. Requests
@@ -281,12 +276,10 @@ older than `retention_days` are deleted once a day.
 
 ### Settings page
 
-The **Settings** page (`/admin/settings`, linked in the side panel, after Statistics in the
-side menu of the admin pages) shows, read-only, the configuration in use: the version, the
+The **Settings** page of the console (`/admin/settings`) shows, read-only, the configuration in use: the version, the
 schema, the state of the index (tables and few-shot examples in the store, last update),
 the models, and every section of `config.toml` used by the library and the agent, with
-what a change needs besides a restart (e.g. `t2sql index --force`). It is always on, also
-with `[agent.admin] enabled = false`. The values are read at the start of the agent
+what a change needs besides a restart (e.g. `t2sql index --force`). It is always on. The values are read at the start of the agent
 server: to change one, edit `config.toml` and restart. The DB connections, the
 compartment and the secrets of `.env` are never shown.
 
@@ -301,13 +294,13 @@ Section `[agent]` of `config.toml` (the library ignores it; `[agent.voice]` is d
 | `model_chars` | 20000 | characters of rows of a result that the agent LLM reads (about 5000 tokens); the rows that do not fit are only in the UI, and the agent says it saw part of the result. Increase it if it says so on results it should read in full |
 | `timeout_s` | 60 | maximum time of a query |
 | `max_iterations` | 8 | model turns of the agent for one message (one per tool call, plus the answer) |
-| `activity_size` | 500 | requests kept in memory for the Activity page; 0 = off |
+| `activity_size` | 500 | requests kept in memory for the console (and the feedback); 0 = off |
 
 Section `[agent.admin]`:
 
 | Key | Default | Meaning |
 |---|---|---|
-| `enabled` | `false` | save the requests in the store DB and add the admin pages; needs `activity_size` above 0 |
+| `enabled` | `false` | save the requests in the store DB, so that the console keeps them across restarts; needs `activity_size` above 0 |
 | `retention_days` | 30 | saved requests older than this are deleted |
 | `low_similarity` | 0.3 | below this best search similarity (cosine) a query gets the low similarity signal; ignored with `[retrieval] text_search` |
 
@@ -330,14 +323,14 @@ Only **OCI Generative AI** is supported for the agent LLM (`OCIResponsesModel`, 
   needs the bearer key; the key stays on the Next.js server, never in the browser.
 - Questions, the SQL, the rows of each result (up to `model_chars`) and the described
   tables (summary and DDL) are sent to the agent LLM.
-- The Activity records (questions, SQL, answers; never the rows of the results) stay in
+- The records of the requests (questions, SQL, answers; never the rows of the results) stay in
   the memory of the agent server, behind the bearer key, and are lost when it stops. The
   questions may contain personal data: set `activity_size = 0` where they must not be kept.
-- With the admin pages on, the same records and the feedback are **saved in the store DB**
+- With `[agent.admin] enabled`, the same records and the feedback are **saved in the store DB**
   (table `<table_prefix>ACTIVITY`), for at most `retention_days`. All values are bound.
-  The admin pages (and the Settings page) have **no login** of their own: like the rest of the UI they rely on the
-  bearer key between the servers and on listening on 127.0.0.1. Before enabling them on a
-  shared server, protect `/admin` and `/api/admin` in the deployment (reverse proxy, IAM).
+  The console has **no login** of its own: like the rest of the UI it relies on the bearer
+  key between the servers and on listening on 127.0.0.1. Before running the UI on a shared
+  server, protect `/admin` and `/api/admin` in the deployment (reverse proxy, IAM).
 - Voice questions (experimental): the recording goes only from the browser to the agent
   server on the same Mac, behind the bearer key. It is checked (a mono WAV at 16 kHz, at
   most `max_seconds`), transcribed by the local model and not kept: the temporary file is

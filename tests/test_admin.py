@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-23
+Date last modified: 2026-12-26
 License: MIT
 Description: Tests of the admin pages of the agent: signals, figures, feedback and saved requests.
 """
@@ -171,19 +171,39 @@ def test_overview_sums_up_by_day_and_signal():
     assert counts["invalid_sql"] == 0
 
 
-def test_problem_requests_are_filtered_and_sorted_by_score():
-    """Only the problems are listed, the worst first, with the filters applied."""
+def test_requests_are_filtered_and_sorted():
+    """All the requests newest first, or the problems worst first, with the filters."""
     requests = [
-        request(id="good"),
-        request([query(row_count=0)], id="empty", question="Empty sales?"),
-        request(id="bad", feedback=-1),
+        request(id="good", started_at="2026-12-20T12:00:00+00:00"),
+        request([query(row_count=0, question="empty sales")], id="empty"),
+        request(id="bad", feedback=-1, started_at="2026-12-20T09:00:00+00:00"),
     ]
     admin.annotate(requests, 0.3)
-    assert [r["id"] for r in admin.problem_requests(requests)] == ["bad", "empty"]
-    assert [r["id"] for r in admin.problem_requests(requests, signal="no_rows")] == ["empty"]
-    assert [r["id"] for r in admin.problem_requests(requests, text="empty")] == ["empty"]
-    assert len(admin.problem_requests(requests, min_score=0)) == 3
+    assert [r["id"] for r in admin.select_requests(requests)] == ["good", "empty", "bad"]
+    problems = admin.select_requests(requests, min_score=PROBLEM_SCORE, worst_first=True)
+    assert [r["id"] for r in problems] == ["bad", "empty"]
+    assert [r["id"] for r in admin.select_requests(requests, signal="no_rows")] == ["empty"]
+    # the text is looked for in the questions of the queries too
+    assert [r["id"] for r in admin.select_requests(requests, text="EMPTY")] == ["empty"]
     assert PROBLEM_SCORE == 2
+
+
+def test_recent_requests_not_saved_yet_come_first():
+    """A running request, only in memory, is put before the saved ones, once."""
+    saved = [request(id="b"), request(id="a")]
+    recent = [request(id="c", status="running"), request(id="b")]
+    assert [r["id"] for r in admin.add_recent(saved, recent)] == ["c", "b", "a"]
+
+
+def test_requests_started_in_the_last_days():
+    """Only the requests started after now minus the days are kept."""
+    now = dt.datetime(2026, 12, 26, 12, 0, tzinfo=dt.UTC)
+    requests = [
+        request(id="new", started_at="2026-12-26T08:00:00+00:00"),
+        request(id="old", started_at="2026-12-20T08:00:00+00:00"),
+    ]
+    assert [r["id"] for r in admin.started_since(requests, 1, now)] == ["new"]
+    assert len(admin.started_since(requests, 7, now)) == 2
 
 
 def test_table_stats_count_prompt_use_and_problems():
@@ -231,29 +251,53 @@ def test_a_finished_request_is_saved_and_gets_a_feedback(monkeypatch):
         assert client.post("/feedback", json=unknown).status_code == 404
 
 
-def test_admin_routes_read_the_saved_requests(monkeypatch):
-    """The admin routes annotate the saved requests; days are cut at the retention."""
+def test_console_routes_read_the_saved_requests(monkeypatch):
+    """With [agent.admin] on, the routes read the store DB; days are cut at the retention."""
     history = FakeHistory([request(id="good"), request(id="bad", feedback=-1)])
     config = AdminConfig(enabled=True, retention_days=10)
     with TestClient(admin_app(monkeypatch, history, config)) as client:
         overview = client.get("/admin/overview", params={"days": 30}).json()
         assert overview["totals"]["problems"] == 1
+        assert overview["source"] == {"kind": "db", "days": 10, "since": None, "limit": None}
         assert history.loaded_days == 10
         listed = client.get("/admin/requests").json()["requests"]
-        assert [r["id"] for r in listed] == ["bad"]
-        assert listed[0]["signals"][0]["code"] == "thumbs_down"
+        assert [r["id"] for r in listed] == ["bad", "good"]
+        problems = client.get("/admin/requests", params={"min_score": 2, "order": "score"})
+        [bad] = problems.json()["requests"]
+        assert bad["signals"][0]["code"] == "thumbs_down"
         tables = client.get("/admin/tables").json()["tables"]
         assert tables[0]["name"] in {"SALES", "CUSTOMERS"}
         assert client.get("/admin/overview", params={"days": 0}).status_code == 422
+        assert client.get("/admin/requests", params={"order": "x"}).status_code == 422
 
 
-def test_admin_routes_are_off_by_default(monkeypatch):
-    """Without [agent.admin] enabled nothing is saved and the admin routes answer 404."""
+def test_console_routes_read_the_memory_without_the_db(monkeypatch):
+    """With [agent.admin] off nothing is saved, and the routes read the requests in memory."""
     monkeypatch.delenv(API_KEY_VARIABLE, raising=False)
     app = create_app(FakeText2SQL(ROWS), FunctionModel(scripted_agent))
     with TestClient(app) as client:
         assert client.get("/info").json()["admin"] is False
-        assert client.get("/admin/overview").status_code == 404
+        assert client.get("/admin/overview").json()["totals"]["requests"] == 0
+        stream_events(client, "Sales by country?")
+        overview = client.get("/admin/overview").json()
+        assert overview["totals"]["requests"] == 1
+        assert overview["source"]["kind"] == "memory"
+        assert overview["source"]["since"] is not None
+        [listed] = client.get("/admin/requests").json()["requests"]
+        assert listed["question"] == "Sales by country?"
+        assert "score" in listed
+
+
+def test_console_routes_without_any_record(monkeypatch):
+    """With activity_size = 0 and no DB there is nothing to show: 503 with the reason."""
+    monkeypatch.delenv(API_KEY_VARIABLE, raising=False)
+    app = create_app(
+        FakeText2SQL(ROWS, agent=AgentConfig(activity_size=0)), FunctionModel(scripted_agent)
+    )
+    with TestClient(app) as client:
+        answer = client.get("/admin/tables")
+        assert answer.status_code == 503
+        assert "activity_size" in answer.json()["detail"]
 
 
 def test_admin_routes_need_the_key(monkeypatch):

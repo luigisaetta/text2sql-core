@@ -288,13 +288,12 @@ Voice questions in the UI are **experimental and macOS only** (Apple Silicon): t
 `uv sync --group voice` once and `enabled = true` in `[agent.voice]` of `config.toml`, see
 [agent/README.md](../agent/README.md#voice-questions-experimental-macos-only).
 
-The admin pages (`/admin`: problem requests, signals, tables) are off by default. With
+The **console** of the UI (`/admin`: overview, requests, tables, settings) shows the
+requests kept in the memory of the agent server, lost when it restarts. With
 `enabled = true` in `[agent.admin]`, the agent server saves every request in the store DB,
-in the table `<table_prefix>ACTIVITY` that it creates at the first start, see
-[agent/README.md](../agent/README.md#admin-pages). The pages have no login: protect them
-in the deployment before enabling them on a shared server. The read-only **Settings** page
-(`/admin/settings`: the configuration in use and the state of the index) is always on, see
-[agent/README.md](../agent/README.md#settings-page).
+in the table `<table_prefix>ACTIVITY` that it creates at the first start, and the console
+reads them from there, see [agent/README.md](../agent/README.md#console). The console has
+no login: protect it in the deployment before running the UI on a shared server.
 
 ## Working on the code
 

@@ -202,8 +202,9 @@ queries that text2sql-core generated and validated).
 - **A conversational SQL agent** (Locus SDK) with a web UI: it describes the tables,
   generates the SQL with text2sql-core, executes it with the read-only user, answers from
   the rows and draws charts.
-- **Admin pages and feedback** in the UI: the problem requests, the signals (e.g. a low
-  search similarity), how each table is used, thumbs up or down on every answer.
+- **A console and feedback** in the UI: the requests and their signals (e.g. a low
+  search similarity), how each table is used, the configuration in use, thumbs up or down
+  on every answer.
 - **An eval advisor**: an agent that reads the reports of the test battery and proposes,
   with evidence, what to change (hints, settings).
 
@@ -366,7 +367,7 @@ Smaller changes, each from a real failure:
 
 - The agent records each request (question, SQL, tables, tokens, feedback; never the rows)
   and computes **signals**: e.g. a low search similarity, a corrected SQL, a re-query. The
-  admin pages show the problem requests first.
+  console can list the problem requests first.
 - The **eval advisor** reads the reports of the battery and proposes, with evidence and a
   command to check it, the changes to the hints or the settings.
 

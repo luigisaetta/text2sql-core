@@ -1,4 +1,4 @@
-// The requests recorded by the agent server (GET /activity), as the Activity page reads them.
+// One request of the agent as the server records it (activity.RequestRecord), shown in the console.
 
 export interface ActivityTokens {
   calls: number;
@@ -46,22 +46,8 @@ export interface ActivityRequest {
   feedback_note?: string;
 }
 
-export interface ActivityResponse {
-  enabled: boolean;
-  requests: ActivityRequest[];
-}
-
 /** Input plus output tokens of the agent and of text2sql-core. */
 export function totalTokens(request: ActivityRequest): number {
   const { agent_tokens: agent, sql_tokens: sql } = request;
   return agent.input_tokens + agent.output_tokens + sql.input_tokens + sql.output_tokens;
-}
-
-/** A request with an error: the run failed, a tool failed or a query was not valid. */
-export function hasError(request: ActivityRequest): boolean {
-  return (
-    request.status === "error" ||
-    request.tool_errors.length > 0 ||
-    request.queries.some((query) => !query.valid || query.execute_error)
-  );
 }

@@ -194,12 +194,11 @@ A conversational agent built with the **[OCI Locus SDK](https://locusagents.ai)*
 - it draws charts of the results (lines, bars, stacked bars, areas, scatter, donut);
 - follow-up questions keep the context, and it answers from the rows it already has when
   they are enough;
-- an **Activity** page lists the last requests with their queries, tokens and times, and
-  shows when the agent re-queried or the SQL was corrected (kept in memory only);
-- the user can give a thumbs up or down on each answer, and optional **admin pages** save
-  the requests in the store DB and rank the problem ones by their signals (errors,
-  corrections, empty results, weak search, thumbs down), with the tables most often
-  involved;
+- the user can give a thumbs up or down on each answer;
+- a **console** lists the requests with their queries, tokens and times, ranks the problem
+  ones by their signals (errors, corrections, empty results, weak search, thumbs down),
+  shows the tables most often involved and the configuration in use; the requests are
+  kept in memory, or saved in the store DB with `[agent.admin] enabled`;
 - questions can also be asked by voice, transcribed on the Mac by a local model
   (**experimental, macOS on Apple Silicon only**, off by default).
 
@@ -291,7 +290,7 @@ the changes are in the [CHANGELOG](CHANGELOG.md).
 |---|---|
 | **Tested end to end** | Autonomous Database 26ai, the Oracle SH sample schema (9 tables) and TPC-DS (24 tables, also with business names), OCI Generative AI (Frankfurt) with `user_principal` authentication and `openai.text-embedding-3-large`: indexing, retrieval, generation, SQL test battery, SQL agent and web UI |
 | **Accuracy measured** | SH: 30 cases (20 base, 10 hard), four LLMs, without hints: from 25.5 to 27.5 correct out of 30 on average ([results](docs/eval-summary-2026-12-12.md)). TPC-DS with business names: 100 cases from easy to expert, `openai.gpt-6.2-sol` with `k_search = 8` and `candidates = 8`: 98 correct out of 100 in English, 97 in Italian ([the batteries](docs/sql-test-battery.md#the-tpc-ds-cases)) |
-| **Unit tests** | 432 tests, no database or LLM needed: configuration, preflight, indexing, retrieval, guardrails, generation loop, result comparison, tokens, error messages, agent tools, eval advisor, admin and settings pages, Select AI comparison |
+| **Unit tests** | 435 tests, no database or LLM needed: configuration, preflight, indexing, retrieval, guardrails, generation loop, result comparison, tokens, error messages, agent tools, eval advisor, console, Select AI comparison |
 | **Experimental** (implemented and unit tested, not yet tested on a real system) | the `openai` provider and its `base_url`; the OCI `api_key`, `resource_principal` and `instance_principal` authentication; the Oracle Text keyword search |
 | **Not yet measured** | a large schema (hundreds of tables), where the table search matters most |
 

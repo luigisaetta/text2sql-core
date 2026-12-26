@@ -1,12 +1,12 @@
 "use client";
 import { useState } from "react";
 import { AdminShell } from "@/components/AdminShell";
-import { type TableRow, useAdminView } from "@/lib/admin";
+import { type Source, type TableRow, useAdminView } from "@/lib/admin";
 
 /** How each table was found and used, and how often it was in a problem request. */
 export default function AdminTablesPage() {
   const [days, setDays] = useState(7);
-  const { data, error, reload } = useAdminView<{ tables: TableRow[] }>("tables", { days });
+  const { data, error, reload } = useAdminView<{ tables: TableRow[]; source: Source }>("tables", { days });
   const tables = data?.tables ?? [];
   return (
     <AdminShell
@@ -16,6 +16,7 @@ export default function AdminTablesPage() {
       onDays={setDays}
       onRefresh={reload}
       error={error}
+      source={data?.source}
     >
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-surface shadow-sm">
         <table className="w-full text-left text-sm">

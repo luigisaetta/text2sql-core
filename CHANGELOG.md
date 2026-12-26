@@ -16,9 +16,17 @@ All notable changes to text2sql-core are listed here. The project follows
 - `GET /admin/settings` and a read-only **Settings** page in the UI: the configuration in
   use, the state of the index and what a change of each setting needs. Always on; never
   shows the DB connections or the secrets.
-- The admin pages have a side menu: Statistics (Overview, Problem requests, Tables), then
-  Configuration (Settings). The side panel of the conversation links Statistics and
-  Settings.
+- One **console** for the monitoring and the configuration, with a side menu: Monitoring
+  (Overview, Requests, Tables), then Configuration (Settings). The side panel of the
+  conversation has a single Console link.
+- The **Requests** page replaces the Activity and the Problem requests pages: all the
+  requests, the newest first, or only the problems, the worst first, with the signals,
+  tokens and times of each. `/activity` now redirects there.
+- The console always works and says where its requests come from: the store DB with
+  `[agent.admin] enabled` (plus the requests still running), otherwise the memory of the
+  agent server, with a notice that they are lost at a restart. `GET /admin/overview`,
+  `/admin/requests` and `/admin/tables` return the `source`; `/admin/requests` lists all
+  the requests by default (`min_score=0`, `order=time`).
 
 ### Fixed
 
