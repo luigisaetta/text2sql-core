@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-20
+Date last modified: 2026-12-26
 License: MIT
 Description: Configuration: settings from config.toml, connections and secrets from .env.
 
@@ -224,6 +224,14 @@ class AdminConfig:
 
 
 @dataclass(frozen=True)
+class TelemetryConfig:
+    """Traces and metrics of the agent to OCI APM, [agent.telemetry]."""
+
+    enabled: bool = False  # needs OCI_APM_DATA_UPLOAD_ENDPOINT and OCI_APM_PRIVATE_DATA_KEY
+    service_name: str = "text2sql-agent"  # the service of the traces in APM
+
+
+@dataclass(frozen=True)
 class AgentConfig:
     """Settings of the SQL agent in agent/ (the library does not use them)."""
 
@@ -232,9 +240,10 @@ class AgentConfig:
     model_chars: int = 20000  # size of the rows of a result sent to the agent LLM
     timeout_s: int = 60  # maximum time of each query
     max_iterations: int = 8  # model turns of the agent for one question
-    activity_size: int = 500  # requests kept in memory for the Activity page; 0 = off
+    activity_size: int = 500  # requests kept in memory for the console; 0 = off
     voice: VoiceConfig = field(default_factory=VoiceConfig)
     admin: AdminConfig = field(default_factory=AdminConfig)
+    telemetry: TelemetryConfig = field(default_factory=TelemetryConfig)
 
 
 # sections and keys accepted in config.toml
@@ -254,6 +263,7 @@ KNOWN_SUBSECTIONS = {
     "agent": {
         "voice": set(VoiceConfig.__dataclass_fields__),
         "admin": set(AdminConfig.__dataclass_fields__),
+        "telemetry": set(TelemetryConfig.__dataclass_fields__),
     },
 }
 
@@ -397,7 +407,7 @@ def pool_config(section: dict) -> PoolConfig:
 
 
 def agent_config(section: dict) -> AgentConfig:
-    """Build the [agent] settings, with the [agent.voice] and [agent.admin] subsections.
+    """Build the [agent] settings and its subsections: voice, admin and telemetry.
 
     Args:
         section: The [agent] table of config.toml.
@@ -408,12 +418,13 @@ def agent_config(section: dict) -> AgentConfig:
     Raises:
         ValueError: If activity_size is negative, retention_days is less than 1,
             low_similarity is not between 0 and 1, or the admin pages are enabled with
-            activity_size = 0.
+            activity_size = 0, or the telemetry service_name is empty.
     """
     values = dict(section)
     voice = VoiceConfig(**values.pop("voice", {}))
     admin = AdminConfig(**values.pop("admin", {}))
-    agent = AgentConfig(**values, voice=voice, admin=admin)
+    telemetry = TelemetryConfig(**values.pop("telemetry", {}))
+    agent = AgentConfig(**values, voice=voice, admin=admin, telemetry=telemetry)
     if agent.activity_size < 0:
         raise ValueError("[agent] activity_size must be 0 (off) or more")
     if admin.retention_days < 1:
@@ -422,6 +433,8 @@ def agent_config(section: dict) -> AgentConfig:
         raise ValueError("[agent.admin] low_similarity must be between 0 and 1")
     if admin.enabled and agent.activity_size == 0:
         raise ValueError("[agent.admin] enabled needs [agent] activity_size of 1 or more")
+    if not telemetry.service_name.strip():
+        raise ValueError("[agent.telemetry] service_name must not be empty")
     return agent
 
 

@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-23
+Date last modified: 2026-12-26
 License: MIT
 Description: Tests of the read-only settings page of the agent and of the index status.
 """
@@ -72,13 +72,14 @@ def keys(page, name):
     return {entry["key"]: entry["value"] for entry in found["items"]}
 
 
-def test_the_page_shows_the_configuration_and_no_secret():
+def test_the_page_shows_the_configuration_and_no_secret(monkeypatch):
     """Every section of config.toml is there, and nothing of .env but the user names."""
+    monkeypatch.setenv("OCI_APM_PRIVATE_DATA_KEY", "apm-secret-key")
     page = settings_view.describe(
         make_settings(), StatusStore({"tables": 9, "examples": 3}), False, True
     )
     text = json.dumps(page)
-    for secret in SECRETS:
+    for secret in [*SECRETS, "apm-secret-key"]:
         assert secret not in text
     assert page["version"] == __version__
     assert [s["name"] for s in page["sections"]] == [
@@ -92,12 +93,14 @@ def test_the_page_shows_the_configuration_and_no_secret():
         "agent",
         "agent.admin",
         "agent.voice",
+        "agent.telemetry",
     ]
     assert keys(page, "llm")["temperature"] == "not sent"
     assert keys(page, "index")["data DB user"] == "reader"
     assert keys(page, "index")["store DB user"] == "store"
     assert keys(page, "agent")["model"] == "openai.sql-model (the [llm] model)"
-    assert page["running"] == {"admin": True, "voice": False}
+    assert page["running"] == {"admin": True, "voice": False, "telemetry": False}
+    assert keys(page, "agent.telemetry") == {"enabled": False, "service_name": "text2sql-agent"}
 
 
 def test_a_setting_says_what_its_change_needs():

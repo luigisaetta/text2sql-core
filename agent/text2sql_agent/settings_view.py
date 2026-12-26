@@ -1,11 +1,11 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-23
+Date last modified: 2026-12-26
 License: MIT
 Description: The read-only settings page of the agent: the configuration in use and the index.
 
 Only what config.toml sets is shown, plus the names of the DB users: never the
-passwords, the DSNs, the wallets, the compartment or the API key of .env. Each setting
+passwords, the DSNs, the wallets, the compartment, the API key or the APM keys of .env. Each setting
 says what a change needs (restart the agent, re-index, init-store), because the
 configuration is read once, at the start.
 """
@@ -163,18 +163,19 @@ def tuning_sections(settings: Settings) -> list[dict]:
 
 
 def agent_sections(settings: Settings) -> list[dict]:
-    """Describe the agent, its admin pages and the voice questions.
+    """Describe the agent, the console, the voice questions and the telemetry.
 
     Args:
         settings: The settings in use.
 
     Returns:
-        The sections [agent], [agent.admin] and [agent.voice].
+        The sections [agent], [agent.admin], [agent.voice] and [agent.telemetry].
     """
     agent = settings.agent
     model = agent.model or f"{agent_model_name(settings)} (the [llm] model)"
     admin = agent.admin
     voice = agent.voice
+    telemetry = agent.telemetry
     return [
         section(
             "agent",
@@ -191,13 +192,13 @@ def agent_sections(settings: Settings) -> list[dict]:
         ),
         section(
             "agent.admin",
-            "Admin pages",
+            "Saved requests",
             [
                 item("enabled", admin.enabled),
                 item("retention_days", admin.retention_days),
                 item("low_similarity", admin.low_similarity),
             ],
-            "The saved requests and their signals.",
+            "The requests of the console, saved in the store DB.",
         ),
         section(
             "agent.voice",
@@ -209,6 +210,16 @@ def agent_sections(settings: Settings) -> list[dict]:
                 item("max_seconds", voice.max_seconds),
             ],
             "Speech to text on the Mac, with mlx-audio.",
+        ),
+        section(
+            "agent.telemetry",
+            "Telemetry",
+            [
+                item("enabled", telemetry.enabled),
+                item("service_name", telemetry.service_name),
+            ],
+            "Traces to OCI APM: tool names, times and tokens, no content. "
+            "The APM keys are in .env.",
         ),
     ]
 
@@ -238,14 +249,21 @@ def index_status(store: Any, owner: str) -> dict:
     return status
 
 
-def describe(settings: Settings, store: Any, voice_on: bool, history_on: bool) -> dict:
+def describe(
+    settings: Settings,
+    store: Any,
+    voice_on: bool,
+    history_on: bool,
+    telemetry_on: bool = False,
+) -> dict:
     """Describe the configuration in use, for the settings page.
 
     Args:
         settings: The settings in use.
         store: The schema store, to count what is indexed.
         voice_on: Whether voice questions are running (enabled and available).
-        history_on: Whether the requests are saved for the admin pages.
+        history_on: Whether the requests are saved in the store DB.
+        telemetry_on: Whether the traces are exported to OCI APM.
 
     Returns:
         The version, the schema, the index status, what is running and the sections.
@@ -261,6 +279,6 @@ def describe(settings: Settings, store: Any, voice_on: bool, history_on: bool) -
         "agent_model": agent_model_name(settings),
         "embedding_model": settings.embeddings.model,
         "index": index_status(store, settings.schema_owner),
-        "running": {"admin": history_on, "voice": voice_on},
+        "running": {"admin": history_on, "voice": voice_on, "telemetry": telemetry_on},
         "sections": sections,
     }

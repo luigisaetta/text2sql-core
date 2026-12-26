@@ -61,6 +61,7 @@ conversation shows the rows of the last query, the earlier ones collapsed.
 | `text2sql_agent/signals.py` | the signals of a problem in a request and its problem score |
 | `text2sql_agent/admin.py` | the figures of the console: source of the requests, signals, overview, tables |
 | `text2sql_agent/settings_view.py` | the configuration in use, for the Settings page (never a secret) |
+| `text2sql_agent/telemetry.py` | traces and metrics to OCI APM, without the content of the requests |
 | `text2sql_agent/voice.py` | voice questions (experimental, macOS only): checks the recording and transcribes it with the local speech model |
 | `text2sql_agent/tools.py` | the four tools |
 | `text2sql_agent/charts.py` | the checks of a chart request against the rows of a query |
@@ -283,6 +284,33 @@ what a change needs besides a restart (e.g. `t2sql index --force`). It is always
 server: to change one, edit `config.toml` and restart. The DB connections, the
 compartment and the secrets of `.env` are never shown.
 
+## Telemetry (OCI APM)
+
+With `enabled = true` in `[agent.telemetry]`, each request becomes an **OpenTelemetry
+trace** in OCI Application Performance Monitoring: an `invoke_agent` span for the
+request, a `chat` span for each call of the agent LLM and an `execute_tool` span for each
+tool (`describe_tables`, `generate_sql`, `execute_sql`, `make_chart`), with the times,
+the tokens and the error types, plus the metrics of the GenAI conventions (token counts,
+durations). The `TelemetryHook` of Locus records the spans and the OCI APM exporter of
+Locus sends them (`locus-sdk[telemetry]`, in the `agent` group).
+
+To turn it on:
+
+1. in the OCI console, open the APM domain and copy its **Data upload endpoint** and one
+   of its **private** data keys (the public keys are for browsers);
+2. put them in `.env`: `OCI_APM_DATA_UPLOAD_ENDPOINT` and `OCI_APM_PRIVATE_DATA_KEY`;
+3. set `enabled = true` in `[agent.telemetry]` of `config.toml` and restart the agent.
+
+The Settings page of the console shows whether it is running. A missing variable or a
+wrong endpoint does not stop the agent: the telemetry stays off and the log says why.
+
+**What leaves the server**: the names of the spans and of the tools, the models, the
+times, the token counts and the error types. **Never sent**: the questions, the SQL, the
+rows, the answers and the error messages. The hook records no tool arguments, results or
+messages, and every span goes through a filter before the export (`telemetry.py`,
+`without_content`) that drops those attributes and the error texts, since a database
+error can quote a part of the SQL.
+
 ## Settings
 
 Section `[agent]` of `config.toml` (the library ignores it; `[agent.voice]` is described in [Voice questions](#voice-questions-experimental-macos-only)):
@@ -303,6 +331,13 @@ Section `[agent.admin]`:
 | `enabled` | `false` | save the requests in the store DB, so that the console keeps them across restarts; needs `activity_size` above 0 |
 | `retention_days` | 30 | saved requests older than this are deleted |
 | `low_similarity` | 0.3 | below this best search similarity (cosine) a query gets the low similarity signal; ignored with `[retrieval] text_search` |
+
+Section `[agent.telemetry]` (see [Telemetry](#telemetry-oci-apm)):
+
+| Key | Default | Meaning |
+|---|---|---|
+| `enabled` | `false` | export the traces and the metrics to OCI APM; needs `OCI_APM_DATA_UPLOAD_ENDPOINT` and `OCI_APM_PRIVATE_DATA_KEY` in `.env` |
+| `service_name` | `"text2sql-agent"` | the service of the traces in APM |
 
 Environment, set by the start script: `AGENT_PORT` (8000), `UI_PORT` (3000),
 `LOCUS_SERVER_API_KEY` (a new random key at each start, unless already set) and
@@ -335,6 +370,9 @@ Only **OCI Generative AI** is supported for the agent LLM (`OCIResponsesModel`, 
   server on the same Mac, behind the bearer key. It is checked (a mono WAV at 16 kHz, at
   most `max_seconds`), transcribed by the local model and not kept: the temporary file is
   deleted at once. Only the text, once sent by the user, reaches the agent LLM.
+- Telemetry (off by default): only names, times, tokens and error types go to OCI APM,
+  never the questions, the SQL, the rows, the answers or the error messages. The APM
+  private data key stays in `.env` and is never shown in the Settings page.
 
 ## Eval advisor
 

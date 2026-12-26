@@ -141,14 +141,25 @@ language = "it"
 max_seconds = 30
 
 [agent.admin]
-# Admin pages of the agent UI (/admin): problem requests, signals, tables. With
-# enabled = true every request is saved in the store DB, in the table
+# The console of the agent UI (/admin) shows the requests kept in memory, lost at a
+# restart. With enabled = true every request is also saved in the store DB, in the table
 # <table_prefix>ACTIVITY (created at the first start): question, SQL, tables, tokens,
-# answer and feedback, never the rows of the results. The pages have no login: protect
-# them in the deployment (reverse proxy, IAM) before enabling them on a shared server.
+# answer and feedback, never the rows of the results; the console then reads them from
+# there. The console has no login: protect it in the deployment (reverse proxy, IAM)
+# before running the UI on a shared server.
 enabled = false
 # Saved requests older than this are deleted, in days.
 retention_days = 30
 # A request whose best table has a lower search similarity (cosine, 0-1) gets the
 # low_similarity signal. Ignored with [retrieval] text_search = true.
 low_similarity = 0.3
+
+[agent.telemetry]
+# Traces and metrics of the agent to OCI Application Performance Monitoring, with
+# OpenTelemetry: one trace per request, a span per model call and per tool call, with
+# the tool names, the times and the tokens. The questions, the SQL, the answers and the
+# error messages are never sent. Needs OCI_APM_DATA_UPLOAD_ENDPOINT and
+# OCI_APM_PRIVATE_DATA_KEY in .env.
+enabled = false
+# The service of the traces in APM.
+service_name = "text2sql-agent"

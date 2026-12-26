@@ -15,6 +15,12 @@ All notable changes to text2sql-core are listed here. The project follows
 
 - The `agent` group needs `locus-sdk` 6.13.1, with the `telemetry` extra (OpenTelemetry API,
   SDK and OTLP exporter), ready for traces to OCI APM.
+- **Telemetry to OCI APM** (`[agent.telemetry]`, off by default): each request is an
+  OpenTelemetry trace with a span per model call and per tool call, with times, tokens and
+  error types. The questions, the SQL, the rows, the answers and the error messages are
+  never sent: a filter drops them from every span before the export. The APM endpoint and
+  private data key go in `.env` (`OCI_APM_DATA_UPLOAD_ENDPOINT`,
+  `OCI_APM_PRIVATE_DATA_KEY`); the Settings page shows whether the telemetry is running.
 - `GET /admin/settings` and a read-only **Settings** page in the UI: the configuration in
   use, the state of the index and what a change of each setting needs. Always on; never
   shows the DB connections or the secrets.

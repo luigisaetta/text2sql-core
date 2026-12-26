@@ -12,7 +12,8 @@ request), POST /transcribe (a voice question as text; experimental, macOS only,
 [agent.voice]), and the routes of the console: GET /admin/overview, /admin/requests and
 /admin/tables (the requests saved in the store DB with [agent.admin] enabled, otherwise
 the ones in memory, see history.py and admin.py) and GET /admin/settings (the
-configuration in use, read-only, see settings_view.py).
+configuration in use, read-only, see settings_view.py). With [agent.telemetry] enabled,
+each request is also a trace in OCI APM, without its content (see telemetry.py).
 With LOCUS_SERVER_API_KEY set, every route but /health needs "Authorization: Bearer <key>".
 
 Run from the repository root (config.toml and .env are read from the current directory):
@@ -45,6 +46,7 @@ from .activity import ActivityHook, ActivityLog
 from .history import OracleHistory
 from .model import agent_model_name, build_model
 from .results import QueryCache
+from .telemetry import start_telemetry
 from .tools import build_tools
 from .usage import UsageHook
 from .voice import Transcriber, check_wav, voice_unavailable
@@ -70,6 +72,7 @@ def create_app(
     model: Any = None,
     transcriber: Transcriber | None = None,
     history: Any = None,
+    telemetry: Any = None,
 ) -> FastAPI:
     """Build the agent and its HTTP application.
 
@@ -82,6 +85,9 @@ def create_app(
             model when voice questions are enabled and available. Tests pass a double.
         history: Where the requests are saved for the console; default: an
             OracleHistory in the store DB when [agent.admin] is enabled. Tests pass a double.
+        telemetry: The hook that turns each request into a trace; default: the
+            TelemetryHook exporting to OCI APM when [agent.telemetry] is enabled and
+            configured. Tests pass a hook bound to an in-memory exporter.
 
     Returns:
         The FastAPI application, to serve with uvicorn.
@@ -108,6 +114,10 @@ def create_app(
     hooks: list = [UsageHook()]
     if activity is not None:
         hooks.append(ActivityHook(activity))
+    if telemetry is None:
+        telemetry, _telemetry_off = start_telemetry(settings.agent.telemetry)
+    if telemetry is not None:
+        hooks.append(telemetry)
     agent = Agent(
         model=model or build_model(settings),
         tools=build_tools(t2sql, cache, settings.agent),
@@ -314,7 +324,11 @@ def create_app(
             without the passwords, DSNs, wallets, compartment and API key of .env.
         """
         return settings_view.describe(
-            settings, t2sql.store, transcriber is not None, history is not None
+            settings,
+            t2sql.store,
+            voice_on=transcriber is not None,
+            history_on=history is not None,
+            telemetry_on=telemetry is not None,
         )
 
     @app.get("/queries/{query_id}", dependencies=[Depends(check_key)])

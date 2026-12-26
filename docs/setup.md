@@ -126,6 +126,7 @@ Fill in:
 | `T2S_STORE_DB_*` | no | same variables for the store user; empty `T2S_STORE_DB_USER` = use the data DB connection |
 | `T2S_OCI_COMPARTMENT_ID` | with the OCI principals | OCID of the compartment used for the calls |
 | `T2S_API_KEY` | with `auth = "api_key"` | OCI Generative AI or OpenAI API key, one for both models |
+| `OCI_APM_DATA_UPLOAD_ENDPOINT`, `OCI_APM_PRIVATE_DATA_KEY` | with `[agent.telemetry]` on | the APM domain of the agent traces: its data upload endpoint and a private data key |
 
 ### `config.toml`
 
@@ -294,6 +295,12 @@ requests kept in the memory of the agent server, lost when it restarts. With
 in the table `<table_prefix>ACTIVITY` that it creates at the first start, and the console
 reads them from there, see [agent/README.md](../agent/README.md#console). The console has
 no login: protect it in the deployment before running the UI on a shared server.
+
+The agent can send its traces to **OCI APM** (off by default): set
+`OCI_APM_DATA_UPLOAD_ENDPOINT` and `OCI_APM_PRIVATE_DATA_KEY` in `.env` and
+`enabled = true` in `[agent.telemetry]`. Only names, times, tokens and error types are
+sent, never the questions, the SQL or the answers, see
+[agent/README.md](../agent/README.md#telemetry-oci-apm).
 
 ## Working on the code
 

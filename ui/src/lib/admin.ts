@@ -114,6 +114,6 @@ export interface SettingsView {
   agent_model: string;
   embedding_model: string;
   index: { tables?: number; examples?: number; last_indexed?: string | null; error?: string };
-  running: { admin: boolean; voice: boolean };
+  running: { admin: boolean; voice: boolean; telemetry: boolean };
   sections: SettingSection[];
 }

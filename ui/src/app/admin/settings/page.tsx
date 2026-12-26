@@ -105,6 +105,7 @@ export default function AdminSettingsPage() {
   const running: Record<string, boolean | undefined> = {
     "agent.admin": data?.running.admin,
     "agent.voice": data?.running.voice,
+    "agent.telemetry": data?.running.telemetry,
   };
   return (
     <AdminShell
