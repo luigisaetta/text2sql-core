@@ -80,7 +80,9 @@ The files `*_tpcds_biz*` ([`sql_cases_tpcds_biz.json`](../examples/sql_cases_tpc
 [`hints_tpcds_biz.json`](../examples/hints_tpcds_biz.json)) are the same cases and hints for
 the TPC-DS schema with the tables and the columns renamed to business names (e.g.
 `STORE_SALES.SS_EXT_SALES_PRICE` → `SHOP_RECEIPT_LINES.EXTENDED_SALES_PRICE`), to test
-how much the model relies on its prior knowledge of TPC-DS. Index TPCDS (`[index] schema_owner = "TPCDS"`,
+how much the model relies on its prior knowledge of TPC-DS. The renames and the mapping
+are in [benchmarks/tpcds_business_names](../benchmarks/tpcds_business_names/README.md).
+Index TPCDS (`[index] schema_owner = "TPCDS"`,
 with its own `table_prefix` to keep the SH index) and pass the file to `t2sql eval`.
 
 `sql_cases_tpcds_biz_ita.json` and `sql_cases_tpcds_biz.json` have the same 100 cases (same

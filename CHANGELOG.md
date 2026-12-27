@@ -37,6 +37,12 @@ All notable changes to text2sql-core are listed here. The project follows
   `/admin/requests` and `/admin/tables` return the `source`; `/admin/requests` lists all
   the requests by default (`min_score=0`, `order=time`).
 
+### Benchmarks
+
+- `benchmarks/tpcds_business_names`: the scripts that rename the TPC-DS tables and columns
+  to business names (and back), the mapping in use (24 tables, 425 columns) and the script
+  that writes the `*_tpcds_biz*` batteries and hints. Until now they were kept only locally.
+
 ### Fixed
 
 - The admin pages failed with an internal error on Oracle 23ai: python-oracledb returns
