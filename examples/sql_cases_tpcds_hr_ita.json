@@ -73,12 +73,12 @@
     },
     {
       "id": "medium_current_staff_per_shop",
-      "question": "Quanti dipendenti lavorano oggi in ciascun negozio, secondo la loro assegnazione in corso? Indica il nome del negozio.",
-      "sql": "SELECT s.SHOP_NAME, COUNT(*) FROM TPCDS.STAFF_ASSIGNMENTS a JOIN TPCDS.SHOPS s ON s.SHOP_KEY = a.SHOP_KEY WHERE a.VALID_TO IS NULL GROUP BY s.SHOP_NAME"
+      "question": "Quanti dipendenti lavorano oggi in ciascun negozio, secondo la loro assegnazione in corso? Indica il codice del negozio (il codice dello store, comune a tutte le sue versioni).",
+      "sql": "SELECT s.SHOP_CODE, COUNT(*) FROM TPCDS.STAFF_ASSIGNMENTS a JOIN TPCDS.SHOPS s ON s.SHOP_KEY = a.SHOP_KEY WHERE a.VALID_TO IS NULL GROUP BY s.SHOP_CODE"
     },
     {
       "id": "medium_sickness_days_by_month_2000",
-      "question": "Quanti giorni lavorativi di assenza per malattia (tutti i tipi di malattia) sono iniziati in ciascun mese del 2000? Ordina per mese.",
+      "question": "Quanti giorni lavorativi di assenza per malattia (tutti i tipi di malattia) sono iniziati in ciascun mese del 2000? Indica il mese come numero (1-12) e ordina per mese.",
       "sql": "SELECT EXTRACT(MONTH FROM a.START_DATE) AS month, SUM(a.WORKING_DAYS) FROM TPCDS.ABSENCES a JOIN TPCDS.ABSENCE_TYPES t ON t.ABSENCE_TYPE_KEY = a.ABSENCE_TYPE_KEY WHERE t.IS_SICKNESS = 'Y' AND a.START_DATE >= DATE '2000-01-01' AND a.START_DATE < DATE '2001-01-01' GROUP BY EXTRACT(MONTH FROM a.START_DATE) ORDER BY month",
       "ordered": true
     },
@@ -118,13 +118,13 @@
     },
     {
       "id": "hard_current_staff_by_department_with_teams",
-      "question": "Quanti dipendenti hanno oggi un'assegnazione in corso (senza data di fine) in ciascun reparto (unità organizzativa di livello 3), contando anche le unità sotto il reparto? Indica il nome del reparto.",
+      "question": "Quanti dipendenti hanno oggi un'assegnazione in corso (senza data di fine) in ciascun reparto (unità organizzativa di livello 3), contando anche le unità sotto il reparto? Indica il nome del reparto ed escludi i reparti senza dipendenti.",
       "sql": "SELECT d.department, COUNT(*) FROM TPCDS.STAFF_ASSIGNMENTS a JOIN (SELECT CONNECT_BY_ROOT UNIT_NAME AS department, UNIT_KEY FROM TPCDS.ORG_UNITS START WITH UNIT_LEVEL = 3 CONNECT BY PRIOR UNIT_KEY = PARENT_UNIT_KEY) d ON d.UNIT_KEY = a.UNIT_KEY WHERE a.VALID_TO IS NULL GROUP BY d.department"
     },
     {
       "id": "hard_shop_sales_per_staff_2001",
-      "question": "Per ciascun negozio, quanto vale il netto pagato delle vendite in negozio del 2001 diviso per il numero di dipendenti assegnati a quel negozio il 31 dicembre 2001? Indica il nome del negozio e il rapporto.",
-      "sql": "WITH sales AS (SELECT s.SHOP_KEY, SUM(s.NET_PAID) AS net_paid FROM TPCDS.SHOP_RECEIPT_LINES s JOIN TPCDS.CALENDAR c ON c.DATE_KEY = s.SOLD_DATE_KEY WHERE c.YEAR = 2001 GROUP BY s.SHOP_KEY), staff AS (SELECT SHOP_KEY, COUNT(*) AS staff FROM TPCDS.STAFF_ASSIGNMENTS WHERE SHOP_KEY IS NOT NULL AND VALID_FROM <= DATE '2001-12-31' AND (VALID_TO IS NULL OR VALID_TO >= DATE '2001-12-31') GROUP BY SHOP_KEY) SELECT sh.SHOP_NAME, sales.net_paid / staff.staff FROM sales JOIN staff ON staff.SHOP_KEY = sales.SHOP_KEY JOIN TPCDS.SHOPS sh ON sh.SHOP_KEY = sales.SHOP_KEY"
+      "question": "Per ciascun negozio, quanto vale il netto pagato delle vendite in negozio del 2001 diviso per il numero di dipendenti assegnati a quel negozio il 31 dicembre 2001? Indica il codice del negozio (il codice dello store, comune a tutte le sue versioni) e il rapporto.",
+      "sql": "WITH sales AS (SELECT sh.SHOP_CODE, SUM(s.NET_PAID) AS net_paid FROM TPCDS.SHOP_RECEIPT_LINES s JOIN TPCDS.SHOPS sh ON sh.SHOP_KEY = s.SHOP_KEY JOIN TPCDS.CALENDAR c ON c.DATE_KEY = s.SOLD_DATE_KEY WHERE c.YEAR = 2001 GROUP BY sh.SHOP_CODE), staff AS (SELECT sh.SHOP_CODE, COUNT(*) AS staff FROM TPCDS.STAFF_ASSIGNMENTS a JOIN TPCDS.SHOPS sh ON sh.SHOP_KEY = a.SHOP_KEY WHERE a.VALID_FROM <= DATE '2001-12-31' AND (a.VALID_TO IS NULL OR a.VALID_TO >= DATE '2001-12-31') GROUP BY sh.SHOP_CODE) SELECT sales.SHOP_CODE, sales.net_paid / staff.staff FROM sales JOIN staff ON staff.SHOP_CODE = sales.SHOP_CODE"
     },
     {
       "id": "expert_raise_by_previous_rating_2002",

@@ -73,12 +73,12 @@
     },
     {
       "id": "medium_current_staff_per_shop",
-      "question": "How many staff members currently work in each shop, by their current assignment? Give the shop name.",
-      "sql": "SELECT s.SHOP_NAME, COUNT(*) FROM TPCDS.STAFF_ASSIGNMENTS a JOIN TPCDS.SHOPS s ON s.SHOP_KEY = a.SHOP_KEY WHERE a.VALID_TO IS NULL GROUP BY s.SHOP_NAME"
+      "question": "How many staff members currently work in each shop, by their current assignment? Give the shop code (the code of the store across its versions).",
+      "sql": "SELECT s.SHOP_CODE, COUNT(*) FROM TPCDS.STAFF_ASSIGNMENTS a JOIN TPCDS.SHOPS s ON s.SHOP_KEY = a.SHOP_KEY WHERE a.VALID_TO IS NULL GROUP BY s.SHOP_CODE"
     },
     {
       "id": "medium_sickness_days_by_month_2000",
-      "question": "How many working days of sickness absences (all the sickness types) started in each month of 2000? Order by month.",
+      "question": "How many working days of sickness absences (all the sickness types) started in each month of 2000? Give the month as a number (1-12) and order by month.",
       "sql": "SELECT EXTRACT(MONTH FROM a.START_DATE) AS month, SUM(a.WORKING_DAYS) FROM TPCDS.ABSENCES a JOIN TPCDS.ABSENCE_TYPES t ON t.ABSENCE_TYPE_KEY = a.ABSENCE_TYPE_KEY WHERE t.IS_SICKNESS = 'Y' AND a.START_DATE >= DATE '2000-01-01' AND a.START_DATE < DATE '2001-01-01' GROUP BY EXTRACT(MONTH FROM a.START_DATE) ORDER BY month",
       "ordered": true
     },
@@ -118,13 +118,13 @@
     },
     {
       "id": "hard_current_staff_by_department_with_teams",
-      "question": "How many staff members currently hold an assignment (no end date) in each department (org unit of level 3), counting also the units below the department? Give the department name.",
+      "question": "How many staff members currently hold an assignment (no end date) in each department (org unit of level 3), counting also the units below the department? Give the department name and leave out the departments with no staff.",
       "sql": "SELECT d.department, COUNT(*) FROM TPCDS.STAFF_ASSIGNMENTS a JOIN (SELECT CONNECT_BY_ROOT UNIT_NAME AS department, UNIT_KEY FROM TPCDS.ORG_UNITS START WITH UNIT_LEVEL = 3 CONNECT BY PRIOR UNIT_KEY = PARENT_UNIT_KEY) d ON d.UNIT_KEY = a.UNIT_KEY WHERE a.VALID_TO IS NULL GROUP BY d.department"
     },
     {
       "id": "hard_shop_sales_per_staff_2001",
-      "question": "For each shop, what was the net paid of the store sales of 2001 divided by the number of staff members assigned to that shop on 31 December 2001? Give the shop name and the ratio.",
-      "sql": "WITH sales AS (SELECT s.SHOP_KEY, SUM(s.NET_PAID) AS net_paid FROM TPCDS.SHOP_RECEIPT_LINES s JOIN TPCDS.CALENDAR c ON c.DATE_KEY = s.SOLD_DATE_KEY WHERE c.YEAR = 2001 GROUP BY s.SHOP_KEY), staff AS (SELECT SHOP_KEY, COUNT(*) AS staff FROM TPCDS.STAFF_ASSIGNMENTS WHERE SHOP_KEY IS NOT NULL AND VALID_FROM <= DATE '2001-12-31' AND (VALID_TO IS NULL OR VALID_TO >= DATE '2001-12-31') GROUP BY SHOP_KEY) SELECT sh.SHOP_NAME, sales.net_paid / staff.staff FROM sales JOIN staff ON staff.SHOP_KEY = sales.SHOP_KEY JOIN TPCDS.SHOPS sh ON sh.SHOP_KEY = sales.SHOP_KEY"
+      "question": "For each shop, what was the net paid of the store sales of 2001 divided by the number of staff members assigned to that shop on 31 December 2001? Give the shop code (the code of the store across its versions) and the ratio.",
+      "sql": "WITH sales AS (SELECT sh.SHOP_CODE, SUM(s.NET_PAID) AS net_paid FROM TPCDS.SHOP_RECEIPT_LINES s JOIN TPCDS.SHOPS sh ON sh.SHOP_KEY = s.SHOP_KEY JOIN TPCDS.CALENDAR c ON c.DATE_KEY = s.SOLD_DATE_KEY WHERE c.YEAR = 2001 GROUP BY sh.SHOP_CODE), staff AS (SELECT sh.SHOP_CODE, COUNT(*) AS staff FROM TPCDS.STAFF_ASSIGNMENTS a JOIN TPCDS.SHOPS sh ON sh.SHOP_KEY = a.SHOP_KEY WHERE a.VALID_FROM <= DATE '2001-12-31' AND (a.VALID_TO IS NULL OR a.VALID_TO >= DATE '2001-12-31') GROUP BY sh.SHOP_CODE) SELECT sales.SHOP_CODE, sales.net_paid / staff.staff FROM sales JOIN staff ON staff.SHOP_CODE = sales.SHOP_CODE"
     },
     {
       "id": "expert_raise_by_previous_rating_2002",
