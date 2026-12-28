@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-19
+Date last modified: 2026-12-28
 License: MIT
 Description: The t2sql command line: preflight, init-store, index, load-examples, schema, sql, eval.
 
@@ -83,6 +83,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--samples",
         action="store_true",
         help="send a few (truncated) rows per table to the LLM to improve summaries",
+    )
+    index.add_argument(
+        "--values",
+        action="store_true",
+        help="list the values of the low-cardinality text columns (default: [index] column_values)",
     )
 
     examples = commands.add_parser("load-examples", help="load few-shot question/SQL examples")
@@ -207,6 +212,7 @@ def run_index(t2sql: Text2SQL, args: argparse.Namespace) -> int:
         relations,
         force=args.force,
         progress=_print_now,
+        values=args.values,
     )
     for name, error in report.failed.items():
         print(f"  FAILED {name}: {error}", file=sys.stderr)

@@ -23,6 +23,7 @@ What improves accuracy most, roughly in order:
 | `--include` / `--exclude REGEX` | index only some tables; the others stay in the index |
 | `--views` | index the views too, for this run (to always index them: `[index] views = true`) |
 | `--samples` | send a few truncated rows to the LLM to improve the summaries (never stored, never in SQL prompts) |
+| `--values` | list the values of the code columns, for this run (to always list them: `[index] column_values = true`), see [Values of the code columns](#values-of-the-code-columns) |
 | `--force` | index every table again, changed or not |
 
 A run with `--include` / `--exclude` (or without `--views`) updates only the tables it reads.
@@ -78,6 +79,61 @@ table), a line per table with an estimate of the time left:
       none
 Done in 36s: indexed=9 unchanged=0 deleted=0 failed=0
 ```
+
+## Values of the code columns
+
+The DDL says that `ABSENCES.STATUS` is a `VARCHAR2(20)`, not that it holds `'Approved'`
+and not `'APPROVED'`. Without the values the model guesses how they are written, and a
+wrong guess gives a valid query with a wrong result (often no rows). The hints can give the
+values by hand; `[index] column_values` reads them from the data:
+
+```toml
+[index]
+column_values = true   # off by default
+max_values = 20        # columns with at most this many distinct values
+values_exclude = ''    # regex on "TABLE.COLUMN": columns never read
+```
+
+At indexing time, for each table:
+
+- the **candidates** are the text columns (`VARCHAR2`, `NVARCHAR2`, `CHAR`, `NCHAR`) that
+  are not in the primary key nor in a foreign key, do not match `values_exclude`, and have
+  at most `max_values` distinct values according to the optimizer statistics
+  (`ALL_TAB_COLUMNS.NUM_DISTINCT`; a column without statistics is a candidate);
+- for each candidate the data DB user runs
+  `SELECT col, COUNT(*) FROM table WHERE col IS NOT NULL GROUP BY col FETCH FIRST max_values + 1 ROWS ONLY`,
+  with a timeout of 30 seconds; the column is listed only if it has at most `max_values`
+  values, none longer than 40 characters, and its values **repeat**: at least 2 rows per
+  value on average. This leaves out the names and the addresses of a small table (12 shops
+  with 12 managers), which are not codes. The trailing blanks of `CHAR` values are
+  removed;
+- the values are given to the LLM that writes the summary, and stored in the index under
+  the DDL, so the SQL generation sees them:
+
+```text
+CREATE TABLE ABSENCES (
+  ...
+);
+-- Values:
+--   STATUS: 'Approved', 'Pending', 'Rejected'
+```
+
+The values are read again at every `t2sql index`, for all the tables (one query per
+candidate column), before the comparison with the index: a table whose values changed is
+indexed again. Turning the option on (or off) changes the fingerprint of the tables with
+values, so the next run indexes them again; the others stay as they are.
+
+**Data in the index and in the prompts.** These are values of the data: they are stored
+in the index and sent to the LLM. Codes and statuses are rarely sensitive, but a column
+with few values can be (a department, a nationality): exclude it with `values_exclude`.
+Write the regex in single quotes in `config.toml`, so that a backslash stays a backslash:
+
+```toml
+values_exclude = '^STAFF_MEMBERS\.(GENDER|NATIONALITY)$'
+```
+
+On a large table the query of a column with few values reads the whole table: the
+timeout leaves out a column that takes too long (a warning in the log).
 
 ## Business terms in the summaries
 

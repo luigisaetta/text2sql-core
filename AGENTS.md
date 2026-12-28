@@ -127,6 +127,10 @@ def find_tables(question: str, k: int = 10) -> list[str]:
   Oracle sample schemas (e.g. SH) may be used in examples and test batteries.
 - Sample rows are opt-in (`--samples`): they are only used to write summaries, never
   stored in the index and never put in SQL prompts.
+- One exception, also opt-in (`[index] column_values`, off by default, or
+  `t2sql index --values`): the **distinct values of the low-cardinality text columns**
+  (codes, statuses: at most `max_values`, short, repeated, never key columns, never the
+  columns of `values_exclude`) are stored in the index and shown in the SQL prompt under the DDL.
 
 ## 7. Environment and tests
 

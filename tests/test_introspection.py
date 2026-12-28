@@ -1,17 +1,21 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-18
+Date last modified: 2026-12-28
 License: MIT
 Description: Tests of SchemaReader: tables, views and synonyms of a "facade" schema (no DB).
 """
 
-from text2sql_core.introspection import SchemaReader
-from text2sql_core.models import ForeignKey
+import re
+
+import oracledb
+
+from text2sql_core.introspection import SchemaReader, value_candidates
+from text2sql_core.models import Column, ForeignKey, TableInfo
 
 
 def _column(table, name, nullable="Y", comment=None):
     """Return an ALL_TAB_COLUMNS row of a NUMBER column."""
-    return (table, name, "NUMBER", 22, 0, None, 10, 0, nullable, comment)
+    return (table, name, "NUMBER", 22, 0, None, 10, 0, nullable, comment, None)
 
 
 # dictionary rows by (query, owner): FACADE has one table and some synonyms to SH and TPCDS
@@ -199,3 +203,148 @@ def test_existing_names_include_synonyms():
     names = SchemaReader(FakePool(), "FACADE", include="^NOTES$").existing_names()
 
     assert names == {"NOTES", "V_LOCAL", "CUSTOMERS", "PROFITS", "SALES", "STORE"}
+
+
+def test_num_distinct_is_read_from_the_dictionary():
+    """NUM_DISTINCT of ALL_TAB_COLUMNS reaches the column."""
+    DICTIONARY[("columns", "FACADE")].append(
+        ("NOTES", "KIND", "VARCHAR2", 10, 10, "B", None, None, "Y", None, 3)
+    )
+    try:
+        tables, _ = _read()
+    finally:
+        DICTIONARY[("columns", "FACADE")].pop()
+    assert tables["NOTES"].columns[-1] == Column("KIND", "VARCHAR2(10)", num_distinct=3)
+
+
+def _values_table():
+    """A table with a key, a foreign key, a number and three text columns."""
+    return TableInfo(
+        "ABSENCES",
+        [
+            Column("ABSENCE_ID", "VARCHAR2(10)"),
+            Column("TYPE_CODE", "VARCHAR2(10)"),
+            Column("DAYS", "NUMBER"),
+            Column("STATUS", "VARCHAR2(20)", num_distinct=3),
+            Column("NOTE", "VARCHAR2(400)", num_distinct=5000),
+            Column("FLAG", "CHAR(1)"),
+        ],
+        primary_key=("ABSENCE_ID",),
+        foreign_keys=[ForeignKey("ABSENCES", ("TYPE_CODE",), "ABSENCE_TYPES", ("CODE",))],
+    )
+
+
+def test_value_candidates_are_text_columns_with_few_values():
+    """Keys, numbers, excluded columns and columns with many values are skipped."""
+    table = _values_table()
+    assert [c.name for c in value_candidates(table, 20)] == ["STATUS", "FLAG"]
+    exclude = re.compile(r"\.FLAG$", re.IGNORECASE)
+    assert [c.name for c in value_candidates(table, 20, exclude)] == ["STATUS"]
+    assert [c.name for c in value_candidates(table, 2)] == ["FLAG"]
+
+
+class ValuesCursor:
+    """Cursor answering the DISTINCT queries with fixed values per column."""
+
+    def __init__(self, pool):
+        """Answer from the values of the pool."""
+        self.pool = pool
+        self.rows = []
+
+    def execute(self, sql, **binds):
+        """Return (value, rows) of the column named in the query, up to the bound n."""
+        self.pool.executed.append((sql, binds))
+        column = sql.split('"')[1]
+        answer = self.pool.values[column]
+        if isinstance(answer, Exception):
+            raise answer
+        self.rows = [(value, self.pool.rows_per_value) for value in answer][: binds["n"]]
+
+    def fetchall(self):
+        """Return the rows of the last query."""
+        return self.rows
+
+    def __enter__(self):
+        """Use the object in a with block."""
+        return self
+
+    def __exit__(self, *exc):
+        """Do nothing on exit."""
+        return False
+
+
+class ValuesConnection:
+    """Connection that records its call timeout."""
+
+    def __init__(self, pool):
+        """Share the pool state."""
+        self.pool = pool
+        self.call_timeout = 0
+
+    def cursor(self):
+        """Open a cursor."""
+        self.pool.timeouts.append(self.call_timeout)
+        return ValuesCursor(self.pool)
+
+    def __enter__(self):
+        """Use the object in a with block."""
+        return self
+
+    def __exit__(self, *exc):
+        """Do nothing on exit."""
+        return False
+
+
+class ValuesPool:
+    """Pool whose queries return the given values per column."""
+
+    def __init__(self, values, rows_per_value=5):
+        """Keep the values (a list, or an exception to raise) of each column."""
+        self.values = values
+        self.rows_per_value = rows_per_value
+        self.executed = []
+        self.timeouts = []
+
+    def acquire(self):
+        """Return a connection."""
+        return ValuesConnection(self)
+
+
+def test_column_values_are_read_with_a_limit_and_a_timeout():
+    """Few short values are kept; too many, too long or failed columns are dropped."""
+    pool = ValuesPool(
+        {
+            "STATUS": ["Rejected", "Approved", "Pending"],
+            "FLAG": ["Y", "N"],
+        }
+    )
+    reader = SchemaReader(pool, "HR")
+    values = reader.read_column_values(_values_table(), 3)
+    assert values == {"STATUS": ["Approved", "Pending", "Rejected"], "FLAG": ["N", "Y"]}
+    sql, binds = pool.executed[0]
+    assert sql.startswith('SELECT "STATUS", COUNT(*) FROM "HR"."ABSENCES"')
+    assert 'GROUP BY "STATUS"' in sql
+    assert binds == {"n": 4}
+    assert pool.timeouts == [30000, 30000]
+
+    pool.values = {"STATUS": ["A", "B", "C", "D"], "FLAG": ["x" * 41]}
+    assert reader.read_column_values(_values_table(), 3) == {}
+
+    pool.values = {"STATUS": oracledb.DatabaseError("ORA-01013"), "FLAG": []}
+    assert reader.read_column_values(_values_table(), 3) == {}
+
+
+def test_values_that_do_not_repeat_are_not_listed():
+    """A column with about one row per value (names of a small table) is left out."""
+    pool = ValuesPool({"STATUS": ["Approved", "Rejected"], "FLAG": []}, rows_per_value=1)
+    reader = SchemaReader(pool, "HR")
+    assert reader.read_column_values(_values_table(), 20) == {}
+    pool.rows_per_value = 2
+    assert reader.read_column_values(_values_table(), 20) == {"STATUS": ["Approved", "Rejected"]}
+
+
+def test_char_values_lose_their_padding():
+    """CHAR values are padded with blanks: the listed values are trimmed."""
+    pool = ValuesPool({"STATUS": [], "FLAG": ["Y  ", "N  "]})
+    values = SchemaReader(pool, "HR").read_column_values(_values_table(), 20)
+    assert values == {"FLAG": ["N", "Y"]}

@@ -52,6 +52,16 @@ table_prefix = "T2S_"
 # Index the views of schema_owner too (`t2sql index --views` forces it for one run).
 # Synonyms to tables and views of other schemas are always indexed.
 views = false
+# List the distinct values of the low-cardinality text columns (codes, statuses) in the
+# index, so that the SQL is written with the values as stored ('Approved', not
+# 'APPROVED'). Off by default: the values are read from the data, stored in the index and
+# sent to the LLM. `t2sql index --values` forces it for one run.
+column_values = false
+# Text columns with at most this many distinct values are listed (keys never are).
+max_values = 20
+# Regex on "TABLE.COLUMN": columns whose values are never read. Write it in single
+# quotes, so that a backslash stays a backslash, e.g. '^STAFF_.*\.(FIRST|LAST)_NAME$'.
+values_exclude = ""
 
 [retrieval]
 # Hits read from each search.

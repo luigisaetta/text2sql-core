@@ -9,7 +9,8 @@ TABLE_SUMMARY_SYSTEM = """You document database tables for a text-to-SQL system.
 Write a concise summary (max 120 words) of what the table contains and which business
 questions it can answer. Mention the key columns, the meaning of codes when evident and
 how the table joins to other tables. Do not invent information that is not supported by
-the DDL, the comments, the hints or the sample rows. Plain text, no markdown.
+the DDL, the comments, the hints, the column values or the sample rows. Plain text, no
+markdown.
 
 Then add one last line starting with "Business terms:" and up to 15 words or short phrases,
 separated by commas, that a business user would use when asking about this data: everyday
@@ -22,6 +23,9 @@ TABLE_SUMMARY_USER = """DDL:
 
 Business hints:
 {hints}
+
+Values of the code columns (all the distinct values):
+{values}
 
 Sample rows (may be truncated):
 {samples}"""

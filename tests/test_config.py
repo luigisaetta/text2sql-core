@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-18
+Date last modified: 2026-12-28
 License: MIT
 Description: Tests for config.toml + .env loading and identifier validation.
 """
@@ -158,6 +158,38 @@ def test_index_views_from_config():
     assert settings_from_dict(data, ENVIRONMENT).index_views is True
     data["index"]["views"] = "yes"
     with pytest.raises(ValueError, match="views"):
+        settings_from_dict(data, ENVIRONMENT)
+
+
+def test_column_values_from_config():
+    """[index] column_values is off by default, with 20 values and no exclusion."""
+    data = _repo_config()
+    for key in ("column_values", "max_values", "values_exclude"):
+        data["index"].pop(key, None)
+    settings = settings_from_dict(data, ENVIRONMENT)
+    assert (settings.column_values, settings.max_values, settings.values_exclude) == (
+        False,
+        20,
+        None,
+    )
+    data["index"].update(column_values=True, max_values=8, values_exclude="^HR_.*NAME$")
+    settings = settings_from_dict(data, ENVIRONMENT)
+    assert (settings.column_values, settings.max_values, settings.values_exclude) == (
+        True,
+        8,
+        "^HR_.*NAME$",
+    )
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [("column_values", "yes"), ("max_values", 0), ("max_values", True), ("values_exclude", "(")],
+)
+def test_column_values_settings_are_checked(key, value):
+    """Wrong column values settings are rejected with the name of the key."""
+    data = _repo_config()
+    data["index"][key] = value
+    with pytest.raises(ValueError, match=key):
         settings_from_dict(data, ENVIRONMENT)
 
 

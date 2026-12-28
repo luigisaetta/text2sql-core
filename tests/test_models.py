@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-12
+Date last modified: 2026-12-28
 License: MIT
 Description: Tests for compact DDL rendering, hint notes and table fingerprints.
 """
@@ -40,3 +40,27 @@ def test_prompt_ddl_adds_the_hints_as_notes():
         t.compact_ddl()
         + "\n-- Notes:\n--   FLAG: 1 = yes, 0 = no.\n--   - How many rows have the flag?"
     )
+
+
+def test_prompt_ddl_lists_the_column_values_in_column_order():
+    """The values follow the notes, one line per column, as quoted SQL literals."""
+    t = TableInfo("T", [Column("STATUS", "VARCHAR2(20)"), Column("KIND", "CHAR(1)")])
+    t.hints = "Status of the row."
+    t.values = {"KIND": ["A", "B"], "STATUS": ["Approved", "O'Neil"]}
+    assert t.prompt_ddl() == (
+        t.compact_ddl() + "\n-- Notes:\n--   Status of the row.\n-- Values:\n"
+        "--   STATUS: 'Approved', 'O''Neil'\n--   KIND: 'A', 'B'"
+    )
+
+
+def test_fingerprint_includes_the_values_only_when_there_are_some():
+    """Without values the fingerprint is as before; new values change it."""
+    t = TableInfo("T", [Column("STATUS", "VARCHAR2(20)")])
+    fp = t.fingerprint()
+    t.values = {}
+    assert t.fingerprint() == fp
+    t.values = {"STATUS": ["Approved"]}
+    with_values = t.fingerprint()
+    assert with_values != fp
+    t.values = {"STATUS": ["Approved", "Rejected"]}
+    assert t.fingerprint() != with_values

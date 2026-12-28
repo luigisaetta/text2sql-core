@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-20
+Date last modified: 2026-12-28
 License: MIT
 Description: Plain data structures shared across the package.
 """
@@ -20,6 +20,8 @@ class Column:
     data_type: str
     nullable: bool = True
     comment: str | None = None
+    # NUM_DISTINCT of the optimizer statistics; None if the column has no statistics
+    num_distinct: int | None = None
 
 
 @dataclass(frozen=True)
@@ -74,6 +76,9 @@ class TableInfo:
     is_view: bool = False
     # optional business hints (description, sample questions) supplied by the user
     hints: str | None = None
+    # column name -> its distinct values, for the low-cardinality text columns
+    # ([index] column_values; empty when it is off)
+    values: dict[str, list[str]] = field(default_factory=dict)
 
     def compact_ddl(self) -> str:
         """Render a token-efficient CREATE statement with the comments inline.
@@ -109,27 +114,52 @@ class TableInfo:
         return "\n".join(lines)
 
     def prompt_ddl(self) -> str:
-        """Render the DDL given to the SQL generation: the compact DDL and the hints.
+        """Render the DDL given to the SQL generation: the compact DDL, hints and values.
 
-        The hints follow the DDL as SQL comments, so that the model writing the query sees
-        the conventions they describe (codes, values, flags), not only the summary.
+        The hints and the column values follow the DDL as SQL comments, so that the model
+        writing the query sees the conventions they describe (codes, values, flags) and
+        writes the values as they are stored, not only the summary.
 
         Returns:
-            The compact DDL, followed by "-- Notes:" and the hint lines if there are hints.
+            The compact DDL, followed by "-- Notes:" with the hint lines if there are
+            hints, and by "-- Values:" with one line per column if there are values.
         """
-        ddl = self.compact_ddl()
-        if not self.hints or not self.hints.strip():
-            return ddl
-        notes = [f"--   {line.strip()}" for line in self.hints.splitlines() if line.strip()]
-        return "\n".join([ddl, "-- Notes:", *notes])
+        lines = [self.compact_ddl()]
+        if self.hints and self.hints.strip():
+            lines.append("-- Notes:")
+            lines.extend(f"--   {line.strip()}" for line in self.hints.splitlines() if line.strip())
+        if self.values:
+            lines.append("-- Values:")
+            lines.extend(f"--   {line}" for line in self.values_lines())
+        return "\n".join(lines)
+
+    def values_lines(self) -> list[str]:
+        """Render the column values, one line per column, in the order of the columns.
+
+        Returns:
+            Lines like "STATUS: 'Approved', 'Pending'", as SQL literals; [] if no values.
+        """
+        lines = []
+        for column in self.columns:
+            values = self.values.get(column.name)
+            if values:
+                literals = ", ".join(sql_literal(value) for value in values)
+                lines.append(f"{column.name}: {literals}")
+        return lines
 
     def fingerprint(self) -> str:
         """Hash everything that influences the summary, to detect changed tables.
 
+        The values are hashed only when there are some, so the fingerprints of an index
+        built without [index] column_values do not change.
+
         Returns:
-            A SHA-256 hex digest of the DDL and the hints.
+            A SHA-256 hex digest of the DDL, the hints and the column values.
         """
-        payload = json.dumps({"ddl": self.compact_ddl(), "hints": self.hints or ""}, sort_keys=True)
+        content = {"ddl": self.compact_ddl(), "hints": self.hints or ""}
+        if self.values:
+            content["values"] = self.values
+        payload = json.dumps(content, sort_keys=True)
         return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
     def search_text(self, summary: str) -> str:
@@ -247,6 +277,18 @@ def render_schema(contexts: list[TableContext]) -> str:
         The DDL of the tables, separated by blank lines.
     """
     return "\n\n".join(c.ddl for c in contexts)
+
+
+def sql_literal(value: str) -> str:
+    """Write a text value as an Oracle string literal.
+
+    Args:
+        value: The text.
+
+    Returns:
+        The value in single quotes, with inner quotes doubled.
+    """
+    return "'" + value.replace("'", "''") + "'"
 
 
 def _one_line(text: str) -> str:

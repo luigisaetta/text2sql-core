@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-12
+Date last modified: 2026-12-28
 License: MIT
 Description: Build and refresh the schema index (summaries + embeddings), incrementally.
 """
@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -125,6 +126,8 @@ class SchemaIndexer:
         llm: LLMClient,
         embedder: Embedder,
         use_samples: bool = False,
+        max_values: int = 0,
+        values_exclude: str | None = None,
     ):
         """Create the indexer.
 
@@ -134,12 +137,17 @@ class SchemaIndexer:
             llm: Writes the table summaries.
             embedder: Embeds the summaries.
             use_samples: Send a few sample rows to the LLM to improve the summaries.
+            max_values: List the distinct values of the text columns that have at most
+                this many ([index] column_values); 0 lists none.
+            values_exclude: Regex on "TABLE.COLUMN": columns whose values are never read.
         """
         self.reader = reader
         self.store = store
         self.llm = llm
         self.embedder = embedder
         self.use_samples = use_samples
+        self.max_values = max_values
+        self.values_exclude = re.compile(values_exclude, re.IGNORECASE) if values_exclude else None
 
     def run(
         self,
@@ -167,6 +175,8 @@ class SchemaIndexer:
         tables = self.reader.read_schema()
         apply_metadata(tables, hints, relations)
         say(f"      {_describe_schema(tables)} ({format_duration(time.perf_counter() - start)})")
+        if self.max_values:
+            self._read_values(tables, say)
 
         say("[2/4] Comparing with the index ...")
         report = IndexReport()
@@ -198,6 +208,26 @@ class SchemaIndexer:
         say(f"Done in {format_duration(time.perf_counter() - start)}: {report}")
         log.info("Index run completed: %s", report)
         return report
+
+    def _read_values(self, tables: list[TableInfo], say: Progress) -> None:
+        """Read the values of the low-cardinality text columns of every table (in place).
+
+        Done for all the tables, before the comparison with the index: a table whose
+        values changed has a new fingerprint and is indexed again.
+
+        Args:
+            tables: The tables read from the dictionary.
+            say: Receives the progress line.
+        """
+        start = time.perf_counter()
+        for table in tables:
+            table.values = self.reader.read_column_values(
+                table, self.max_values, self.values_exclude
+            )
+        columns = sum(len(table.values) for table in tables)
+        with_values = sum(1 for table in tables if table.values)
+        took = format_duration(time.perf_counter() - start)
+        say(f"      values of {columns} text columns in {with_values} tables ({took})")
 
     def _summary_step_title(self, count: int) -> str:
         """Title of step 3, saying which models work on how many tables.
@@ -262,8 +292,9 @@ class SchemaIndexer:
             rows = self.reader.read_samples(table)
             if rows:
                 samples = "\n".join(" | ".join(str(v) for v in row) for row in rows)
+        values = "\n".join(table.values_lines()) or "not available"
         user = TABLE_SUMMARY_USER.format(
-            ddl=table.compact_ddl(), hints=table.hints or "none", samples=samples
+            ddl=table.compact_ddl(), hints=table.hints or "none", values=values, samples=samples
         )
         messages = [
             {"role": "system", "content": TABLE_SUMMARY_SYSTEM},

@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-18
+Date last modified: 2026-12-28
 License: MIT
 Description: Text2SQL, the entry point of the library: retrieve the schema, generate SQL, index.
 
@@ -111,6 +111,7 @@ class Text2SQL:
         relations: list[ForeignKey] | None = None,
         force: bool = False,
         progress: Progress | None = None,
+        values: bool = False,
     ) -> IndexReport:
         """Index (or refresh) the schema of [index] schema_owner (phase 1).
 
@@ -123,13 +124,16 @@ class Text2SQL:
             relations: Logical relations (see indexer.load_relations).
             force: Re-index every table, even if unchanged.
             progress: Receives a line per step and per table, e.g. print.
+            values: List the values of the low-cardinality text columns, even if
+                [index] column_values is false.
 
         Returns:
             What the run did, with its LLM tokens.
         """
         include_views = views or self.settings.index_views
         owner = self.settings.schema_owner
-        indexer = self.indexer(owner, include, exclude, include_views, samples)
+        use_values = values or self.settings.column_values
+        indexer = self.indexer(owner, include, exclude, include_views, samples, use_values)
         return indexer.run(hints, relations, force=force, progress=progress)
 
     def indexer(
@@ -139,6 +143,7 @@ class Text2SQL:
         exclude: str | None = None,
         include_views: bool = False,
         use_samples: bool = False,
+        use_values: bool = False,
     ) -> SchemaIndexer:
         """Create an indexer for a schema (index() uses it on [index] schema_owner).
 
@@ -148,12 +153,23 @@ class Text2SQL:
             exclude: Regex: tables whose name matches are skipped.
             include_views: Index views too.
             use_samples: Send a few sample rows to the LLM to improve the summaries.
+            use_values: List the values of the low-cardinality text columns, with
+                [index] max_values and values_exclude.
 
         Returns:
             The indexer.
         """
         reader = SchemaReader(self.data_pool, owner, include, exclude, include_views)
-        return SchemaIndexer(reader, self.store, self.llm, self.embedder, use_samples)
+        max_values = self.settings.max_values if use_values else 0
+        return SchemaIndexer(
+            reader,
+            self.store,
+            self.llm,
+            self.embedder,
+            use_samples,
+            max_values,
+            self.settings.values_exclude,
+        )
 
     def close(self) -> None:
         """Close the connection pools."""

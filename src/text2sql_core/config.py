@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-26
+Date last modified: 2026-12-28
 License: MIT
 Description: Configuration: settings from config.toml, connections and secrets from .env.
 
@@ -251,7 +251,14 @@ KNOWN_KEYS = {
     "provider": {"name", "auth", "region", "profile", "base_url"},
     "llm": {"model", "temperature", "max_output_tokens", "timeout_s"},
     "embeddings": {"model", "batch_size"},
-    "index": {"schema_owner", "table_prefix", "views"},
+    "index": {
+        "schema_owner",
+        "table_prefix",
+        "views",
+        "column_values",
+        "max_values",
+        "values_exclude",
+    },
     "retrieval": set(RetrievalConfig.__dataclass_fields__),
     "generation": set(GenerationConfig.__dataclass_fields__),
     "evaluation": set(EvaluationConfig.__dataclass_fields__),
@@ -292,6 +299,12 @@ class Settings:
     table_prefix: str = "T2S_"
     # index the views of schema_owner too (t2sql index --views forces it for one run)
     index_views: bool = False
+    # list the values of the low-cardinality text columns in the index (t2sql index
+    # --values forces it for one run): columns with at most max_values values, except
+    # those matching values_exclude (regex on "TABLE.COLUMN")
+    column_values: bool = False
+    max_values: int = 20
+    values_exclude: str | None = None
     retrieval: RetrievalConfig = field(default_factory=RetrievalConfig)
     generation: GenerationConfig = field(default_factory=GenerationConfig)
     evaluation: EvaluationConfig = field(default_factory=EvaluationConfig)
@@ -369,6 +382,7 @@ def settings_from_dict(data: dict, environment: dict[str, str | None]) -> Settin
     index_views = index_section.get("views", False)
     if not isinstance(index_views, bool):
         raise ValueError("[index] views must be true or false")
+    column_values, max_values, values_exclude = column_values_settings(index_section)
     return Settings(
         data_db=data_db,
         store_db=store_db,
@@ -378,12 +392,43 @@ def settings_from_dict(data: dict, environment: dict[str, str | None]) -> Settin
         embeddings=models.embeddings,
         table_prefix=safe_identifier(table_prefix),
         index_views=index_views,
+        column_values=column_values,
+        max_values=max_values,
+        values_exclude=values_exclude,
         retrieval=RetrievalConfig(**data.get("retrieval", {})),
         generation=GenerationConfig(**data.get("generation", {})),
         evaluation=EvaluationConfig(**data.get("evaluation", {})),
         pool=pool_config(data.get("pool", {})),
         agent=agent_config(data.get("agent", {})),
     )
+
+
+def column_values_settings(section: dict) -> tuple[bool, int, str | None]:
+    """Read and check the column values settings of [index].
+
+    Args:
+        section: The [index] section of config.toml.
+
+    Returns:
+        column_values, max_values and values_exclude (None if empty).
+
+    Raises:
+        ValueError: If column_values is not a boolean, max_values is not a positive
+            integer or values_exclude is not a valid regex.
+    """
+    column_values = section.get("column_values", False)
+    if not isinstance(column_values, bool):
+        raise ValueError("[index] column_values must be true or false")
+    max_values = section.get("max_values", 20)
+    if not isinstance(max_values, int) or isinstance(max_values, bool) or max_values < 1:
+        raise ValueError("[index] max_values must be a positive integer")
+    values_exclude = _text(section.get("values_exclude"))
+    if values_exclude:
+        try:
+            re.compile(values_exclude)
+        except re.error as e:
+            raise ValueError(f"[index] values_exclude is not a valid regex: {e}") from e
+    return column_values, max_values, values_exclude
 
 
 def pool_config(section: dict) -> PoolConfig:

@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-19
+Date last modified: 2026-12-28
 License: MIT
 Description: Tests for incremental indexing, pruning, error isolation, hints and relations.
 """
@@ -16,9 +16,11 @@ class FakeReader:
 
     owner = "SALES"
 
-    def __init__(self, tables):
-        """Use the given tables as the schema."""
+    def __init__(self, tables, values=None):
+        """Use the given tables as the schema, with optional column values."""
         self.tables = tables
+        self.values = values or {}
+        self.value_calls = []
 
     def read_schema(self):
         """Return the tables."""
@@ -31,6 +33,11 @@ class FakeReader:
     def read_samples(self, table):
         """Return a tiny fixed sample."""
         return [("A",), (1,)]
+
+    def read_column_values(self, table, max_values, exclude=None):
+        """Return the values set for the table, recording the call."""
+        self.value_calls.append((table.name, max_values, exclude))
+        return dict(self.values.get(table.name, {}))
 
 
 def test_incremental_indexing(sales_schema):
@@ -85,13 +92,18 @@ def test_samples_sent_only_when_enabled(sales_schema):
     """Sample rows reach the LLM only with use_samples."""
     llm = ScriptedLLM()
     SchemaIndexer(FakeReader(sales_schema[:1]), InMemoryStore(), llm, BagOfWordsEmbedder()).run()
-    assert "not available" in llm.calls[0][1]["content"]
+    assert "not available" in _samples_part(llm.calls[0])
 
     llm = ScriptedLLM()
     SchemaIndexer(
         FakeReader(sales_schema[:1]), InMemoryStore(), llm, BagOfWordsEmbedder(), use_samples=True
     ).run()
-    assert "not available" not in llm.calls[0][1]["content"]
+    assert "not available" not in _samples_part(llm.calls[0])
+
+
+def _samples_part(messages):
+    """Return the sample rows section of the user message of a summary call."""
+    return messages[1]["content"].split("Sample rows")[1]
 
 
 def test_logical_relations_and_hints(sales_schema):
@@ -191,3 +203,28 @@ def test_summary_asks_for_business_terms_and_keeps_them(sales_schema):
     assert "Business terms:" in llm.calls[0][0]["content"]
     summary = store.get_tables("SALES", ["CUSTOMERS"])["CUSTOMERS"].summary
     assert summary.endswith("Business terms: clients, buyers, clienti")
+
+
+def test_column_values_are_read_only_when_enabled(sales_schema):
+    """With max_values the values reach the summary, the stored DDL and the fingerprint."""
+    values = {"CUSTOMERS": {"COUNTRY": ["Italy", "Spain"]}}
+    reader = FakeReader(sales_schema, values)
+    store = InMemoryStore()
+    SchemaIndexer(reader, store, ScriptedLLM(), BagOfWordsEmbedder()).run()
+    assert reader.value_calls == []
+    assert "-- Values:" not in store.rows[("SALES", "CUSTOMERS")]["ddl"]
+
+    llm = ScriptedLLM()
+    indexer = SchemaIndexer(
+        reader, store, llm, BagOfWordsEmbedder(), max_values=20, values_exclude="NAME$"
+    )
+    report = indexer.run()
+    # only the table with values has a new fingerprint
+    assert report.indexed == ["CUSTOMERS"]
+    assert len(reader.value_calls) == 5
+    assert reader.value_calls[0][1] == 20 and reader.value_calls[0][2].pattern == "NAME$"
+    assert "COUNTRY: 'Italy', 'Spain'" in llm.calls[0][1]["content"]
+    assert "--   COUNTRY: 'Italy', 'Spain'" in store.rows[("SALES", "CUSTOMERS")]["ddl"]
+
+    reader.values = {"CUSTOMERS": {"COUNTRY": ["France", "Italy", "Spain"]}}
+    assert indexer.run().indexed == ["CUSTOMERS"]

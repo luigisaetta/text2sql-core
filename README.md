@@ -51,7 +51,7 @@ different uses of the models.
 | Commands | `t2sql init-store`, `t2sql index`, `t2sql load-examples` | `t2sql schema`, `t2sql sql` (or the library API) |
 | LLM used for | one **summary per table** (only new or changed tables) | **rerank** of the candidate tables, **SQL generation** (and its retries) |
 | Embeddings used for | table summaries, few-shot examples | the question |
-| Data schema (read-only user) | reads the data dictionary (and sample rows with `--samples`) | only `EXPLAIN PLAN` to validate the SQL |
+| Data schema (read-only user) | reads the data dictionary (and sample rows with `--samples`, the values of the code columns with `[index] column_values`) | only `EXPLAIN PLAN` to validate the SQL |
 | Index store | written | only read |
 
 **Phase 1** builds the vectorized schema: for each table a compact DDL, an LLM summary and
@@ -280,7 +280,7 @@ The generated SQL comes from an LLM and must be treated as untrusted input.
 - The Select AI comparison in `benchmarks/` executes the SQL written by Select AI, with the same checks as `t2sql eval`.
 - The SQL agent in `agent/` executes the queries it generates (only those, by id): same read-only user, row limit and timeout. Its server listens on 127.0.0.1 only, behind a bearer key.
 - The MCP server in `mcp_server/` publishes the same tools: `execute_sql` runs only the queries validated by `generate_sql`, by id, never SQL sent by the client. It speaks stdio only (no port).
-- Summaries and DDL are sent to the configured LLM; sample rows only with `--samples`. Check that this matches your data policies.
+- Summaries and DDL are sent to the configured LLM; sample rows only with `--samples`. With `[index] column_values` (off by default) the distinct values of the low-cardinality text columns are stored in the index and sent to the LLM with the DDL: exclude the sensitive columns with `values_exclude`. Check that this matches your data policies.
 
 ## Documentation
 
@@ -313,7 +313,7 @@ the changes are in the [CHANGELOG](CHANGELOG.md).
 |---|---|
 | **Tested end to end** | Autonomous Database 26ai, the Oracle SH sample schema (9 tables) and TPC-DS (24 tables, also with business names), OCI Generative AI (Frankfurt) with `user_principal` authentication and `openai.text-embedding-3-large`: indexing, retrieval, generation, SQL test battery, SQL agent and web UI |
 | **Accuracy measured** | SH: 30 cases (20 base, 10 hard), four LLMs, without hints: from 25.5 to 27.5 correct out of 30 on average ([results](docs/eval-summary-2026-12-12.md)). TPC-DS with business names: 100 cases from easy to expert, `openai.gpt-6.2-sol` with `k_search = 8` and `candidates = 8`: 98 correct out of 100 in English, 97 in Italian ([the batteries](docs/sql-test-battery.md#the-tpc-ds-cases)) |
-| **Unit tests** | 494 tests, no database or LLM needed: configuration, preflight, indexing, retrieval, guardrails, generation loop, result comparison, tokens, error messages, agent tools, eval advisor, console, telemetry, MCP server, Select AI comparison, TPC-DS business names, synthetic HR tables |
+| **Unit tests** | 508 tests, no database or LLM needed: configuration, preflight, indexing, column values, retrieval, guardrails, generation loop, result comparison, tokens, error messages, agent tools, eval advisor, console, telemetry, MCP server, Select AI comparison, TPC-DS business names, synthetic HR tables |
 | **Experimental** (implemented and unit tested, not yet tested on a real system) | the `openai` provider and its `base_url`; the OCI `api_key`, `resource_principal` and `instance_principal` authentication; the Oracle Text keyword search |
 | **Not yet measured** | a large schema (hundreds of tables), where the table search matters most |
 

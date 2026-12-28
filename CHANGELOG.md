@@ -8,6 +8,13 @@ All notable changes to text2sql-core are listed here. The project follows
 
 ### Library
 
+- **Values of the code columns** (`[index] column_values`, off by default, or
+  `t2sql index --values`): the distinct values of the low-cardinality text columns (at most
+  `max_values`, default 20, repeated at least twice on average; never key columns, never
+  those matching `values_exclude`) are
+  read at indexing time, given to the summary and stored under the DDL, so the SQL is
+  written with the values as stored. `Column.num_distinct`, `TableInfo.values`,
+  `SchemaReader.read_column_values`.
 - `OracleSchemaStore.index_status(owner)`: the tables and few-shot examples in the store for
   a schema, and when the index was last updated.
 

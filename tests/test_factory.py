@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-18
+Date last modified: 2026-12-28
 License: MIT
 Description: Tests of Text2SQL: build() wiring, from_config, delegation, closing (no DB).
 """
@@ -183,6 +183,28 @@ def test_index_reads_views_from_config_or_flag(monkeypatch):
     t2sql.index(views=True)
 
     assert [call[0][4] for call in reader.calls] == [True, True]
+
+
+def test_index_lists_column_values_from_config_or_flag(monkeypatch):
+    """[index] column_values or values=True pass max_values to the indexer; else 0."""
+    monkeypatch.setattr(factory, "create_pool", FakePool)
+    monkeypatch.setattr(factory, "SchemaReader", Recorder("reader"))
+    created = []
+
+    def make_indexer(*args):
+        """Record the arguments of the indexer."""
+        indexer = Recorder()
+        indexer.run = Recorder("report")
+        created.append(args)
+        return indexer
+
+    monkeypatch.setattr(factory, "SchemaIndexer", make_indexer)
+    factory.build(_settings()).index()
+    factory.build(_settings()).index(values=True)
+    configured = replace(_settings(), column_values=True, max_values=8, values_exclude="NAME$")
+    factory.build(configured).index()
+
+    assert [args[5:] for args in created] == [(0, None), (20, None), (8, "NAME$")]
 
 
 def test_make_embedder_picks_the_implementation(monkeypatch):

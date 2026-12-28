@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-18
+Date last modified: 2026-12-28
 License: MIT
 Description: Read schema metadata from the Oracle data dictionary.
 
@@ -46,7 +46,7 @@ SELECT s.synonym_name, s.table_owner, s.table_name, o.object_type
 
 _COLUMNS_SQL = """
 SELECT c.table_name, c.column_name, c.data_type, c.data_length, c.char_length,
-       c.char_used, c.data_precision, c.data_scale, c.nullable, cc.comments
+       c.char_used, c.data_precision, c.data_scale, c.nullable, cc.comments, c.num_distinct
   FROM all_tab_columns c
   LEFT JOIN all_col_comments cc
     ON cc.owner = c.owner AND cc.table_name = c.table_name AND cc.column_name = c.column_name
@@ -82,6 +82,16 @@ SELECT c.constraint_name, c.table_name, cc.column_name, r.owner, r.table_name, r
 
 # columns never read as sample values
 _LOB_TYPES = {"CLOB", "NCLOB", "BLOB", "BFILE", "LONG", "LONG RAW", "XMLTYPE", "VECTOR"}
+
+# text columns whose distinct values can be listed ([index] column_values)
+_TEXT_TYPES = {"VARCHAR2", "NVARCHAR2", "CHAR", "NCHAR"}
+# a column with a longer value is not a code column: its values are not listed
+MAX_VALUE_CHARS = 40
+# maximum time of the query that reads the values of one column, in seconds
+VALUES_TIMEOUT_S = 30
+# a listed column repeats its values: rows per value, on average. A column whose values
+# are almost all different (names, addresses of a small table) is not a code column
+MIN_ROWS_PER_VALUE = 2
 
 
 def format_type(
@@ -234,6 +244,70 @@ class SchemaReader:
             result.append(tuple(_truncate(value, max_chars) for value in row))
         return result
 
+    def read_column_values(
+        self, table: TableInfo, max_values: int, exclude: re.Pattern | None = None
+    ) -> dict[str, list[str]]:
+        """Read the distinct values of the low-cardinality text columns of a table.
+
+        Only text columns that are not part of a key are read, and only if the statistics
+        do not already say they have more than max_values values. A column with more
+        values, a value longer than MAX_VALUE_CHARS, values that do not repeat
+        (MIN_ROWS_PER_VALUE) or a failed query is left out.
+
+        Args:
+            table: The table to read.
+            max_values: Most values of a listed column.
+            exclude: Regex on "TABLE.COLUMN": the matching columns are not read.
+
+        Returns:
+            Column name -> its values, sorted; only the columns that qualify.
+        """
+        values = {}
+        for column in value_candidates(table, max_values, exclude):
+            column_values = self._read_distinct(table, column, max_values)
+            if column_values:
+                values[column.name] = column_values
+        return values
+
+    def _read_distinct(self, table: TableInfo, column: Column, max_values: int) -> list[str] | None:
+        """Read the distinct values of one column, if they are few, short and repeated.
+
+        Args:
+            table: The table.
+            column: The column.
+            max_values: Most values accepted.
+
+        Returns:
+            The values, sorted, or None if there are none, too many, too long ones or
+            values that do not repeat, or the query fails.
+        """
+        name = _quote(column.name)
+        sql = (
+            f"SELECT {name}, COUNT(*) FROM {_quote(self.owner)}.{_quote(table.name)} "
+            f"WHERE {name} IS NOT NULL GROUP BY {name} FETCH FIRST :n ROWS ONLY"
+        )
+        try:
+            with self.pool.acquire() as conn:
+                conn.call_timeout = VALUES_TIMEOUT_S * 1000
+                with conn.cursor() as cur:
+                    # one more than accepted, to know that there are too many
+                    cur.execute(sql, n=max_values + 1)
+                    rows = cur.fetchall()
+        except oracledb.DatabaseError as e:
+            log.warning("Cannot read the values of %s.%s: %s", table.name, column.name, e)
+            return None
+        if not rows or len(rows) > max_values:
+            return None
+        if sum(count for _, count in rows) < MIN_ROWS_PER_VALUE * len(rows):
+            return None
+        values = [str(value) for value, _ in rows]
+        if column.data_type.startswith(("CHAR", "NCHAR")):
+            # CHAR values are padded with blanks, which Oracle ignores in comparisons
+            values = [value.rstrip() for value in values]
+        if any(len(value) > MAX_VALUE_CHARS for value in values):
+            return None
+        return sorted(values)
+
     # ---------------------------------------------------------------- helpers
     def _is_selected(self, name: str) -> bool:
         """Apply the include/exclude filters.
@@ -308,14 +382,9 @@ class SchemaReader:
         for owner in _source_owners(objects):
             cur.execute(_COLUMNS_SQL, owner=owner)
             for row in cur:
-                table, column, dtype, dlen, clen, cused, precision, scale, nullable, comment = row
-                name = names.get((owner, table))
+                name = names.get((owner, row[0]))
                 if name is not None:
-                    columns[name].append(
-                        _column(
-                            column, dtype, dlen, clen, cused, precision, scale, nullable, comment
-                        )
-                    )
+                    columns[name].append(_column(*row[1:]))
         return columns
 
     def _read_table_comments(
@@ -443,6 +512,7 @@ def _column(
     scale: int | None,
     nullable: str,
     comment: str | None,
+    num_distinct: int | None,
 ) -> Column:
     """Build a column from a row of ALL_TAB_COLUMNS.
 
@@ -456,6 +526,7 @@ def _column(
         scale: DATA_SCALE.
         nullable: "Y" or "N".
         comment: Column comment.
+        num_distinct: NUM_DISTINCT of the statistics, None without statistics.
 
     Returns:
         The column.
@@ -465,7 +536,41 @@ def _column(
         data_type=format_type(data_type, data_length, char_length, char_used, precision, scale),
         nullable=nullable == "Y",
         comment=comment,
+        num_distinct=num_distinct,
     )
+
+
+def value_candidates(
+    table: TableInfo, max_values: int, exclude: re.Pattern | None = None
+) -> list[Column]:
+    """Choose the columns of a table whose distinct values may be listed.
+
+    Text columns only, not in the primary key nor in a foreign key (their values are
+    keys, not codes with a meaning), not excluded, and with at most max_values values
+    according to the statistics (a column without statistics is a candidate: the query
+    that reads its values checks the number).
+
+    Args:
+        table: The table.
+        max_values: Most values of a listed column.
+        exclude: Regex on "TABLE.COLUMN": the matching columns are skipped.
+
+    Returns:
+        The candidate columns, in table order.
+    """
+    key_columns = set(table.primary_key)
+    for foreign_key in table.foreign_keys:
+        key_columns.update(foreign_key.from_columns)
+    candidates = []
+    for column in table.columns:
+        if column.data_type.split("(")[0] not in _TEXT_TYPES or column.name in key_columns:
+            continue
+        if exclude and exclude.search(f"{table.name}.{column.name}"):
+            continue
+        if column.num_distinct is not None and column.num_distinct > max_values:
+            continue
+        candidates.append(column)
+    return candidates
 
 
 def _quote(identifier: str) -> str:

@@ -36,6 +36,10 @@ question, found in their SQL with sqlglot (already a dependency).
 
 ## 2. Values of low-cardinality columns
 
+**Done:** `[index] column_values` (off by default), see
+[Values of the code columns](advanced-configuration.md#values-of-the-code-columns). The
+notes below are the original idea.
+
 Pinterest puts the possible values of frequently filtered columns in the prompt, which
 removed a class of filter errors (`'WEB'` instead of `'web'`). It is the most common error
 seen on SH, solved today by hand with the hints.

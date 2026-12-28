@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-26
+Date last modified: 2026-12-28
 License: MIT
 Description: The read-only settings page of the agent: the configuration in use and the index.
 
@@ -121,6 +121,9 @@ def index_section(settings: Settings) -> dict:
             item("schema_owner", settings.schema_owner, REINDEX),
             item("table_prefix", settings.table_prefix, INIT_STORE),
             item("views", settings.index_views, REINDEX),
+            item("column_values", settings.column_values, REINDEX),
+            item("max_values", settings.max_values, REINDEX),
+            item("values_exclude", settings.values_exclude or "", REINDEX),
             item("data DB user", settings.data_db.user),
             item("store DB user", store_user),
         ],
