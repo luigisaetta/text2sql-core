@@ -13,6 +13,7 @@ before the next step.
 |---|---|---|---|---:|---:|
 | [1](#step-1-first-run) | 2026-12-28 | First run, HR tables just indexed | Italian | 21/30 | 70% |
 | [2](#step-2-the-battery-fixed) | 2026-12-28 | The 4 battery cases fixed ([action](#action-after-step-1-the-4-battery-cases-fixed)) | Italian | 26/30 | 86.7% |
+| [3](#step-3-values-of-the-code-columns) | 2026-12-28 | Values of the code columns in the index ([action](#action-after-step-2-the-values-of-the-code-columns)) | Italian | 30/30 | 100% |
 
 ---
 
@@ -199,3 +200,141 @@ Give the model the values of the code columns, choosing among the options of ste
 
 `--samples` is the cheapest to try first: if it fixes the 4 cases, the summaries are
 enough; if not, the gap measures how much a value list would add.
+
+### Action after step 2: the values of the code columns
+
+Of the three options, the third was chosen: a library feature, general for any schema,
+rather than a `--samples` reindex (3 rows may not show every value) or values written by
+hand in the hints. The change is described in [step 3](#step-3-values-of-the-code-columns).
+
+---
+
+## Step 3: values of the code columns
+
+**Status: done, 30/30 (100%).** Report:
+`eval-reports/20261228-165305-openai.gpt-6.2-sol-sql_cases_tpcds_hr_ita.json`.
+
+### What changed
+
+A new option of the index, `[index] column_values` (off by default; `t2sql index --values`
+for one run), described in
+[Values of the code columns](advanced-configuration.md#values-of-the-code-columns):
+
+| Part | Change |
+|---|---|
+| Reading (`introspection.py`) | `NUM_DISTINCT` is read with the columns; `SchemaReader.read_column_values` reads, for each candidate column, `SELECT col, COUNT(*) ... GROUP BY col FETCH FIRST 21 ROWS ONLY`, with the read-only data user and a timeout of 30 s |
+| Which columns | text columns, not in the primary key nor in a foreign key, not matching `values_exclude`, at most `max_values` (20) values, none longer than 40 characters, and values that repeat (at least 2 rows per value on average) |
+| Index (`indexer.py`, `models.py`) | the values are read at step 1 of `t2sql index`, for every table; they are given to the LLM that writes the summary and stored under the DDL, in a `-- Values:` block; they are part of the fingerprint only when there are some |
+| SQL prompt | no change to the prompt: the stored DDL, with its `-- Values:` block, is what the generation already receives |
+| Configuration | `column_values`, `max_values`, `values_exclude` in `[index]`; shown on the Settings page of the console |
+| Rules | AGENTS.md: an exception, opt-in, to the rule on data in the index and in the prompts |
+
+With the option on, only the tables with values get a new fingerprint and are indexed
+again; the others are left as they are. The first test, before the rule on repeated
+values, listed 129 columns: every column of the small tables, the names of the managers of
+the 12 shops and their addresses among them. The rule leaves them out (105 columns).
+
+### Read-only check on the database
+
+The reading was run on the 38 tables, without writing the index: 105 columns listed in
+13 s. The 4 columns of the cases failed in step 2 are there, with the values as stored:
+
+```text
+ABSENCES.STATUS: 'Approved', 'Cancelled', 'Rejected'
+SALARY_CHANGES.CHANGE_REASON: 'Annual review', 'Hire', 'Market adjustment', 'Promotion'
+OPEN_POSITIONS.STATUS: 'Cancelled', 'Filled', 'Open'
+COURSE_ENROLLMENTS.OUTCOME: 'Failed', 'In progress', 'Passed', 'Withdrawn'
+```
+
+In the prompt they appear under the DDL of their table:
+
+```text
+CREATE TABLE ABSENCES (
+  ...
+);
+-- Values:
+--   STATUS: 'Approved', 'Cancelled', 'Rejected'
+```
+
+### How to run it
+
+Same model, settings, hints and battery as step 2; only `column_values = true` in
+`[index]`. The index is rebuilt with the same hints file (without it every table would
+change fingerprint and lose its hints); `--force` is not needed:
+
+```bash
+uv run t2sql index --hints examples/hints_tpcds_biz.json
+uv run t2sql eval examples/sql_cases_tpcds_hr_ita.json --report
+```
+
+### Expected
+
+- The 4 value cases pass: `easy_approved_absence_days_by_type_2001`,
+  `medium_promotion_salary_by_year`, `medium_days_to_fill_by_year`,
+  `hard_course_pass_rate_by_category_2002`.
+- `expert_raise_by_previous_rating_2002` passes because the model knows the value, not by
+  the normalization of step 2.
+- To check: that no other case changes, and how many input tokens the values add to the
+  prompts (step 2: 104,145 input tokens).
+
+### Result
+
+**30/30 (100%)**, against 26/30 in step 2. The settings are the same as in step 2 (the
+two reports have the same settings); only the index changed.
+
+| | Step 2 | Step 3 |
+|---|---:|---:|
+| Passed | 26/30 | **30/30** |
+| `easy_*` / `medium_*` / `hard_*` / `expert_*` | 9/10, 8/10, 7/8, 2/2 | 10/10, 10/10, 8/8, 2/2 |
+| Needed tables in the prompt | 55/55 | 55/55 |
+| Needed tables not found by the search (added by the foreign keys) | 6 | 6 |
+| Queries valid at the first attempt | 30/30 | 30/30 |
+| LLM calls | 60 | 60 |
+| Input tokens | 104,145 | 108,385 (+4.1%) |
+| Output tokens (reasoning) | 5,032 (377) | 5,276 (575) |
+| Time | 207 s | 157 s |
+
+**The 4 failed cases pass, with the values as stored:**
+
+| Case | Step 2 | Step 3 |
+|---|---|---|
+| `easy_approved_absence_days_by_type_2001` | `'APPROVED'` | `'Approved'` |
+| `medium_promotion_salary_by_year` | `'PROMOTION'` | `'Promotion'` |
+| `medium_days_to_fill_by_year` | `'FILLED'` | `'Filled'` |
+| `hard_course_pass_rate_by_category_2002` | `'PASSED'`, `'IN_PROGRESS'` | `'Passed'`, `'In progress'` |
+
+**`expert_raise_by_previous_rating_2002` passes for the right reason:** the query compares
+`CHANGE_REASON = 'Annual review'`, the value as stored, instead of the normalization
+`REPLACE(UPPER(TRIM(...)), ' ', '_') = 'ANNUAL_REVIEW'` that made it pass by chance in
+step 2.
+
+**No case that passed in step 2 fails now**, and the retrieval is the same.
+
+**Cost of the values:** 4,240 input tokens more over 30 questions, about 140 per question
+(+4.1%): the `-- Values:` blocks of the tables in the prompt. The difference per case goes
+from -400 to +400 tokens, because the tables indexed again have new summaries, which can
+change the few-shot examples or the tables of the prompt. The time is lower, but the time
+of a run depends mostly on the latency of the model: it is not an effect of the change.
+
+### Conclusions of step 3
+
+- **On the HR tables text2sql-core with this model answers all 30 cases.** The 3 steps
+  removed two causes of failure, one at a time:
+  - step 1 → 2: 4 cases of the battery with more than one right answer (a fix of the
+    battery, not of the library);
+  - step 2 → 3: the values of the code columns, which nothing in the index gave to the
+    model (a fix of the library, `[index] column_values`).
+- The values cost little (about 140 tokens per question) and remove a whole class of
+  errors: a valid query with a wrong literal, which gives a wrong result without any
+  error.
+- **Limits of the result.** It is one run: the model varies from run to run (step 2 had a
+  case passed by chance), so a repeat run tells how stable 30/30 is. The battery was
+  written knowing the data, and the schema is synthetic and clean. The values help only
+  where a question names a code value: other failures of a real schema (ambiguous
+  questions, missing tables) are not touched.
+
+### Next step (proposed)
+
+- Run the battery again, with the same index, to measure the variance.
+- Turn on `column_values` for the other batteries (TPC-DS, SH), to check that it breaks
+  nothing that passed and to count the cases it fixes.
