@@ -48,6 +48,15 @@ All notable changes to text2sql-core are listed here. The project follows
 
 ### Benchmarks
 
+- `benchmarks/tpcds_hr`: 14 synthetic HR tables added to the TPC-DS schema with business
+  names (org units, roles, staff, assignments, salaries, payroll, absences, reviews,
+  training, positions, applications; 1998-2002, about 197,000 rows), generated with a fixed
+  seed by a month by month simulation and linked to the shops, depots, contact centers and
+  calendar of TPC-DS. `load_hr.py` creates, loads and validates them, or drops them.
+- `sql_cases_tpcds_hr.json` and `sql_cases_tpcds_hr_ita.json`: 30 cases on the HR tables
+  (easy, medium, hard and expert, some across HR and sales); `hints_tpcds_biz.json` has the
+  hints of four HR tables.
+
 - `benchmarks/tpcds_business_names`: the scripts that rename the TPC-DS tables and columns
   to business names (and back), the mapping in use (24 tables, 425 columns) and the script
   that writes the `*_tpcds_biz*` batteries and hints. Until now they were kept only locally.

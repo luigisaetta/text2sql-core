@@ -13,5 +13,30 @@
   },
   "SHOPS": {
     "description": "Slowly changing dimension: a store can have several rows (versions) with the same SHOP_CODE and different VALID_FROM / VALID_TO; the current version has VALID_TO NULL. There are 12 rows for 6 stores: count stores with COUNT(DISTINCT SHOP_CODE), not COUNT(*)."
+  },
+  "STAFF_ASSIGNMENTS": {
+    "description": "History of the job of each staff member: one row per period in an org unit, a role and a work site, valid from VALID_FROM to VALID_TO (both included). The current assignment has VALID_TO NULL; the assignment on a date D has VALID_FROM <= D AND (VALID_TO IS NULL OR VALID_TO >= D). The work site is one of SHOP_KEY, DEPOT_KEY or CONTACT_CENTER_KEY (at most one is set; none for the head office units). Count the staff of a shop, depot or contact center from this table, not from SHOPS.NUMBER_EMPLOYEES or CONTACT_CENTERS.EMPLOYEES, which are planned figures of the sites.",
+    "sample_questions": [
+      "How many people work in each shop today?",
+      "Who worked in the depots at the end of 2001?",
+      "How many staff were promoted in 2000?"
+    ]
+  },
+  "MONTHLY_PAYROLL": {
+    "description": "One payroll row per staff member and month worked, paid on the last day of the month: PAY_DATE_KEY references CALENDAR.DATE_KEY, so join CALENDAR to filter or group by year or month. GROSS_PAY = BASE_PAY + OVERTIME_PAY + BONUS_PAY; NET_PAY = GROSS_PAY - TAX_WITHHELD - BENEFITS_DEDUCTION. The yearly bonus is paid in March.",
+    "sample_questions": [
+      "What was the total gross pay in 2001?",
+      "How much overtime was paid in December 2002?"
+    ]
+  },
+  "ORG_UNITS": {
+    "description": "The organization tree: PARENT_UNIT_KEY references the parent unit (NULL for the head office). UNIT_LEVEL is 1 head office, 2 division, 3 department, 4 site team (a team of a shop, a depot or a contact center). FUNCTION_AREA is the name of the division of the unit. To count the staff of a unit with the units below it, walk the tree with CONNECT BY or a recursive WITH.",
+    "sample_questions": [
+      "How many staff are in each division?",
+      "Which departments are under Retail Operations?"
+    ]
+  },
+  "STAFF_MEMBERS": {
+    "description": "One row per person ever employed. A person is still employed when TERMINATION_DATE is NULL; TERMINATION_DATE is the last day of work. LINE_MANAGER_KEY references STAFF_MEMBERS.STAFF_KEY: the manager of the person now, or on the last day for the people who left. The job, the unit and the site are in STAFF_ASSIGNMENTS, the salary history in SALARY_CHANGES."
   }
 }

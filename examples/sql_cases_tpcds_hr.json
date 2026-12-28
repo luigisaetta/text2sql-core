@@ -1,0 +1,167 @@
+{
+  "schema_owner": "TPCDS",
+  "description": "SQL test battery for the synthetic HR tables added to the TPC-DS schema with business names (benchmarks/tpcds_hr): 30 cases, the same ids and SQL in sql_cases_tpcds_hr.json (English) and sql_cases_tpcds_hr_ita.json (Italian). 10 easy (easy_*: one table, or two with a filter), 10 medium (medium_*: a join with CALENDAR through a *_DATE_KEY, the current assignments, group by month or year), 10 hard and expert (hard_*, expert_*: a self join for the line managers, the org unit hierarchy (CONNECT BY), the assignment valid on a date, store sales per staff member of a shop, the raise from the previous salary (LAG), rates defined in the question). The HR data covers 1998-2002 and is generated with a fixed seed: load it with load_hr.py before running. Each expected query selects only the columns the question asks for: the generated query may add more. Questions in English.",
+  "cases": [
+    {
+      "id": "easy_staff_still_employed",
+      "question": "How many staff members are still employed, that is have no termination date?",
+      "sql": "SELECT COUNT(*) FROM TPCDS.STAFF_MEMBERS WHERE TERMINATION_DATE IS NULL"
+    },
+    {
+      "id": "easy_leavers_by_termination_reason",
+      "question": "How many staff members left for each termination reason? Most first.",
+      "sql": "SELECT TERMINATION_REASON, COUNT(*) AS staff FROM TPCDS.STAFF_MEMBERS WHERE TERMINATION_DATE IS NOT NULL GROUP BY TERMINATION_REASON ORDER BY staff DESC",
+      "ordered": true
+    },
+    {
+      "id": "easy_job_roles_per_family",
+      "question": "How many job roles are there in each job family?",
+      "sql": "SELECT JOB_FAMILY, COUNT(*) FROM TPCDS.JOB_ROLES GROUP BY JOB_FAMILY"
+    },
+    {
+      "id": "easy_mandatory_courses",
+      "question": "Which training courses are mandatory? Give the course titles.",
+      "sql": "SELECT COURSE_TITLE FROM TPCDS.TRAINING_COURSES WHERE IS_MANDATORY = 'Y'"
+    },
+    {
+      "id": "easy_hires_per_year",
+      "question": "How many staff members were hired in each year from 1998 to 2002? Order by year.",
+      "sql": "SELECT EXTRACT(YEAR FROM HIRE_DATE) AS hire_year, COUNT(*) FROM TPCDS.STAFF_MEMBERS WHERE HIRE_DATE >= DATE '1998-01-01' AND HIRE_DATE < DATE '2003-01-01' GROUP BY EXTRACT(YEAR FROM HIRE_DATE) ORDER BY hire_year",
+      "ordered": true
+    },
+    {
+      "id": "easy_approved_absence_days_by_type_2001",
+      "question": "What is the total number of working days of the approved absences that started in 2001, by absence type name?",
+      "sql": "SELECT t.TYPE_NAME, SUM(a.WORKING_DAYS) FROM TPCDS.ABSENCES a JOIN TPCDS.ABSENCE_TYPES t ON t.ABSENCE_TYPE_KEY = a.ABSENCE_TYPE_KEY WHERE a.STATUS = 'Approved' AND a.START_DATE >= DATE '2001-01-01' AND a.START_DATE < DATE '2002-01-01' GROUP BY t.TYPE_NAME"
+    },
+    {
+      "id": "easy_average_rating_2001",
+      "question": "What was the average performance rating of the reviews of 2001?",
+      "sql": "SELECT AVG(RATING) FROM TPCDS.PERFORMANCE_REVIEWS WHERE REVIEW_YEAR = 2001"
+    },
+    {
+      "id": "easy_positions_by_status",
+      "question": "How many job positions (vacancies) are there in each status?",
+      "sql": "SELECT STATUS, COUNT(*) FROM TPCDS.OPEN_POSITIONS GROUP BY STATUS"
+    },
+    {
+      "id": "easy_applications_by_channel",
+      "question": "How many candidate applications came from each source channel?",
+      "sql": "SELECT SOURCE_CHANNEL, COUNT(*) FROM TPCDS.CANDIDATE_APPLICATIONS GROUP BY SOURCE_CHANNEL"
+    },
+    {
+      "id": "easy_pay_grades",
+      "question": "List the pay grades with their minimum and maximum annual salary, ordered by grade code.",
+      "sql": "SELECT GRADE_CODE, MIN_ANNUAL_SALARY, MAX_ANNUAL_SALARY FROM TPCDS.PAY_GRADES ORDER BY GRADE_CODE",
+      "ordered": true
+    },
+    {
+      "id": "medium_gross_payroll_2001",
+      "question": "What was the total gross pay of the payroll of 2001?",
+      "sql": "SELECT SUM(p.GROSS_PAY) FROM TPCDS.MONTHLY_PAYROLL p JOIN TPCDS.CALENDAR c ON c.DATE_KEY = p.PAY_DATE_KEY WHERE c.YEAR = 2001"
+    },
+    {
+      "id": "medium_bonus_paid_by_year",
+      "question": "How much bonus was paid in the payroll of each year from 1998 to 2002, including the years with no bonus? Order by year.",
+      "sql": "SELECT c.YEAR, SUM(p.BONUS_PAY) FROM TPCDS.MONTHLY_PAYROLL p JOIN TPCDS.CALENDAR c ON c.DATE_KEY = p.PAY_DATE_KEY WHERE c.YEAR BETWEEN 1998 AND 2002 GROUP BY c.YEAR ORDER BY c.YEAR",
+      "ordered": true
+    },
+    {
+      "id": "medium_current_staff_by_function_area",
+      "question": "How many staff members currently hold an assignment (no end date) in each function area of the org units?",
+      "sql": "SELECT u.FUNCTION_AREA, COUNT(*) FROM TPCDS.STAFF_ASSIGNMENTS a JOIN TPCDS.ORG_UNITS u ON u.UNIT_KEY = a.UNIT_KEY WHERE a.VALID_TO IS NULL GROUP BY u.FUNCTION_AREA"
+    },
+    {
+      "id": "medium_current_staff_per_shop",
+      "question": "How many staff members currently work in each shop, by their current assignment? Give the shop name.",
+      "sql": "SELECT s.SHOP_NAME, COUNT(*) FROM TPCDS.STAFF_ASSIGNMENTS a JOIN TPCDS.SHOPS s ON s.SHOP_KEY = a.SHOP_KEY WHERE a.VALID_TO IS NULL GROUP BY s.SHOP_NAME"
+    },
+    {
+      "id": "medium_sickness_days_by_month_2000",
+      "question": "How many working days of sickness absences (all the sickness types) started in each month of 2000? Order by month.",
+      "sql": "SELECT EXTRACT(MONTH FROM a.START_DATE) AS month, SUM(a.WORKING_DAYS) FROM TPCDS.ABSENCES a JOIN TPCDS.ABSENCE_TYPES t ON t.ABSENCE_TYPE_KEY = a.ABSENCE_TYPE_KEY WHERE t.IS_SICKNESS = 'Y' AND a.START_DATE >= DATE '2000-01-01' AND a.START_DATE < DATE '2001-01-01' GROUP BY EXTRACT(MONTH FROM a.START_DATE) ORDER BY month",
+      "ordered": true
+    },
+    {
+      "id": "medium_training_cost_2002",
+      "question": "What was the total training cost of the course enrollments that started in 2002, using the cost per participant of each course?",
+      "sql": "SELECT SUM(t.COST_PER_PARTICIPANT) FROM TPCDS.COURSE_ENROLLMENTS e JOIN TPCDS.TRAINING_COURSES t ON t.COURSE_KEY = e.COURSE_KEY JOIN TPCDS.CALENDAR c ON c.DATE_KEY = e.START_DATE_KEY WHERE c.YEAR = 2002"
+    },
+    {
+      "id": "medium_promotion_salary_by_year",
+      "question": "What was the average annual base salary set by the promotions in each year, by the year of the effective date? Order by year.",
+      "sql": "SELECT EXTRACT(YEAR FROM EFFECTIVE_DATE) AS effective_year, AVG(ANNUAL_BASE_SALARY) FROM TPCDS.SALARY_CHANGES WHERE CHANGE_REASON = 'Promotion' GROUP BY EXTRACT(YEAR FROM EFFECTIVE_DATE) ORDER BY effective_year",
+      "ordered": true
+    },
+    {
+      "id": "medium_reviews_by_rating_2002",
+      "question": "How many performance reviews of 2002 were there for each rating? Order by rating.",
+      "sql": "SELECT RATING, COUNT(*) FROM TPCDS.PERFORMANCE_REVIEWS WHERE REVIEW_YEAR = 2002 GROUP BY RATING ORDER BY RATING",
+      "ordered": true
+    },
+    {
+      "id": "medium_active_staff_by_contract_and_pattern",
+      "question": "How many staff members still employed are there by contract type and work pattern?",
+      "sql": "SELECT CONTRACT_TYPE, WORK_PATTERN, COUNT(*) FROM TPCDS.STAFF_MEMBERS WHERE TERMINATION_DATE IS NULL GROUP BY CONTRACT_TYPE, WORK_PATTERN"
+    },
+    {
+      "id": "medium_days_to_fill_by_year",
+      "question": "For the filled positions, what was the average number of days between the opening and the closing date, by year of opening? Order by year.",
+      "sql": "SELECT EXTRACT(YEAR FROM OPENED_DATE) AS opened_year, AVG(CLOSED_DATE - OPENED_DATE) FROM TPCDS.OPEN_POSITIONS WHERE STATUS = 'Filled' GROUP BY EXTRACT(YEAR FROM OPENED_DATE) ORDER BY opened_year",
+      "ordered": true
+    },
+    {
+      "id": "hard_managers_most_direct_reports",
+      "question": "Which 5 line managers have the most direct reports among the staff still employed? Give first name, last name and number of reports, most first.",
+      "sql": "SELECT m.FIRST_NAME, m.LAST_NAME, COUNT(*) AS reports FROM TPCDS.STAFF_MEMBERS s JOIN TPCDS.STAFF_MEMBERS m ON m.STAFF_KEY = s.LINE_MANAGER_KEY WHERE s.TERMINATION_DATE IS NULL GROUP BY m.STAFF_KEY, m.FIRST_NAME, m.LAST_NAME ORDER BY reports DESC FETCH FIRST 5 ROWS ONLY",
+      "ordered": true
+    },
+    {
+      "id": "hard_current_staff_by_department_with_teams",
+      "question": "How many staff members currently hold an assignment (no end date) in each department (org unit of level 3), counting also the units below the department? Give the department name.",
+      "sql": "SELECT d.department, COUNT(*) FROM TPCDS.STAFF_ASSIGNMENTS a JOIN (SELECT CONNECT_BY_ROOT UNIT_NAME AS department, UNIT_KEY FROM TPCDS.ORG_UNITS START WITH UNIT_LEVEL = 3 CONNECT BY PRIOR UNIT_KEY = PARENT_UNIT_KEY) d ON d.UNIT_KEY = a.UNIT_KEY WHERE a.VALID_TO IS NULL GROUP BY d.department"
+    },
+    {
+      "id": "hard_shop_sales_per_staff_2001",
+      "question": "For each shop, what was the net paid of the store sales of 2001 divided by the number of staff members assigned to that shop on 31 December 2001? Give the shop name and the ratio.",
+      "sql": "WITH sales AS (SELECT s.SHOP_KEY, SUM(s.NET_PAID) AS net_paid FROM TPCDS.SHOP_RECEIPT_LINES s JOIN TPCDS.CALENDAR c ON c.DATE_KEY = s.SOLD_DATE_KEY WHERE c.YEAR = 2001 GROUP BY s.SHOP_KEY), staff AS (SELECT SHOP_KEY, COUNT(*) AS staff FROM TPCDS.STAFF_ASSIGNMENTS WHERE SHOP_KEY IS NOT NULL AND VALID_FROM <= DATE '2001-12-31' AND (VALID_TO IS NULL OR VALID_TO >= DATE '2001-12-31') GROUP BY SHOP_KEY) SELECT sh.SHOP_NAME, sales.net_paid / staff.staff FROM sales JOIN staff ON staff.SHOP_KEY = sales.SHOP_KEY JOIN TPCDS.SHOPS sh ON sh.SHOP_KEY = sales.SHOP_KEY"
+    },
+    {
+      "id": "expert_raise_by_previous_rating_2002",
+      "question": "In the annual salary reviews of 2002, what was the average raise in percent, by the rating of the 2001 performance review? The raise is the new salary divided by the previous salary of the same person, minus 1, times 100. Order by rating.",
+      "sql": "WITH s AS (SELECT STAFF_KEY, EFFECTIVE_DATE, CHANGE_REASON, ANNUAL_BASE_SALARY, LAG(ANNUAL_BASE_SALARY) OVER (PARTITION BY STAFF_KEY ORDER BY EFFECTIVE_DATE) AS previous_salary FROM TPCDS.SALARY_CHANGES) SELECT r.RATING, AVG((s.ANNUAL_BASE_SALARY / s.previous_salary - 1) * 100) FROM s JOIN TPCDS.PERFORMANCE_REVIEWS r ON r.STAFF_KEY = s.STAFF_KEY AND r.REVIEW_YEAR = 2001 WHERE s.CHANGE_REASON = 'Annual review' AND s.EFFECTIVE_DATE >= DATE '2002-01-01' AND s.EFFECTIVE_DATE < DATE '2003-01-01' GROUP BY r.RATING ORDER BY r.RATING",
+      "ordered": true
+    },
+    {
+      "id": "expert_leaver_rate_2001_by_function_area",
+      "question": "For each function area, what was the leaver rate of 2001 in percent: the staff members who left in 2001, counted in the area of the assignment that ended with their termination, divided by the staff members assigned to the area on 1 January 2001?",
+      "sql": "WITH headcount AS (SELECT u.FUNCTION_AREA, COUNT(*) AS staff FROM TPCDS.STAFF_ASSIGNMENTS a JOIN TPCDS.ORG_UNITS u ON u.UNIT_KEY = a.UNIT_KEY WHERE a.VALID_FROM <= DATE '2001-01-01' AND (a.VALID_TO IS NULL OR a.VALID_TO >= DATE '2001-01-01') GROUP BY u.FUNCTION_AREA), leavers AS (SELECT u.FUNCTION_AREA, COUNT(*) AS staff FROM TPCDS.STAFF_MEMBERS m JOIN TPCDS.STAFF_ASSIGNMENTS a ON a.STAFF_KEY = m.STAFF_KEY AND a.VALID_TO = m.TERMINATION_DATE JOIN TPCDS.ORG_UNITS u ON u.UNIT_KEY = a.UNIT_KEY WHERE m.TERMINATION_DATE >= DATE '2001-01-01' AND m.TERMINATION_DATE < DATE '2002-01-01' GROUP BY u.FUNCTION_AREA) SELECT h.FUNCTION_AREA, 100 * NVL(l.staff, 0) / h.staff FROM headcount h LEFT JOIN leavers l ON l.FUNCTION_AREA = h.FUNCTION_AREA"
+    },
+    {
+      "id": "hard_sickness_days_by_contact_center_2002",
+      "question": "What was the total number of working days of the sickness absences (all the sickness types) that started in 2002, by contact center name? Attribute each absence to the contact center where the person was assigned on the start date of the absence.",
+      "sql": "SELECT cc.NAME, SUM(a.WORKING_DAYS) FROM TPCDS.ABSENCES a JOIN TPCDS.ABSENCE_TYPES t ON t.ABSENCE_TYPE_KEY = a.ABSENCE_TYPE_KEY JOIN TPCDS.STAFF_ASSIGNMENTS s ON s.STAFF_KEY = a.STAFF_KEY AND a.START_DATE BETWEEN s.VALID_FROM AND NVL(s.VALID_TO, DATE '9999-12-31') JOIN TPCDS.CONTACT_CENTERS cc ON cc.CONTACT_CENTER_KEY = s.CONTACT_CENTER_KEY WHERE t.IS_SICKNESS = 'Y' AND a.START_DATE >= DATE '2002-01-01' AND a.START_DATE < DATE '2003-01-01' GROUP BY cc.NAME"
+    },
+    {
+      "id": "hard_course_pass_rate_by_category_2002",
+      "question": "For the course enrollments that started in 2002 and are not in progress, what share passed, in percent, by course category?",
+      "sql": "SELECT t.CATEGORY, 100 * SUM(CASE WHEN e.OUTCOME = 'Passed' THEN 1 ELSE 0 END) / COUNT(*) FROM TPCDS.COURSE_ENROLLMENTS e JOIN TPCDS.TRAINING_COURSES t ON t.COURSE_KEY = e.COURSE_KEY JOIN TPCDS.CALENDAR c ON c.DATE_KEY = e.START_DATE_KEY WHERE c.YEAR = 2002 AND e.OUTCOME <> 'In progress' GROUP BY t.CATEGORY"
+    },
+    {
+      "id": "hard_internal_fill_share_by_year",
+      "question": "For each year, what share of the positions filled that year (by closing date) was filled by an internal candidate, in percent? An internal candidate is an application with source channel Internal and outcome Hired. Order by year.",
+      "sql": "SELECT EXTRACT(YEAR FROM p.CLOSED_DATE) AS closed_year, 100 * COUNT(a.APPLICATION_KEY) / COUNT(*) FROM TPCDS.OPEN_POSITIONS p LEFT JOIN TPCDS.CANDIDATE_APPLICATIONS a ON a.POSITION_KEY = p.POSITION_KEY AND a.SOURCE_CHANNEL = 'Internal' AND a.OUTCOME = 'Hired' WHERE p.STATUS = 'Filled' GROUP BY EXTRACT(YEAR FROM p.CLOSED_DATE) ORDER BY closed_year",
+      "ordered": true
+    },
+    {
+      "id": "hard_restructuring_moves_by_center",
+      "question": "How many staff members were moved by the restructuring (assignment reason Restructuring), by the name of the contact center they moved to?",
+      "sql": "SELECT cc.NAME, COUNT(*) FROM TPCDS.STAFF_ASSIGNMENTS a JOIN TPCDS.CONTACT_CENTERS cc ON cc.CONTACT_CENTER_KEY = a.CONTACT_CENTER_KEY WHERE a.ASSIGNMENT_REASON = 'Restructuring' GROUP BY cc.NAME"
+    },
+    {
+      "id": "hard_shop_overtime_dec_2002",
+      "question": "What were the total overtime hours of the payroll of December 2002 by shop name, attributing each payroll row to the shop where the person was assigned on the pay date?",
+      "sql": "SELECT sh.SHOP_NAME, SUM(p.OVERTIME_HOURS) FROM TPCDS.MONTHLY_PAYROLL p JOIN TPCDS.CALENDAR c ON c.DATE_KEY = p.PAY_DATE_KEY JOIN TPCDS.STAFF_ASSIGNMENTS a ON a.STAFF_KEY = p.STAFF_KEY AND c.CALENDAR_DATE BETWEEN a.VALID_FROM AND NVL(a.VALID_TO, DATE '9999-12-31') JOIN TPCDS.SHOPS sh ON sh.SHOP_KEY = a.SHOP_KEY WHERE c.YEAR = 2002 AND c.MONTH = 12 GROUP BY sh.SHOP_NAME"
+    }
+  ]
+}

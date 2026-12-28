@@ -106,6 +106,27 @@ The runs before 2026-12-18 had only the first 40 cases in Italian and the first 
 English: compare them with the same ids, not with the total. The files with the original
 TPC-DS names (`sql_cases_tpcds.json`, `sql_cases_tpcds_ita.json`) keep their 20 cases.
 
+### TPC-DS with synthetic HR tables
+
+[benchmarks/tpcds_hr](../benchmarks/tpcds_hr/README.md) adds 14 synthetic HR tables to the
+TPC-DS schema with business names (24 → 38 tables): org units, roles, staff, assignments,
+salaries, payroll, absences, reviews, training, positions and applications of 1998-2002,
+linked to the shops, depots, contact centers and calendar of TPC-DS. They make the schema
+larger and mix two domains with look-alike names, as in real schemas.
+[`sql_cases_tpcds_hr.json`](../examples/sql_cases_tpcds_hr.json) and
+[`sql_cases_tpcds_hr_ita.json`](../examples/sql_cases_tpcds_hr_ita.json) have the same 30
+cases (same ids and SQL) in English and in Italian:
+
+- 10 `easy_*`: one table, or two with a filter;
+- 10 `medium_*`: a join with `CALENDAR` through a `*_DATE_KEY`, the current assignments,
+  groups by month or year;
+- 10 `hard_*` and `expert_*`: the line managers (self join), the org unit tree
+  (`CONNECT BY`), the assignment valid on a date, store sales per staff member of a shop,
+  the raise from the previous salary (`LAG`), rates defined in the question.
+
+`hints_tpcds_biz.json` has the hints of four HR tables too. With the HR tables loaded, run
+`sql_cases_tpcds_biz*.json` again to see how the 14 new tables affect the sales questions.
+
 ## Reports
 
 `--report` saves the run as JSON, to compare runs (models, settings) later: the settings
