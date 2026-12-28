@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-21
+Date last modified: 2026-12-28
 License: MIT
 Description: Every Python file must start with the standard header (see AGENTS.md).
 """
@@ -13,7 +13,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 FILES = sorted(
     p
-    for folder in ("src", "tests", "examples", "agent", "benchmarks")
+    for folder in ("src", "tests", "examples", "agent", "benchmarks", "mcp_server")
     for p in (ROOT / folder).rglob("*.py")
 )
 HEADER = re.compile(

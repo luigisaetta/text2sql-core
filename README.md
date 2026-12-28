@@ -29,10 +29,15 @@ in `ui/`. You talk to it about the data: it describes the tables, writes and run
 queries, answers from the results and draws charts of them. It is ready to explore the
 Oracle **SH** sample schema, and works on any schema indexed by the library.
 
+**3. An MCP server: the tools of the agent for any MCP client.** The server, in
+[`mcp_server/`](mcp_server/README.md), gives Claude Desktop, Claude Code, Cursor or another
+agent the tools to describe the tables, generate the SQL and execute it, with the same code
+and the same checks as the agent.
+
 The library **never executes the generated SQL**: executing it, and enforcing security, is
 the job of the application that uses it (see [Security](#security)). The only exceptions
-are the test battery (also with Select AI, for the comparison) and the agent, all with a
-read-only user.
+are the test battery (also with Select AI, for the comparison), the agent and the MCP server
+that publishes its tools, all with a read-only user.
 
 ## Two separate phases
 
@@ -214,6 +219,18 @@ Details (architecture, charts, voice questions, settings, security): [agent/READ
 test conversation with charts on SH: [docs/agent-chart-test-sh.md](docs/agent-chart-test-sh.md),
 and one on TPC-DS: [docs/agent-chart-test-tpcds.md](docs/agent-chart-test-tpcds.md).
 
+## MCP server
+
+The tools of the agent, `describe_tables`, `generate_sql` and `execute_sql`, are also
+available to any MCP client (Claude Desktop, Claude Code, Cursor, another agent) through an
+**MCP server** over stdio. The client brings its own LLM; `execute_sql` runs only the
+queries that `generate_sql` validated, by id. Setup (`uv sync --group mcp`) and client
+configuration: [mcp_server/README.md](mcp_server/README.md).
+
+```bash
+claude mcp add text2sql-core -- /path/to/text2sql-core/scripts/t2sql_mcp.sh
+```
+
 ## Measuring the accuracy
 
 `t2sql eval` runs phase 2 on a set of questions with a known correct query, executes both
@@ -258,6 +275,7 @@ The generated SQL comes from an LLM and must be treated as untrusted input.
 - `t2sql eval` executes queries: run it only with the read-only data DB user, on a test copy of the data if possible.
 - The Select AI comparison in `benchmarks/` executes the SQL written by Select AI, with the same checks as `t2sql eval`.
 - The SQL agent in `agent/` executes the queries it generates (only those, by id): same read-only user, row limit and timeout. Its server listens on 127.0.0.1 only, behind a bearer key.
+- The MCP server in `mcp_server/` publishes the same tools: `execute_sql` runs only the queries validated by `generate_sql`, by id, never SQL sent by the client. It speaks stdio only (no port).
 - Summaries and DDL are sent to the configured LLM; sample rows only with `--samples`. Check that this matches your data policies.
 
 ## Documentation
@@ -275,6 +293,7 @@ The generated SQL comes from an LLM and must be treated as untrusted input.
 | [docs/errors-and-retries.md](docs/errors-and-retries.md) | the correction loop and the error messages |
 | [docs/hints-sh.md](docs/hints-sh.md) | the hints file for the SH schema |
 | [agent/README.md](agent/README.md) | the SQL agent and its web UI |
+| [mcp_server/README.md](mcp_server/README.md) | the MCP server: the agent tools for any MCP client |
 | [docs/eval-advisor.md](docs/eval-advisor.md) | the agent that analyses the eval reports and suggests improvements |
 | [docs/voice-cohere-transcribe.md](docs/voice-cohere-transcribe.md) | voice questions of the agent (experimental, macOS only): versions, models, languages |
 | [docs/possible-improvements.md](docs/possible-improvements.md) | ideas to evaluate, not yet planned |
@@ -290,7 +309,7 @@ the changes are in the [CHANGELOG](CHANGELOG.md).
 |---|---|
 | **Tested end to end** | Autonomous Database 26ai, the Oracle SH sample schema (9 tables) and TPC-DS (24 tables, also with business names), OCI Generative AI (Frankfurt) with `user_principal` authentication and `openai.text-embedding-3-large`: indexing, retrieval, generation, SQL test battery, SQL agent and web UI |
 | **Accuracy measured** | SH: 30 cases (20 base, 10 hard), four LLMs, without hints: from 25.5 to 27.5 correct out of 30 on average ([results](docs/eval-summary-2026-12-12.md)). TPC-DS with business names: 100 cases from easy to expert, `openai.gpt-6.2-sol` with `k_search = 8` and `candidates = 8`: 98 correct out of 100 in English, 97 in Italian ([the batteries](docs/sql-test-battery.md#the-tpc-ds-cases)) |
-| **Unit tests** | 462 tests, no database or LLM needed: configuration, preflight, indexing, retrieval, guardrails, generation loop, result comparison, tokens, error messages, agent tools, eval advisor, console, telemetry, Select AI comparison, TPC-DS business names |
+| **Unit tests** | 473 tests, no database or LLM needed: configuration, preflight, indexing, retrieval, guardrails, generation loop, result comparison, tokens, error messages, agent tools, eval advisor, console, telemetry, MCP server, Select AI comparison, TPC-DS business names |
 | **Experimental** (implemented and unit tested, not yet tested on a real system) | the `openai` provider and its `base_url`; the OCI `api_key`, `resource_principal` and `instance_principal` authentication; the Oracle Text keyword search |
 | **Not yet measured** | a large schema (hundreds of tables), where the table search matters most |
 

@@ -375,6 +375,12 @@ Only **OCI Generative AI** is supported for the agent LLM (`OCIResponsesModel`, 
   never the questions, the SQL, the rows, the answers or the error messages. The APM
   private data key stays in `.env` and is never shown in the Settings page.
 
+## MCP server
+
+The tools of this agent, except `make_chart`, are also published to any MCP client by the
+MCP server in [mcp_server/](../mcp_server/README.md): same `build_tools`, same checks, stdio
+only, without the agent LLM. Changing a tool here changes it there too.
+
 ## Eval advisor
 
 A second Locus agent in `eval_advisor/` reads the reports of `t2sql eval` and suggests the

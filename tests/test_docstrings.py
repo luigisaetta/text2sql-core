@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-21
+Date last modified: 2026-12-28
 License: MIT
 Description: Checks the Google-style docstring rules of AGENTS.md on all Python files.
 
@@ -17,7 +17,9 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 LIBRARY_FILES = sorted(
-    p for d in ("src", "examples", "agent", "benchmarks") for p in (ROOT / d).rglob("*.py")
+    p
+    for d in ("src", "examples", "agent", "benchmarks", "mcp_server")
+    for p in (ROOT / d).rglob("*.py")
 )
 TEST_FILES = sorted((ROOT / "tests").rglob("*.py"))
 

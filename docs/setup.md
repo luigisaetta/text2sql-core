@@ -302,6 +302,26 @@ The agent can send its traces to **OCI APM** (off by default): set
 sent, never the questions, the SQL or the answers, see
 [agent/README.md](../agent/README.md#telemetry-oci-apm).
 
+## 7. Optional: the MCP server
+
+The tools of the agent for any MCP client (Claude Desktop, Claude Code, Cursor, another
+agent), over stdio. Install the uv group `mcp` once (with voice questions too:
+`uv sync --group voice --group mcp`; a later `uv sync` without the group uninstalls it):
+
+```bash
+uv sync --group mcp
+```
+
+Then register `scripts/t2sql_mcp.sh`, with its absolute path, in the client, e.g. for
+Claude Code:
+
+```bash
+claude mcp add text2sql-core -- /path/to/text2sql-core/scripts/t2sql_mcp.sh
+```
+
+No new setting: it uses `config.toml`, `.env` and the `[agent]` limits. Details:
+[mcp_server/README.md](../mcp_server/README.md).
+
 ## Working on the code
 
 | Task | Command |

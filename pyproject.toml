@@ -29,6 +29,11 @@ agent = [
 voice = [
     "mlx-audio>=0.6.11 ; platform_machine == 'arm64' and sys_platform == 'darwin'",
 ]
+# the MCP server in mcp_server/ (fastmcp, the MCP SDK); not installed by default:
+# `uv sync --group mcp`
+mcp = [
+    "locus-sdk[mcp]>=6.13.1",
+]
 
 [tool.uv]
 default-groups = ["dev", "agent"]
@@ -54,7 +59,7 @@ ignore = ["SIM103"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src", "agent", "benchmarks"]
+pythonpath = ["src", "agent", "benchmarks", "mcp_server"]
 # integration tests need the database and the models: uv run pytest -m integration
 addopts = "-m 'not integration'"
 markers = ["integration: needs the database and the models of config.toml and .env"]

@@ -37,6 +37,15 @@ All notable changes to text2sql-core are listed here. The project follows
   `/admin/requests` and `/admin/tables` return the `source`; `/admin/requests` lists all
   the requests by default (`min_score=0`, `order=time`).
 
+### MCP server
+
+- **MCP server** in `mcp_server/` (uv group `mcp`, not installed by default): the agent
+  tools `describe_tables`, `generate_sql` and `execute_sql` for any MCP client (Claude
+  Desktop, Claude Code, Cursor, another agent), published with `create_tool_server` of the
+  Locus SDK from the same `build_tools` of the agent. stdio only; `execute_sql` runs only
+  the queries validated by `generate_sql`, by id. Start: `scripts/t2sql_mcp.sh`.
+- `MCP_INSTRUCTIONS` in `prompts.py`: the instructions sent to the client LLM.
+
 ### Benchmarks
 
 - `benchmarks/tpcds_business_names`: the scripts that rename the TPC-DS tables and columns

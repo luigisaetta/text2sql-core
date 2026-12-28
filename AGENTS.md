@@ -72,7 +72,9 @@ def find_tables(question: str, k: int = 10) -> list[str]:
 - Keep dependencies minimal: discuss before adding a new one. No LangChain.
   The SQL agent and the eval advisor in `agent/` use the **Locus SDK** (`locus-sdk`, uv
   group `agent`): their dependencies are not dependencies of the library. The advisor
-  only reads (reports, index, hints): it executes no SQL. The Select AI comparison in
+  only reads (reports, index, hints): it executes no SQL. The MCP server in `mcp_server/`
+  publishes the agent tools with the `mcp` extra of `locus-sdk` (uv group `mcp`, not
+  installed by default) and adds no code of its own to them. The Select AI comparison in
   `benchmarks/` uses only the library and the database (`DBMS_CLOUD_AI`). The web UI in `ui/` is Next.js (npm),
   with Recharts for the charts.
 - **Voice questions** in the agent UI are **experimental and macOS only** (Apple Silicon):
@@ -100,7 +102,9 @@ def find_tables(question: str, k: int = 10) -> list[str]:
   - the SQL test battery (`evaluation.py`, `t2sql eval`): it executes the expected and the
     generated queries to compare their results;
   - the SQL agent in `agent/` (not part of the library): it executes only the queries that
-    text2sql-core generated and validated, by id; its LLM never sends SQL to execute;
+    text2sql-core generated and validated, by id; its LLM never sends SQL to execute.
+    The MCP server in `mcp_server/` publishes the same tools (same code, stdio only): its
+    client never sends SQL to execute either;
   - the Select AI comparison in `benchmarks/select_ai_bench/` (not part of the library):
     it runs the test battery with the SQL written by Oracle Select AI (`showsql`), through
     `SQLEvaluator`, without changing `t2sql eval`.
