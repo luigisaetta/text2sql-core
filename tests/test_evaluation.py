@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-19
+Date last modified: 2026-12-28
 License: MIT
 Description: Tests of the SQL test battery: cases file, comparison, evaluator, report.
 """
@@ -271,6 +271,12 @@ def test_report_has_settings_summary_and_cases_without_secrets(tmp_path):
         "name": "oci",
         "auth": "user_principal",
         "region": "eu-frankfurt-1",
+    }
+    assert saved["settings"]["index"] == {
+        "views": False,
+        "column_values": False,
+        "max_values": 20,
+        "values_exclude": None,
     }
     assert saved["only"] == "sa" and saved["schema_owner"] == "SH"
     summary = saved["summary"]

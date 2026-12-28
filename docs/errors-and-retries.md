@@ -166,6 +166,11 @@ different reason, shown in its line:
 | `the generated SQL fails: ...` | The query compiled but failed at execution (e.g. timeout, too many rows) |
 | a difference (row count, columns, values) | The query runs but gives another result: a wrong meaning |
 
+`EXPLAIN PLAN` cannot catch a wrong value: `STATUS = 'APPROVED'` compiles when the data
+says `'Approved'`, and returns no rows. Such errors never reach the correction loop; the
+values of the code columns in the index prevent them
+([values of the code columns](advanced-configuration.md#values-of-the-code-columns)).
+
 One failed case never stops the battery. The retrieval check (search positions of the
 needed tables) is optional: if its search fails, it is skipped and the outcome of the case is
 kept.

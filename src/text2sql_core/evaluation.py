@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-19
+Date last modified: 2026-12-28
 License: MIT
 Description: SQL test battery: compare the result of the generated SQL with the expected one.
 
@@ -569,19 +569,28 @@ def report_as_dict(
 
 
 def _settings_as_dict(settings: Settings) -> dict:
-    """Keep the settings that change the results: provider, models, tuning.
+    """Keep the settings that change the results: provider, models, index, tuning.
+
+    The index settings are those of config.toml at the time of the run: they describe
+    the index only if it was built with the same configuration.
 
     Args:
         settings: The settings.
 
     Returns:
-        provider, llm, embeddings, retrieval, generation and evaluation.
+        provider, llm, embeddings, index, retrieval, generation and evaluation.
     """
     provider = settings.provider
     return {
         "provider": {"name": provider.name, "auth": provider.auth, "region": provider.region},
         "llm": asdict(settings.llm),
         "embeddings": asdict(settings.embeddings),
+        "index": {
+            "views": settings.index_views,
+            "column_values": settings.column_values,
+            "max_values": settings.max_values,
+            "values_exclude": settings.values_exclude,
+        },
         "retrieval": asdict(settings.retrieval),
         "generation": asdict(settings.generation),
         "evaluation": asdict(settings.evaluation),

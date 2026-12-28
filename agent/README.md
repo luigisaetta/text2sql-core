@@ -39,7 +39,9 @@ For each message the agent LLM chooses what is needed:
 - **`describe_tables`** when the user asks which data there is or what a table contains:
   without arguments it lists all the indexed tables with their summary; with a `topic` it
   describes the tables the schema retrieval of text2sql-core finds for it; with `tables`
-  (comma-separated names) it describes those. Only the index is read, never the data;
+  (comma-separated names) it describes those. Only the index is read, never the data (with
+  `[index] column_values` the DDL of the index includes the values of the code columns, so
+  the agent can say which statuses or types there are);
 - **`generate_sql`, then `execute_sql`** when the answer needs data: the question is first
   rewritten as a complete one if it is a follow-up ("and in 2000?"; the conversation of each
   thread stays in memory, in the Locus `MemoryCheckpointer`, which keeps only the last 2
@@ -265,7 +267,10 @@ A request has no expected SQL, so nothing says for sure that its answer is wrong
 
 A no rows or a weak search hints at the **retrieval** (the right tables did not reach the
 prompt); corrections, invalid SQL and a thumbs down with the right tables in the prompt
-hint at the **generation**. To measure a case for sure, add it to a test battery with its
+hint at the **generation**. A no rows with the right tables is often a filter on a value
+written differently from the data (`'APPROVED'` for `'Approved'`): turn on
+`[index] column_values` (see
+[values of the code columns](../docs/advanced-configuration.md#values-of-the-code-columns)). To measure a case for sure, add it to a test battery with its
 expected SQL (see [docs/sql-test-battery.md](../docs/sql-test-battery.md)).
 
 The requests are saved in the table `<table_prefix>ACTIVITY` of the schema of the index

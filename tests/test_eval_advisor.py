@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-19
+Date last modified: 2026-12-28
 License: MIT
 Description: Tests of the eval advisor in agent/eval_advisor: digest, tools, agent, output.
 """
@@ -162,6 +162,23 @@ def test_missing_tables_and_setting_differences(reports_dir):
         "model": ["openai.model-a", "openai.model-b"],
         "candidates": [8, 6],
     }
+
+
+def test_column_values_is_compared_between_the_runs(reports_dir):
+    """A change of [index] column_values is a setting difference; old reports give None."""
+    for name, value in (("b.json", False), ("a.json", True)):
+        path = reports_dir / name
+        data = json.loads(path.read_text())
+        data["settings"]["index"] = {"column_values": value}
+        path.write_text(json.dumps(data))
+    digest = load_digest(reports_dir)
+    assert digest.setting_differences()["column_values"] == [False, True]
+    assert "column_values=True" in digest_text(digest)
+
+    data = json.loads((reports_dir / "b.json").read_text())
+    del data["settings"]["index"]
+    (reports_dir / "b.json").write_text(json.dumps(data))
+    assert load_digest(reports_dir).setting_differences()["column_values"] == [None, True]
 
 
 def test_digest_text_has_runs_cases_and_tables(reports_dir):

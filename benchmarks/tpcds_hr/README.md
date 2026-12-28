@@ -90,6 +90,11 @@ After the load, reindex the schema with the hints, which now include four HR tab
 uv run t2sql index --hints examples/hints_tpcds_biz.json
 ```
 
+With `[index] column_values = true` in `config.toml` the index also lists the values of the
+code columns (`ABSENCES.STATUS`, `SALARY_CHANGES.CHANGE_REASON`, ...): with it the battery
+passes 30/30, without it 26/30, the 4 failures being values written in upper case
+([eval-tpcds-hr.md](../../docs/eval-tpcds-hr.md)).
+
 Then run the HR battery (30 cases, in English and in Italian) and, to measure the effect
 of the 14 new tables on the sales questions, the existing business battery again:
 

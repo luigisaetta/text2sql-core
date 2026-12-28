@@ -77,6 +77,7 @@ relevant ones.
             PHASE 1: INDEXING (t2sql index)                         PHASE 2: ONLINE (per question)
  data dictionary ──► compact DDL + comments + PK/FK          question ──► embedding
  hints.json ───────► (+ business hints, logical relations)               │
+ (opt.) code values ─► (+ STATUS: 'Approved', 'Rejected' ...)            │
  (opt.) sample rows ─► LLM summary ──► embedding                         ▼
                               │                               ┌── vector search (summaries)
                               ▼                               ├── (optional, off) keyword search (Oracle Text)
@@ -97,11 +98,34 @@ relevant ones.
 3. The LLM **reranks** the candidates: it picks the minimal set of tables that answers the
    question.
 4. **Join-path completion** adds the bridge tables the search missed, using the FK graph.
-5. The LLM writes the SQL from a prompt with only the selected tables and the most similar
-   few-shot examples.
+5. The LLM writes the SQL from a prompt with only the selected tables (their DDL, the hints
+   as notes and, with `[index] column_values`, the values of their code columns) and the
+   most similar few-shot examples.
 6. The SQL must pass a **read-only check** and an **`EXPLAIN PLAN`** (names, types and
    privileges checked without running it). On failure the error goes back to the model, up
    to 3 times ([details](docs/errors-and-retries.md)).
+
+### Values of the code columns
+
+A query can be valid and still wrong: `STATUS = 'APPROVED'` runs, but the data says
+`'Approved'`, and the answer is zero rows with no error. The DDL does not say how values
+are written, so the model guesses. With **`[index] column_values = true`** (off by
+default), `t2sql index` reads the distinct values of the low-cardinality text columns
+(codes, statuses, flags: at most 20 values, short, repeated, never key columns) and stores
+them under the DDL, where the SQL generation reads them:
+
+```text
+CREATE TABLE ABSENCES ( ... );
+-- Values:
+--   STATUS: 'Approved', 'Cancelled', 'Rejected'
+```
+
+It works on any schema with no hand-written hints. On the HR battery it took the accuracy
+from 26/30 to **30/30**, fixing every case that failed on a value, for about 140 input
+tokens more per question ([step 3](docs/eval-tpcds-hr.md#step-3-values-of-the-code-columns)).
+The values are data of the database sent to the LLM: exclude the sensitive columns with
+`values_exclude`. Details:
+[values of the code columns](docs/advanced-configuration.md#values-of-the-code-columns).
 
 ## Models
 
@@ -244,7 +268,10 @@ uv run t2sql eval
 
 For a larger schema there are batteries on **TPC-DS** with business names (100 cases), and
 on TPC-DS with **14 synthetic HR tables** added (30 cases), to mix two domains as real
-schemas do: [benchmarks/tpcds_hr](benchmarks/tpcds_hr/README.md).
+schemas do: [benchmarks/tpcds_hr](benchmarks/tpcds_hr/README.md). The HR battery went
+from 21/30 to **30/30** in three measured steps, the last one with the
+[values of the code columns](#values-of-the-code-columns):
+[docs/eval-tpcds-hr.md](docs/eval-tpcds-hr.md).
 
 File format, comparison rules, reports and retrieval metrics:
 [docs/sql-test-battery.md](docs/sql-test-battery.md).
@@ -291,11 +318,12 @@ The generated SQL comes from an LLM and must be treated as untrusted input.
 | [docs/install.md](docs/install.md) | add the library to your own application |
 | [docs/stable-api.md](docs/stable-api.md) | what an application can rely on between releases |
 | [CHANGELOG.md](CHANGELOG.md) | the changes of each release |
-| [docs/advanced-configuration.md](docs/advanced-configuration.md) | hints, relations, few-shot examples, retrieval tuning, models, library advanced use |
+| [docs/advanced-configuration.md](docs/advanced-configuration.md) | hints, values of the code columns, relations, few-shot examples, retrieval tuning, models, library advanced use |
 | [docs/testing.md](docs/testing.md) | unit tests, integration tests, the SQL test battery and the UI checks |
 | [docs/sql-test-battery.md](docs/sql-test-battery.md) | the SQL test battery in detail |
 | [docs/errors-and-retries.md](docs/errors-and-retries.md) | the correction loop and the error messages |
 | [docs/hints-sh.md](docs/hints-sh.md) | the hints file for the SH schema |
+| [docs/eval-tpcds-hr.md](docs/eval-tpcds-hr.md) | the HR battery step by step: from 21/30 to 30/30 |
 | [agent/README.md](agent/README.md) | the SQL agent and its web UI |
 | [mcp_server/README.md](mcp_server/README.md) | the MCP server: the agent tools for any MCP client |
 | [docs/eval-advisor.md](docs/eval-advisor.md) | the agent that analyses the eval reports and suggests improvements |
@@ -313,7 +341,7 @@ the changes are in the [CHANGELOG](CHANGELOG.md).
 |---|---|
 | **Tested end to end** | Autonomous Database 26ai, the Oracle SH sample schema (9 tables) and TPC-DS (24 tables, also with business names), OCI Generative AI (Frankfurt) with `user_principal` authentication and `openai.text-embedding-3-large`: indexing, retrieval, generation, SQL test battery, SQL agent and web UI |
 | **Accuracy measured** | SH: 30 cases (20 base, 10 hard), four LLMs, without hints: from 25.5 to 27.5 correct out of 30 on average ([results](docs/eval-summary-2026-12-12.md)). TPC-DS with business names: 100 cases from easy to expert, `openai.gpt-6.2-sol` with `k_search = 8` and `candidates = 8`: 98 correct out of 100 in English, 97 in Italian ([the batteries](docs/sql-test-battery.md#the-tpc-ds-cases)) |
-| **Unit tests** | 508 tests, no database or LLM needed: configuration, preflight, indexing, column values, retrieval, guardrails, generation loop, result comparison, tokens, error messages, agent tools, eval advisor, console, telemetry, MCP server, Select AI comparison, TPC-DS business names, synthetic HR tables |
+| **Unit tests** | 509 tests, no database or LLM needed: configuration, preflight, indexing, column values, retrieval, guardrails, generation loop, result comparison, tokens, error messages, agent tools, eval advisor, console, telemetry, MCP server, Select AI comparison, TPC-DS business names, synthetic HR tables |
 | **Experimental** (implemented and unit tested, not yet tested on a real system) | the `openai` provider and its `base_url`; the OCI `api_key`, `resource_principal` and `instance_principal` authentication; the Oracle Text keyword search |
 | **Not yet measured** | a large schema (hundreds of tables), where the table search matters most |
 

@@ -1,6 +1,6 @@
 """
 Author: L. Saetta
-Date last modified: 2026-12-19
+Date last modified: 2026-12-28
 License: MIT
 Description: Read the JSON reports of t2sql eval and sum up their problems, without an LLM.
 
@@ -18,6 +18,9 @@ from pathlib import Path
 
 # retrieval settings shown in the digest and compared between the runs
 RETRIEVAL_KEYS = ("k_search", "candidates", "max_expanded", "max_tables", "text_search")
+# index settings shown in the digest and compared between the runs (None in the reports
+# written before they were saved)
+INDEX_KEYS = ("column_values",)
 # the digest lists at most this many cases; case_details gives the others
 MAX_DIGEST_CASES = 40
 
@@ -37,6 +40,7 @@ class RunSummary:
     passed_without: list[str]
     input_tokens_per_case: int
     retrieval: dict
+    index: dict = field(default_factory=dict)
 
     @property
     def accuracy_pct(self) -> float:
@@ -172,12 +176,14 @@ class Digest:
         return [(name, failed[name], passed[name]) for name in ranked]
 
     def setting_differences(self) -> dict[str, list]:
-        """Find the model and retrieval settings that are not the same in all the runs.
+        """Find the model, index and retrieval settings that differ between the runs.
 
         Returns:
             Setting name -> the values of the runs, in run order.
         """
         columns = {"model": [run.model for run in self.runs]}
+        for key in INDEX_KEYS:
+            columns[key] = [run.index.get(key) for run in self.runs]
         for key in RETRIEVAL_KEYS:
             columns[key] = [run.retrieval.get(key) for run in self.runs]
         return {key: values for key, values in columns.items() if len(set(map(str, values))) > 1}
@@ -277,6 +283,7 @@ def _run_summary(name: str, data: dict) -> RunSummary:
         passed_without=list(summary.get("passed_without_needed_ids", [])),
         input_tokens_per_case=round(input_tokens / cases) if cases else 0,
         retrieval=dict(settings.get("retrieval", {})),
+        index=dict(settings.get("index", {})),
     )
 
 
@@ -329,7 +336,9 @@ def digest_text(digest: Digest) -> str:
     """
     lines = [f"RUNS ({len(digest.runs)}), oldest first:"]
     for run in digest.runs:
-        settings = " ".join(f"{key}={run.retrieval.get(key)}" for key in RETRIEVAL_KEYS)
+        index = [f"{key}={run.index.get(key)}" for key in INDEX_KEYS]
+        retrieval = [f"{key}={run.retrieval.get(key)}" for key in RETRIEVAL_KEYS]
+        settings = " ".join(index + retrieval)
         lines.append(
             f"- {run.file}: model={run.model} battery={run.cases_file} "
             f"passed {run.passed}/{run.cases} ({run.accuracy_pct:.0f}%), "

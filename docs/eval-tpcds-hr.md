@@ -280,7 +280,9 @@ uv run t2sql eval examples/sql_cases_tpcds_hr_ita.json --report
 ### Result
 
 **30/30 (100%)**, against 26/30 in step 2. The settings are the same as in step 2 (the
-two reports have the same settings); only the index changed.
+two reports have the same settings); only the index changed. The reports of steps 1-3
+were written before the reports saved the `[index]` settings: they do not say that step 3
+had `column_values = true`; the reports written since then do.
 
 | | Step 2 | Step 3 |
 |---|---:|---:|

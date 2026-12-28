@@ -127,14 +127,23 @@ cases (same ids and SQL) in English and in Italian:
 `hints_tpcds_biz.json` has the hints of four HR tables too. With the HR tables loaded, run
 `sql_cases_tpcds_biz*.json` again to see how the 14 new tables affect the sales questions.
 
+The runs of this battery, one change at a time, are in [eval-tpcds-hr.md](eval-tpcds-hr.md):
+21/30 at the first run, 26/30 with 4 ambiguous cases fixed, **30/30** with
+`[index] column_values` (the 4 remaining failures were values of code columns written
+differently from the data).
+
 ## Reports
 
 `--report` saves the run as JSON, to compare runs (models, settings) later: the settings
-that change the results (provider, models, `[retrieval]`, `[generation]`, `[evaluation]`),
+that change the results (provider, models, `[index]` views and column values,
+`[retrieval]`, `[generation]`, `[evaluation]`),
 the summary (accuracy, time, tokens, retrieval totals, failed ids) and every case (question,
 outcome, reason, expected and generated SQL, attempts, tables in the prompt, search ranks,
 tokens). Without a file name it is `eval-reports/<time>-<model>-<cases file>.json`;
 `--report run.json` chooses the file.
+
+The `[index]` settings are those of `config.toml` at the time of the run: they describe
+the index only if it was indexed again after the last change of them.
 
 No DB connection, compartment or secret is written. `eval-reports/` is in `.gitignore`: the
 reports may contain the questions and the queries of a real schema, so commit only the ones

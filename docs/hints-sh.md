@@ -20,6 +20,13 @@ convention:
 | `prod_category = 'Foto'` (from an Italian question) | the categories are in English: `'Photo'` |
 | a filter on `cust_city` or a `country_id` from memory | the cities are synthetic: the country is `COUNTRY_ID` joined to `COUNTRIES` |
 
+Some of these errors are a value written differently (`'direct'`, `'Foto'`): since then,
+`[index] column_values` can read such values from the data
+([values of the code columns](advanced-configuration.md#values-of-the-code-columns)).
+The others are conventions that no list of values shows (promotion 999, a flag that is
+never NULL, the cities): they still need a hint. The SH results in this page were measured
+with hints only.
+
 The table comment of PROMOTIONS also suggests an outer join ("without a PK-FK relationship
 with the facts table, to show outer join functionality"), which explains the
 `promo_id IS NULL` answers: the hint says that every sale has a promotion row.

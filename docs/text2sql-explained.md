@@ -68,6 +68,12 @@ Even with the right tables, the model must know conventions that no DDL shows:
 Without this knowledge the SQL is **valid but wrong**: it runs and returns a plausible
 result. These are the most dangerous errors, because nothing signals them.
 
+The simplest case is the **writing of a value**: `STATUS = 'APPROVED'` when the data says
+`'Approved'`. The DDL shows the type of the column, never its values, so the model guesses,
+and a wrong guess returns zero rows without any error. Section
+[4.12](#412-after-10-the-values-of-the-code-columns) shows how text2sql-core gives the
+values to the model.
+
 ### 2.4 Ambiguity of the question
 
 "The best store" by revenue or by profit? "Customers" as people or as rows of a table with
@@ -118,6 +124,7 @@ executing it is the job of the application.
             OFFLINE (t2sql index)                       ONLINE (per question)
  data dictionary ─► compact DDL + comments + keys     question ─► embedding
  hints ───────────► business knowledge per table                     │
+ values (opt.) ───► the values of the code columns                   │
  relations ───────► joins that are not FKs                           ▼
                       │                              vector search on the summaries
                       ▼                                              │
@@ -147,9 +154,13 @@ For each table of the schema, at indexing time:
 2. **Hints** (optional, a JSON file): the business knowledge the dictionary lacks (code
    meanings, conventions, sample questions). They go into the summary and, as notes under
    the DDL, into the SQL prompt.
-3. **An LLM summary** of the table: what it contains, what it is used for, how it joins,
+3. **The values of the code columns** (optional, `[index] column_values`): for the text
+   columns with few distinct values (statuses, types, flags), the values as they are
+   written in the data. Like the hints, they go into the summary and under the DDL
+   ([4.12](#412-after-10-the-values-of-the-code-columns)).
+4. **An LLM summary** of the table: what it contains, what it is used for, how it joins,
    and a line of **business terms** in English and Italian.
-4. **An embedding** of the summary, stored in Oracle Database in a `VECTOR` column, next to
+5. **An embedding** of the summary, stored in Oracle Database in a `VECTOR` column, next to
    the DDL and a **fingerprint**: a later run summarizes again only the tables that
    changed.
 
@@ -172,7 +183,8 @@ Rank Fusion), for schemas where exact names and codes matter.
 
 ### 3.3 Generation: write the SQL and check it
 
-1. The prompt contains **only the selected tables** (DDL and hints) and the most similar
+1. The prompt contains **only the selected tables** (DDL, hints and the values of the code
+   columns) and the most similar
    **few-shot examples** (question and SQL), found by vector search too.
 2. The answer goes through a **read-only check** (`sql_guard`): exactly one `SELECT` or
    `WITH` query, no DML, DDL, PL/SQL or `FOR UPDATE`, parsed with sqlglot and with a
@@ -371,6 +383,38 @@ Smaller changes, each from a real failure:
 - The **eval advisor** reads the reports of the battery and proposes, with evidence and a
   command to check it, the changes to the hints or the settings.
 
+### 4.12 After 1.0: the values of the code columns
+
+**Problem.** A battery of 30 cases on 14 synthetic HR tables added to TPC-DS
+([eval-tpcds-hr.md](eval-tpcds-hr.md)) had a perfect retrieval (55 of 55 needed tables in
+the prompt) and still failed 4 cases, all for the same reason: the model wrote
+`'APPROVED'`, `'PROMOTION'`, `'FILLED'`, `'PASSED'` where the data has `'Approved'`,
+`'Promotion'`, `'Filled'`, `'Passed'`. Each query was valid; correcting only the literal
+gave the right result. A fifth case passed by chance: the model normalized the column
+(`REPLACE(UPPER(TRIM(...)), ' ', '_') = 'ANNUAL_REVIEW'`) instead of knowing the value.
+Hints can list the values by hand (section 4.2), but only for the tables someone documents.
+
+**Change.** An option of the index, `[index] column_values` (off by default). For each
+table, the text columns that are not keys and have few distinct values (at most 20, by the
+optimizer statistics) are read with the read-only user:
+`SELECT col, COUNT(*) ... GROUP BY col`, with a row limit and a timeout. A column is kept
+only if its values are short and **repeat** (at least 2 rows per value): this tells a code
+(`STATUS` of 34,000 absences) from the names of a small table (the managers of 12 shops).
+The values go into the summary and under the DDL, as SQL literals:
+
+```text
+-- Values:
+--   STATUS: 'Approved', 'Cancelled', 'Rejected'
+```
+
+It is general: no hand-written hint, any schema. It is also the first time real data
+enters the index and the prompts, so it is opt-in, with `values_exclude` for the sensitive
+columns, and an explicit exception in the security rules.
+
+**Effect.** On the HR battery, with the same model and settings, **26/30 → 30/30**: the 4
+cases pass with the literals as stored, and the fifth passes for the right reason. No case
+that passed failed. The cost is about 140 input tokens per question (+4%).
+
 ---
 
 ## 5. How we measure: the test batteries
@@ -380,6 +424,7 @@ Smaller changes, each from a real failure:
 | `sql_cases_sh*.json` | Oracle SH (9 tables) | 30 (20 base, 10 hard) | English, Italian | generation and data conventions |
 | `sql_cases_tpcds*.json` | TPC-DS (24 tables) | 20 | English, Italian | a larger star schema |
 | `sql_cases_tpcds_biz*.json` | TPC-DS with business names | 100, easy to expert | English, Italian | retrieval and generation without the help of the model's memory |
+| `sql_cases_tpcds_hr*.json` | TPC-DS with business names and 14 synthetic HR tables (38 tables) | 30, easy to expert | English, Italian | two domains in one schema, HR conventions (current assignments, org tree, values of the codes) |
 
 Rules that make the measures trustworthy:
 
@@ -419,15 +464,19 @@ the same, the difference is the model.
    remembers. Rename, and check the cases that pass without a needed table.
 8. **Improvements interact.** Business terms helped the search and, at the same time,
    pushed the calendar out of the expansion. Re-measure after each change.
+9. **Show the values, not only the names.** A model that sees `STATUS VARCHAR2(20)` must
+   guess how its values are written; a model that sees `'Approved', 'Rejected'` copies
+   them. A short list of values, read once at indexing time, removes a whole class of
+   silent errors.
 
 ## 7. Open problems
 
-- **Very large schemas.** The largest schema tested has 24 tables. On hundreds of tables
+- **Very large schemas.** The largest schema tested has 38 tables. On hundreds of tables
   the search matters even more, and it is the next test.
-- **Values of the columns.** Many errors are filters on a value the model does not know.
-  Putting the distinct values of low-cardinality columns in the prompt would help, but real
-  data never enters the prompts today: it would need an opt-in and a review of the
-  security rules ([possible-improvements.md](possible-improvements.md)).
+- **Values beyond the code columns.** `[index] column_values` covers the columns with few
+  values. A filter on a column with many values (a city, a product name) still depends on
+  the model's guess: a lookup of the value at question time would need the data at
+  question time too.
 - **Dialect rules.** Some Oracle-specific errors (`x <> ''`, which is never true) could be
   prevented by a rule in the generation prompt.
 - **Learning from use.** Feedback marked as correct could become new few-shot examples,

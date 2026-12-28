@@ -15,6 +15,9 @@ All notable changes to text2sql-core are listed here. The project follows
   read at indexing time, given to the summary and stored under the DDL, so the SQL is
   written with the values as stored. `Column.num_distinct`, `TableInfo.values`,
   `SchemaReader.read_column_values`.
+- The report of `t2sql eval --report` saves the `[index]` settings too (`views`,
+  `column_values`, `max_values`, `values_exclude`); the eval advisor shows `column_values`
+  for each run and among the settings that change between the runs.
 - `OracleSchemaStore.index_status(owner)`: the tables and few-shot examples in the store for
   a schema, and when the index was last updated.
 

@@ -7,10 +7,13 @@ application. The basic setup is in [`setup.md`](setup.md).
 What improves accuracy most, roughly in order:
 
 1. good **comments** on tables and columns in the database, or **[hints](#hints)** with the
-   meaning of codes and the exact values;
-2. **[logical relations](#logical-relations)** where FK constraints are missing;
-3. a few dozen **[few-shot examples](#few-shot-examples)** covering typical questions;
-4. an **evaluation set** ([SQL test battery](sql-test-battery.md)) to measure the changes.
+   meaning of codes and the conventions of the data;
+2. the **[values of the code columns](#values-of-the-code-columns)** (`[index]
+   column_values`), so that the filters use the values as stored, with no hand-written
+   list;
+3. **[logical relations](#logical-relations)** where FK constraints are missing;
+4. a few dozen **[few-shot examples](#few-shot-examples)** covering typical questions;
+5. an **evaluation set** ([SQL test battery](sql-test-battery.md)) to measure the changes.
 
 ## Indexing options
 
@@ -115,8 +118,19 @@ CREATE TABLE ABSENCES (
   ...
 );
 -- Values:
---   STATUS: 'Approved', 'Pending', 'Rejected'
+--   STATUS: 'Approved', 'Cancelled', 'Rejected'
 ```
+
+The model then writes `STATUS = 'Approved'` instead of guessing `'APPROVED'`. On the HR
+battery this took the accuracy from 26/30 to **30/30** with the same model and settings,
+for about 140 input tokens more per question
+([step 3](eval-tpcds-hr.md#step-3-values-of-the-code-columns)). `t2sql schema "question"`
+shows the `-- Values:` blocks as the model sees them.
+
+**Values and hints.** The values say *how* a code is written; the hints say *what* it
+means (`'S'` = shipped) and the conventions that are not values (a flag that is 0 or 1,
+a special row). With `column_values` on, the hints no longer need to list the values of
+the code columns: keep in them the meanings and the rules.
 
 The values are read again at every `t2sql index`, for all the tables (one query per
 candidate column), before the comparison with the index: a table whose values changed is
@@ -159,7 +173,9 @@ A hints file adds, for some tables, what the data dictionary does not say: the m
 codes and flags, the exact values of a column (case included), the conventions of the data.
 These are the most common causes of a valid query with a wrong result: a filter on
 `'direct'` when the value is `'Direct'`, `FLAG IS NOT NULL` when the flag is 0 or 1, a
-missing value that is not NULL but a special row.
+missing value that is not NULL but a special row. The values of the code columns can also
+be read from the data, with no file: see
+[values of the code columns](#values-of-the-code-columns).
 
 ```json
 {
