@@ -12,7 +12,7 @@ before the next step.
 | Step | Date | Change | Battery | Passed | Accuracy |
 |---|---|---|---|---:|---:|
 | [1](#step-1-first-run) | 2026-12-28 | First run, HR tables just indexed | Italian | 21/30 | 70% |
-| 2 | 2026-12-28 | The 4 battery cases fixed ([action](#action-after-step-1-the-4-battery-cases-fixed)) | Italian | to run | |
+| [2](#step-2-the-battery-fixed) | 2026-12-28 | The 4 battery cases fixed ([action](#action-after-step-1-the-4-battery-cases-fixed)) | Italian | 26/30 | 86.7% |
 
 ---
 
@@ -130,3 +130,72 @@ sums.
 The values of the text columns (the other 5 failures) are left as they are for step 2, to
 measure the battery fix alone: in step 2 these 5 cases are expected to fail again, and the
 4 fixed ones to pass.
+
+---
+
+## Step 2: the battery fixed
+
+**Setup.** The same as step 1 (same model, settings and index: no setting differs between
+the two reports); only the 4 cases changed.
+Report: `eval-reports/20261228-163241-openai.gpt-6.2-sol-sql_cases_tpcds_hr_ita.json`.
+207 s, 60 LLM calls, 104k input tokens; every query valid at the first attempt.
+
+**Result: 26/30 (86.7%)**, against 21/30 in step 1 and 25/30 expected.
+
+| Group | Step 1 | Step 2 |
+|---|---:|---:|
+| `easy_*` | 9/10 | 9/10 |
+| `medium_*` | 6/10 | 8/10 |
+| `hard_*` | 5/8 | 7/8 |
+| `expert_*` | 1/2 | 2/2 |
+
+### In short
+
+- **The 4 fixed cases pass**, as expected: the generated queries give the shop code, the
+  month as a number and leave out the closed department. No case that passed in step 1
+  fails now.
+- **The retrieval is the same as in step 1**: 55 of 55 needed tables in the prompt,
+  `CALENDAR` again brought only by the foreign keys in 6 cases.
+- **The values of the text columns are still the only cause of failure.** The 4 failed
+  cases are failures of step 1, with the same wrong literals (`'APPROVED'`, `'PROMOTION'`,
+  `'FILLED'`, `'PASSED'`/`'IN_PROGRESS'`).
+- **One value case passed, but not because the model knew the value.** In
+  `expert_raise_by_previous_rating_2002` the model wrote
+  `REPLACE(UPPER(TRIM(CHANGE_REASON)), ' ', '_') = 'ANNUAL_REVIEW'`: it normalized the
+  column instead of guessing its writing, and `'Annual review'` matches by chance. The
+  same case failed in step 1 with `CHANGE_REASON = 'ANNUAL_REVIEW'`. This is run to run
+  variance of the model, not a fix: the next runs can lose it again.
+
+### The failed cases
+
+| Case | Literal written | Value in the data |
+|---|---|---|
+| `easy_approved_absence_days_by_type_2001` | `STATUS = 'APPROVED'` | `'Approved'` |
+| `medium_promotion_salary_by_year` | `CHANGE_REASON = 'PROMOTION'` | `'Promotion'` |
+| `medium_days_to_fill_by_year` | `STATUS = 'FILLED'` | `'Filled'` |
+| `hard_course_pass_rate_by_category_2002` | `OUTCOME = 'PASSED'`, `<> 'IN_PROGRESS'` | `'Passed'`, `'In progress'` |
+
+Each one was checked in step 1: with only the literal corrected, the generated query gives
+the expected result.
+
+### Conclusions of step 2
+
+- With a battery that has one right answer per case, **text2sql-core with this model is
+  at 26/30 on the HR tables, and the 4 missing cases (5 with the lucky one) have one
+  cause: the values of the code columns, which nothing in the index tells the model.**
+- The fix of the battery is closed: the next steps change only how the model learns the
+  values, so that their effect can be measured alone.
+
+### Next step (proposed)
+
+Give the model the values of the code columns, choosing among the options of step 1:
+- **reindex with `--samples`** (no code change; the summaries see 3 rows per table and may
+  show how values are written, but not every value);
+- **hints with the values** of `ABSENCES.STATUS`, `SALARY_CHANGES.CHANGE_REASON`,
+  `OPEN_POSITIONS.STATUS`, `COURSE_ENROLLMENTS.OUTCOME` and the other code columns (certain,
+  by hand);
+- **a library feature** that lists the distinct values of the low-cardinality text
+  columns in the index (general; data values in the prompts, so opt-in and to be decided).
+
+`--samples` is the cheapest to try first: if it fixes the 4 cases, the summaries are
+enough; if not, the gap measures how much a value list would add.
