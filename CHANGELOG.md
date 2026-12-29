@@ -32,6 +32,9 @@ All notable changes to text2sql-core are listed here. The project follows
   exported (OCI APM answers 404 to the OTLP metrics path). The APM endpoint and
   private data key go in `.env` (`OCI_APM_DATA_UPLOAD_ENDPOINT`,
   `OCI_APM_PRIVATE_DATA_KEY`); the Settings page shows whether the telemetry is running.
+- The **eval advisor** skill knows two more causes of failure (an empty expected answer, a
+  table pushed out of the search by a larger schema), the token cost of the column values,
+  and that runs changing both the schema and the index cannot be compared.
 - `GET /admin/settings` and a read-only **Settings** page in the UI: the configuration in
   use, the state of the index and what a change of each setting needs. Always on; never
   shows the DB connections or the secrets.

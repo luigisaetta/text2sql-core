@@ -32,7 +32,10 @@ summary prompt needs a reindex: `uv run t2sql index --force --hints <file>`.
 
 Token cost (measured on TPC-DS with 25 tables, 2 LLM calls per question): about 4,300
 input tokens per question; most of the growth comes from the rerank, which sees every
-candidate and expanded table. Two more expanded tables cost about +13%.
+candidate and expanded table. Two more expanded tables cost about +13%. With
+`[index] column_values` on, the `-- Values:` blocks add about 140 input tokens per
+question on the HR tables and about 430 on the TPC-DS sales tables (+10%); `values_exclude`
+removes the columns that no question filters.
 
 ## 2. Reading a report
 
@@ -64,7 +67,9 @@ candidate and expanded table. Two more expanded tables cost about +13%.
    expected SQL is debatable, or the model is wrong.
 5. Use `table_hints` before proposing a hint change, so the proposal edits the current text.
 6. Compare runs only with the same model: changing the model and a setting together hides
-   the effect of the setting.
+   the effect of the setting. The same holds for the schema and the index: if tables were
+   added and `column_values` changed between two runs, their effects cannot be told apart;
+   say so, and propose a run that changes only one of them.
 
 ## 4. Causes, signals and fixes (cheapest first)
 
@@ -75,9 +80,11 @@ candidate and expanded table. Two more expanded tables cost about +13%.
 | Table not found by the search, named by the question | rank `null` or just above `k_search`; the summary lacks the user's words | Add business words to the hint `description` and 2-4 generic `sample_questions`; reindex with `--force`. Only then consider a larger `k_search`/`candidates` (more tokens) or `text_search` |
 | Dimension not named by the question | e.g. `CALENDAR` for "in 2001": similarity cannot find it; it reaches the prompt only by expansion | Check how many tables the fact table references (`describe_tables`): if more than `max_expanded`, the dimension may be cut. The count-first ranking fixed `CALENDAR`; a hint "needed by every question that names a time period" helps the rerank. Raise `max_expanded` only if needed (+tokens) |
 | Expanded but dropped by the rerank | in the candidates or expanded, not in the prompt | Hint that says when the table is needed; check `max_tables` |
+| Empty expected answer | the expected SQL is an aggregate or a filter with no matching row: the generated SQL is right but returns `0` (often with `NVL`/`COALESCE`) or a slightly different empty result, and the case fails; the filtered value is missing from the `-- Values:` block of the column (`describe_tables`), e.g. `CHANNEL_TV = 'Y'` when the values are only `'N'` | Fix the battery: reword the question (and the expected SQL) to ask about a value that the data has. It is not a fault of the library: do not propose hints or settings |
+| Table pushed out by a larger schema | after tables were added to the schema, a needed table has a rank in an older run and `None` in a newer run of the same battery (`case_details`), with the same question and settings; often a dimension that was already near `k_search` | It is a retrieval effect of the larger schema, not of the case. First a hint on the lost table (business words) so it ranks higher; then a larger `k_search`/`candidates` (more tokens). Check with `search_ranks` which tables now come first |
 | Wrong value of a code column | all needed tables in the prompt; the query is valid but filters on a literal written differently from the data (`'APPROVED'` for `'Approved'`, `'IN_PROGRESS'` for `'In progress'`), often with 0 rows or fewer rows than expected | If the run had `column_values=False` (the digest shows it for each run; `None` in reports written before it was saved: then check whether the DDL in `describe_tables` has a `-- Values:` block for the column): turn on `column_values` in `[index]` and reindex with the same hints file (`uv run t2sql index --hints <file>`), a general fix for every code column. If the column has more than `max_values` values or is excluded, a hint with its values |
 | Missing bridge table | two kept tables, no join between them | `join_paths = true`, `max_hops` |
-| Flaky case | passes in some runs and fails in others with the same tables | Model variability: 2-3 cases change between runs; a difference of 1-2 points is not significant. Reword if the question is ambiguous; otherwise repeat the runs before acting |
+| Flaky case | passes in some runs and fails in others with the same tables | Model variability: 2-3 cases change between runs; a difference of 1-2 points is not significant (on 100 cases, 97 against 95 with 2 cases lost and none gained is within the noise). Reword if the question is ambiguous; otherwise repeat the runs before acting |
 | Dummy query | with a table missing, the model writes `CAST(NULL AS NUMBER)` or a comment instead of saying it cannot answer | Fix the retrieval; a change of the generation prompt is a separate decision |
 | Stalled or slow runs | very high `elapsed_s` | `[llm] timeout_s` (default 120 s, then 2 retries) |
 | Model limit | the same error with all the tables and a clear question, also with a stronger model | Try a stronger model on those cases (same settings), or few-shot examples |
@@ -97,6 +104,15 @@ candidate and expanded table. Two more expanded tables cost about +13%.
 - Accuracy alone was misleading: 98% with 25 lucky passes. Always look at the lucky
   passes and at `needed_in_prompt`.
 - The remaining failures after the retrieval fixes were mostly ambiguous questions.
+- On the 14 synthetic HR tables (38 tables in all) the battery went from 21/30 to 30/30
+  in three steps: 4 ambiguous cases reworded, then `column_values`, which fixed 4 literals
+  written differently from the data (`'APPROVED'` for `'Approved'`) with no hint.
+- The same 14 tables pushed 12 needed tables (mostly `CALENDAR`) out of the 8 search hits
+  of the sales battery; the foreign keys brought almost all of them back (241/243 needed
+  tables in the prompt). When a schema grows, look at the dimensions first.
+- With the values in the prompt, the model sees when a filter cannot match (`NVL(..., 0)`
+  for a flag value that does not exist): a case with an empty expected answer then fails
+  although the SQL is right.
 
 ## 6. Priorities
 
