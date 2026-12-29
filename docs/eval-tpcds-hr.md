@@ -14,6 +14,7 @@ before the next step.
 | [1](#step-1-first-run) | 2026-12-28 | First run, HR tables just indexed | Italian | 21/30 | 70% |
 | [2](#step-2-the-battery-fixed) | 2026-12-28 | The 4 battery cases fixed ([action](#action-after-step-1-the-4-battery-cases-fixed)) | Italian | 26/30 | 86.7% |
 | [3](#step-3-values-of-the-code-columns) | 2026-12-28 | Values of the code columns in the index ([action](#action-after-step-2-the-values-of-the-code-columns)) | Italian | 30/30 | 100% |
+| [4](#step-4-the-sales-battery-with-the-hr-tables-and-the-values) | 2026-12-29 | The 100 sales cases, on the index of step 3 | Italian, `sql_cases_tpcds_biz_ita.json` | 95/100 | 95% |
 
 ---
 
@@ -340,3 +341,96 @@ of a run depends mostly on the latency of the model: it is not an effect of the 
 - Run the battery again, with the same index, to measure the variance.
 - Turn on `column_values` for the other batteries (TPC-DS, SH), to check that it breaks
   nothing that passed and to count the cases it fixes.
+
+---
+
+## Step 4: the sales battery with the HR tables and the values
+
+**Status: done, 95/100 (95%).** Report:
+`eval-reports/20261229-172613-openai.gpt-6.2-sol-sql_cases_tpcds_biz_ita.json`.
+
+**Setup.** The battery of the 100 sales cases in Italian
+([`sql_cases_tpcds_biz_ita.json`](../examples/sql_cases_tpcds_biz_ita.json)), on the index of
+step 3: 38 tables, `column_values = true` (now saved in the report), the same model and
+retrieval settings. It is compared with the run of 2026-12-19
+(`eval-reports/20261219-080854-...`): same model, settings and cases, 24 tables, no values.
+That run and the one before it both scored 97/100.
+
+Two things changed at the same time: the 14 HR tables in the search and the values of the
+code columns in the index (and in the summaries, written again for the tables with
+values). This run cannot tell their effects apart, except where the report shows it.
+
+### Result
+
+| | 2026-12-19 (24 tables, no values) | Step 4 (38 tables, values) |
+|---|---:|---:|
+| Passed | 97/100 | **95/100** |
+| Needed tables in the prompt | 242/243 | 241/243 |
+| Needed tables not in the 8 search hits | 61 | 73 |
+| HR tables in a prompt | | 0 |
+| Queries valid at the first attempt | 100/100 | 100/100 |
+| LLM calls | 200 | 200 |
+| Input tokens | 434,710 | 477,371 (+9.8%) |
+| Output tokens (reasoning) | 17,427 (1,019) | 16,881 (514) |
+| Time | 498 s | 529 s |
+
+The 3 failures of 2026-12-19 are still there, with the same SQL; 2 cases fail now.
+
+### The failed cases
+
+| Case | Before | Now | Cause |
+|---|---|---|---|
+| `hard_shop_paid_tv_campaigns_2001` | ✔ | ✘ | **battery**: the answer is empty. `CAMPAIGNS.CHANNEL_TV` is `'N'` for all 294 campaigns (6 are null; checked with a SELECT): no sale is linked to a TV campaign, and the expected `SUM` is `NULL`. The `-- Values:` block shows `CHANNEL_TV: 'N'`, and the model now writes `NVL(SUM(...), 0)`, which returns 0. The SQL is right; the expected answer is not a good test |
+| `expert_stock_change_by_depot_2002` | ✔ | ✘ | **retrieval**: DEPOTS fell out of the 8 search hits (it was #7), so the rerank had only STOCK_SNAPSHOTS and CALENDAR; the model returned `DEPOT_KEY` as "codice magazzino", not `DEPOT_CODE`. The same "key or code" failure of the business names, see [eval-tpcds-hints](eval-tpcds-hints-2026-12-15.md#the-failures) |
+| `expert_shop_returns_within_30_days_2001` | ✘ | ✘ | unchanged: `BETWEEN 0 AND 30` and a `LEFT JOIN` to the return date, against `<= 30` in the expected query |
+| `medium_clients_by_preferred_flag` | ✘ | ✘ | unchanged: one row with two counts, against one row per flag value. Now the filter is `IN ('Y', 'N')`, the values of the `-- Values:` block |
+| `medium_catalog_paid_by_depot_state_2001` | ✘ | ✘ | unchanged: DEPOTS is not in the search, the model groups by `DEPOT_KEY` instead of the state of the depot |
+
+### The retrieval with 14 more tables
+
+- **The search finds the needed tables less often:** 12 needed tables fell out of the 8
+  hits, none came in (61 → 73 not found). 10 of them are CALENDAR, which was already at
+  the limit (#4 to #8), and 2 are DEPOTS. The report keeps only the ranks of the needed
+  tables, so it does not say which tables took their place; the HR tables, many of them
+  linked to the shops, depots and calendar, are the likely ones.
+- **The foreign keys make up for it:** CALENDAR reaches the prompt every time, and the
+  needed tables in the prompt go only from 242 to 241. DEPOTS is the exception: it is
+  referenced by STOCK_SNAPSHOTS, but in this case it did not reach the prompt (the report
+  does not say whether the expansion or the rerank left it out).
+- **No HR table reached the prompt of a sales question:** the rerank left them all out.
+- Among the needed tables found by both runs, 46 rank higher and 27 lower.
+
+### The values on the sales tables
+
+- The values reach the prompt of the sales questions too: the cost is 42,661 input tokens
+  more over 100 questions, about 430 per question (+9.8%), against about 140 for the HR
+  battery. The TPC-DS tables probably have more code columns (flags `Y`/`N`, types,
+  categories, states) in the prompt of a question.
+- They change the SQL where a question filters a code column: `IN ('Y', 'N')` instead of
+  `IS NOT NULL` for the preferred flag, `NVL(..., 0)` where the values say that no row can
+  match.
+- On this battery they fix no case: no failure of 2026-12-19 was a wrong value of a code
+  column. They break none by themselves: the TV case fails because its expected
+  answer is empty.
+
+### Conclusions of step 4
+
+- **95/100 against 97/100, and neither of the 2 new failures is a loss of accuracy of the
+  values:** one is a battery case with an empty answer, the other a needed table pushed out
+  of the search by a schema 58% larger (24 → 38 tables), with `k_search` still at 8.
+- On the corrected battery (the TV case with a non-empty answer) the result would probably be
+  96/100: one case lost to the larger schema, within the noise of a single run but in
+  line with the 12 needed tables fewer in the search.
+- The values cost about 430 tokens per question on the sales tables, three times the HR
+  ones, for no gain on this battery. They are still worth it where questions name code
+  values (the HR battery, real users), and `values_exclude` can cut the columns that no
+  question filters.
+
+### Next step (proposed)
+
+- Fix `hard_shop_paid_tv_campaigns_2001`: ask about a channel that has campaigns (for
+  example the email or direct mail flag), so that the expected answer is not empty.
+- Run the battery again with `k_search = 10`, to check whether the 12 needed tables
+  lost to the larger schema come back.
+- Run it again with `column_values = false` (index rebuilt), to separate the effect of
+  the values from the effect of the HR tables.

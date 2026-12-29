@@ -126,6 +126,7 @@ cases (same ids and SQL) in English and in Italian:
 
 `hints_tpcds_biz.json` has the hints of four HR tables too. With the HR tables loaded, run
 `sql_cases_tpcds_biz*.json` again to see how the 14 new tables affect the sales questions.
+The Italian battery scored 95/100 (97/100 with 24 tables): see [step 4](eval-tpcds-hr.md#step-4-the-sales-battery-with-the-hr-tables-and-the-values).
 
 The runs of this battery, one change at a time, are in [eval-tpcds-hr.md](eval-tpcds-hr.md):
 21/30 at the first run, 26/30 with 4 ambiguous cases fixed, **30/30** with
